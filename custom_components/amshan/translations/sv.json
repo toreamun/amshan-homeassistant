@@ -89,14 +89,50 @@
             "active_power_import": {
                 "name": "Aktiv effekt uttag (Q1+Q4)"
             },
+            "active_power_import_l1": {
+                "name": "Aktiv effekt uttag (Q1+Q4) fas L1"
+            },
+            "active_power_import_l2": {
+                "name": "Aktiv effekt uttag (Q1+Q4) fas L2"
+            },
+            "active_power_import_l3": {
+                "name": "Aktiv effekt uttag (Q1+Q4) fas L3"
+            },
             "active_power_export": {
                 "name": "Aktiv effekt inmatning (Q2+Q3)"
+            },
+            "active_power_export_l1": {
+                "name": "Aktiv effekt inmatning (Q2+Q3) fas L1"
+            },
+            "active_power_export_l2": {
+                "name": "Aktiv effekt inmatning (Q2+Q3) fas L2"
+            },
+            "active_power_export_l3": {
+                "name": "Aktiv effekt inmatning (Q2+Q3) fas L3"
             },
             "reactive_power_import": {
                 "name": "Reaktiv effekt uttag (Q1+Q2)"
             },
+            "reactive_power_import_l1": {
+                "name": "Reaktiv effekt uttag (Q1+Q2) fas L1"
+            },
+            "reactive_power_import_l2": {
+                "name": "Reaktiv effekt uttag (Q1+Q2) fas L2"
+            },
+            "reactive_power_import_l3": {
+                "name": "Reaktiv effekt uttag (Q1+Q2) fas L3"
+            },
             "reactive_power_export": {
                 "name": "Reaktiv effekt inmatning (Q3+Q4)"
+            },
+            "reactive_power_export_l1": {
+                "name": "Reaktiv effekt inmatning (Q3+Q4) fas L1"
+            },
+            "reactive_power_export_l2": {
+                "name": "Reaktiv effekt inmatning (Q3+Q4) fas L2"
+            },
+            "reactive_power_export_l3": {
+                "name": "Reaktiv effekt inmatning (Q3+Q4) fas L3"
             },
             "current_l1": {
                 "name": "Fasström L1"
