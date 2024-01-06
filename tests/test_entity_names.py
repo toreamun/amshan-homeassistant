@@ -51,7 +51,13 @@ def test_icons_are_in_icons_json() -> None:
         key: icon["default"] for key, icon in icons["entity"]["sensor"].items()
     } == {
         "active_power_export": "mdi:flash-outline",
+        "active_power_export_l1": "mdi:flash-outline",
+        "active_power_export_l2": "mdi:flash-outline",
+        "active_power_export_l3": "mdi:flash-outline",
         "reactive_power_export": "mdi:flash-outline",
+        "reactive_power_export_l1": "mdi:flash-outline",
+        "reactive_power_export_l2": "mdi:flash-outline",
+        "reactive_power_export_l3": "mdi:flash-outline",
         "voltage_l1": "mdi:alpha-v-box-outline",
         "voltage_l2": "mdi:alpha-v-box-outline",
         "voltage_l3": "mdi:alpha-v-box-outline",

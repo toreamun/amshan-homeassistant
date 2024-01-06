@@ -89,14 +89,50 @@
       "active_power_import": {
         "name": "Aktiv effekt import (Q1+Q4)"
       },
+      "active_power_import_l1": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L1"
+      },
+      "active_power_import_l2": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L2"
+      },
+      "active_power_import_l3": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L3"
+      },
       "active_power_export": {
         "name": "Aktiv effekt eksport (Q2+Q3)"
+      },
+      "active_power_export_l1": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L1"
+      },
+      "active_power_export_l2": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L2"
+      },
+      "active_power_export_l3": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L3"
       },
       "reactive_power_import": {
         "name": "Reaktiv effekt import (Q1+Q2)"
       },
+      "reactive_power_import_l1": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L1"
+      },
+      "reactive_power_import_l2": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L2"
+      },
+      "reactive_power_import_l3": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L3"
+      },
       "reactive_power_export": {
         "name": "Reaktiv effekt eksport (Q3+Q4)"
+      },
+      "reactive_power_export_l1": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L1"
+      },
+      "reactive_power_export_l2": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L2"
+      },
+      "reactive_power_export_l3": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L3"
       },
       "current_l1": {
         "name": "Strøm fase L1"

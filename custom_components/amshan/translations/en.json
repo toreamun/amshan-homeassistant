@@ -89,14 +89,50 @@
       "active_power_import": {
         "name": "Active power import (Q1+Q4)"
       },
+      "active_power_import_l1": {
+        "name": "Active power import (Q1+Q4) phase L1"
+      },
+      "active_power_import_l2": {
+        "name": "Active power import (Q1+Q4) phase L2"
+      },
+      "active_power_import_l3": {
+        "name": "Active power import (Q1+Q4) phase L3"
+      },
       "active_power_export": {
         "name": "Active power export (Q2+Q3)"
+      },
+      "active_power_export_l1": {
+        "name": "Active power export (Q2+Q3) phase L1"
+      },
+      "active_power_export_l2": {
+        "name": "Active power export (Q2+Q3) phase L2"
+      },
+      "active_power_export_l3": {
+        "name": "Active power export (Q2+Q3) phase L3"
       },
       "reactive_power_import": {
         "name": "Reactive power import (Q1+Q2)"
       },
+      "reactive_power_import_l1": {
+        "name": "Reactive power import (Q1+Q2) phase L1"
+      },
+      "reactive_power_import_l2": {
+        "name": "Reactive power import (Q1+Q2) phase L2"
+      },
+      "reactive_power_import_l3": {
+        "name": "Reactive power import (Q1+Q2) phase L3"
+      },
       "reactive_power_export": {
         "name": "Reactive power export (Q3+Q4)"
+      },
+      "reactive_power_export_l1": {
+        "name": "Reactive power export (Q3+Q4) phase L1"
+      },
+      "reactive_power_export_l2": {
+        "name": "Reactive power export (Q3+Q4) phase L2"
+      },
+      "reactive_power_export_l3": {
+        "name": "Reactive power export (Q3+Q4) phase L3"
       },
       "current_l1": {
         "name": "Current phase L1"

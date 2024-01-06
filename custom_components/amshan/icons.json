@@ -4,7 +4,25 @@
       "active_power_export": {
         "default": "mdi:flash-outline"
       },
+      "active_power_export_l1": {
+        "default": "mdi:flash-outline"
+      },
+      "active_power_export_l2": {
+        "default": "mdi:flash-outline"
+      },
+      "active_power_export_l3": {
+        "default": "mdi:flash-outline"
+      },
       "reactive_power_export": {
+        "default": "mdi:flash-outline"
+      },
+      "reactive_power_export_l1": {
+        "default": "mdi:flash-outline"
+      },
+      "reactive_power_export_l2": {
+        "default": "mdi:flash-outline"
+      },
+      "reactive_power_export_l3": {
         "default": "mdi:flash-outline"
       },
       "voltage_l1": {
