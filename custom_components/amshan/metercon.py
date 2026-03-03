@@ -115,6 +115,25 @@ async def async_setup_meter_mqtt_subscriptions(
             mqtt_message.topic,
             mqtt_message.subscribed_topic,
         )
+        payload: bytes = mqtt_message.payload  # type: ignore[attr-defined]
+
+        # Check for batched HDLC frames (e.g. Tibber Pulse buffered mode).
+        # These payloads contain multiple 7e-delimited HDLC frames preceded
+        # by a non-HDLC header. Extract individual frames and process each.
+        if not payload.startswith(b"\x7e") and b"\x7e" in payload:
+            frames = _extract_hdlc_frames(payload)
+            if frames:
+                _LOGGER.debug(
+                    "Unwrapped %d HDLC frames from %d byte batched message",
+                    len(frames),
+                    len(payload),
+                )
+                for frame in frames:
+                    meter_message = _parse_single_frame(frame)
+                    if meter_message:
+                        measure_queue.put_nowait(meter_message)
+                return
+
         meter_message = get_meter_message(mqtt_message)
         if meter_message:
             measure_queue.put_nowait(meter_message)
@@ -270,3 +289,49 @@ def _hex_payload_to_binary(payload: str | bytes) -> bytes:
         return bytes.fromhex(payload)
     msg = f"Unsupported payload type: {type(payload)}"
     raise ValueError(msg)
+
+
+def _extract_hdlc_frames(payload: bytes) -> list[bytes]:
+    """Extract individual HDLC frames (0x7e...0x7e) from a batched payload.
+
+    Some devices (e.g. Tibber Pulse) may batch multiple HDLC frames into a
+    single MQTT message with a non-standard header prefix. This function
+    finds all 0x7e-delimited frame pairs and returns them.
+    """
+    positions = [i for i, b in enumerate(payload) if b == 0x7E]
+    frames: list[bytes] = []
+
+    i = 0
+    while i < len(positions) - 1:
+        start = positions[i]
+        end = positions[i + 1] + 1
+        frame = payload[start:end]
+        if len(frame) >= 10:  # minimum plausible HDLC frame
+            frames.append(frame)
+            i += 2  # advance past this frame pair
+        else:
+            i += 1  # skip and try next
+
+    return frames
+
+
+def _parse_single_frame(payload: bytes) -> han_type.MeterMessageBase | None:
+    """Parse a single HDLC frame payload into a meter message."""
+    frame_reader = hdlc.HdlcFrameReader(
+        use_octet_stuffing=False, use_abort_sequence=False
+    )
+
+    flag_sequence = hdlc.HdlcFrameReader.FLAG_SEQUENCE.to_bytes(1, byteorder="big")
+    if not payload.startswith(flag_sequence):
+        frame_reader.read(flag_sequence)
+
+    frames = frame_reader.read(payload)
+    if len(frames) == 0:
+        frames = frame_reader.read(flag_sequence)
+
+    if len(frames) > 0:
+        frame = frames[0]
+        if frame.is_valid and frame.payload is not None:
+            return frame
+
+    return None
