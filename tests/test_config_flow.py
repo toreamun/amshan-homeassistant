@@ -21,7 +21,9 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 
-from . import read_hdlc_fixture, tcp_data
+from . import async_receive, read_hdlc_fixture, tcp_data
+
+KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 
 
 def test_config_flow_imports_without_async_timeout() -> None:
@@ -41,25 +43,49 @@ def test_config_flow_imports_without_async_timeout() -> None:
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.xfail(
-    raises=AttributeError,
-    strict=True,
-    reason="AmsHanOptionsFlowHandler assigns the read-only OptionsFlow.config_entry",
-)
-async def test_options_flow_sets_scale_factor(hass: HomeAssistant) -> None:
-    """Options flow stores the scale factor."""
-    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+async def test_options_flow_changes_scale_factor(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry, mock_meter_connection: MagicMock
+) -> None:
+    """Changing the scale factor stores it and reloads the entry to use it."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
+
+    result = await hass.config_entries.options.async_init(tcp_entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 1.0}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 2.0}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert tcp_entry.options == {CONF_OPTIONS_SCALE_FACTOR: 2.0}
+    assert mock_meter_connection.connect_loop.await_count == 2
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "10838"
+
+
+async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> None:
+    """The form shows the stored scale factor, and a new value replaces it."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={CONF_OPTIONS_SCALE_FACTOR: 2.0, "other": 1},
+    )
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 2.0}
 
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 2.5}
+        result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 0.5}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 2.5}
+    # Other stored options are kept
+    assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
 
 
 type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
@@ -109,7 +135,7 @@ async def _async_network_flow(
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> None:
     """A network connection that receives a meter frame creates an entry."""
-    result = await _async_network_flow(hass, "issue055_kaifa_hdlc_15.hex", delay)
+    result = await _async_network_flow(hass, KAIFA_LONG, delay)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (network)"
@@ -123,7 +149,7 @@ async def test_network_flow_already_configured(hass: HomeAssistant) -> None:
         domain=DOMAIN, unique_id="kaifa-ma304h3e-7359992890941742"
     ).add_to_hass(hass)
 
-    result = await _async_network_flow(hass, "issue055_kaifa_hdlc_15.hex")
+    result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"

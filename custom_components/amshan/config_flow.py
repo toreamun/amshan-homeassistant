@@ -19,7 +19,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from . import AmsHanConfigEntry, ConnectionType, MeterInfo
+from . import ConnectionType, MeterInfo
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -83,10 +83,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(
-        config_entry: config_entries.ConfigEntry,
+        config_entry: config_entries.ConfigEntry,  # noqa: ARG004
     ) -> config_entries.OptionsFlow:
         """Get options flow handler."""
-        return AmsHanOptionsFlowHandler(config_entry)
+        return AmsHanOptionsFlowHandler()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -545,11 +545,6 @@ class ConfigFlowValidation:
 class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
     """Config flow options handler."""
 
-    def __init__(self, config_entry: AmsHanConfigEntry) -> None:
-        """Initialize options flow."""
-        self.config_entry = config_entry
-        self.options = dict(config_entry.options)
-
     async def async_step_init(
         self,
         user_input: dict[str, Any] | None = None,  # noqa: ARG002
@@ -562,13 +557,14 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
     ) -> ConfigFlowResult:
         """Handle a flow initialized by the user."""
         if user_input is not None:
-            self.options.update(user_input)
-            return self.async_create_entry(title="", data=self.options)
+            return self.async_create_entry(
+                title="", data={**self.config_entry.options, **user_input}
+            )
 
         options = {
             vol.Optional(
                 CONF_OPTIONS_SCALE_FACTOR,
-                default=self.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0),
+                default=self.config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0),
             ): cv.positive_float,
         }
 
