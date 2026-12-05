@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
@@ -108,14 +109,16 @@ type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
 
 
 def _fake_connection_factory(
-    fixture: str | None, delay: float = 0
+    fixture: str | None, delay: float = 0, error: Exception | None = None
 ) -> Callable[..., Connect]:
-    """Return a get_connection_factory that queues a frame after connecting."""
+    """Return a get_connection_factory that fails with error or queues a frame."""
 
     def get_connection_factory(
         _loop: object, _config: object, measure_queue: asyncio.Queue
     ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
+            if error is not None:
+                raise error
             if fixture:
                 asyncio.get_running_loop().call_later(
                     delay, measure_queue.put_nowait, read_hdlc_fixture(fixture)
@@ -128,7 +131,10 @@ def _fake_connection_factory(
 
 
 async def _async_network_flow(
-    hass: HomeAssistant, fixture: str | None, delay: float = 0
+    hass: HomeAssistant,
+    fixture: str | None,
+    delay: float = 0,
+    error: Exception | None = None,
 ) -> dict:
     """Run the config flow for a network connection to a meter."""
     result = await hass.config_entries.flow.async_init(
@@ -140,7 +146,7 @@ async def _async_network_flow(
     assert result["step_id"] == "network_connection"
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
-        _fake_connection_factory(fixture, delay),
+        _fake_connection_factory(fixture, delay, error),
     ):
         return await hass.config_entries.flow.async_configure(
             result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
@@ -178,6 +184,36 @@ async def test_network_flow_no_frames(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "timeout_read_messages"}
+
+
+async def test_network_flow_connection_refused(hass: HomeAssistant) -> None:
+    """A refused connection shows the connection error, without waiting for frames."""
+    with patch.object(
+        ConfigFlowValidation, "_async_get_meter_info", autospec=True
+    ) as get_meter_info:
+        result = await _async_network_flow(hass, None, error=ConnectionRefusedError())
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    get_meter_info.assert_not_called()
+
+
+class _NoRouteError(OSError):
+    """The OSError for no route to host, as its own type to match only this one."""
+
+
+@pytest.mark.xfail(
+    reason="Only ConnectionError is shown as cannot_connect",
+    raises=_NoRouteError,
+    strict=True,
+)
+async def test_network_flow_no_route_to_host(hass: HomeAssistant) -> None:
+    """A network without a route to the host shows the connection error."""
+    error = _NoRouteError(errno.EHOSTUNREACH, "No route to host")
+
+    result = await _async_network_flow(hass, None, error=error)
+
+    assert result["errors"] == {"base": "cannot_connect"}
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
