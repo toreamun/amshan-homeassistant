@@ -202,21 +202,21 @@ async def test_network_flow_connection_refused(hass: HomeAssistant) -> None:
     get_meter_info.assert_not_called()
 
 
-class _NoRouteError(OSError):
-    """The OSError for no route to host, as its own type to match only this one."""
-
-
-@pytest.mark.xfail(
-    reason="Only ConnectionError is shown as cannot_connect",
-    raises=_NoRouteError,
-    strict=True,
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError(errno.EHOSTUNREACH, "No route to host"),
+        OSError(errno.ENETUNREACH, "Network is unreachable"),
+        # What asyncio raises when every address of a host name fails differently
+        OSError("Multiple exceptions: [Errno 113] ..., [Errno 101] ..."),
+    ],
+    ids=["no-route", "network-unreachable", "multiple"],
 )
-async def test_network_flow_no_route_to_host(hass: HomeAssistant) -> None:
-    """A network without a route to the host shows the connection error."""
-    error = _NoRouteError(errno.EHOSTUNREACH, "No route to host")
-
+async def test_network_flow_os_error(hass: HomeAssistant, error: OSError) -> None:
+    """A network error other than a refused connection shows the connection error."""
     result = await _async_network_flow(hass, None, error=error)
 
+    assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
 
 
@@ -294,6 +294,39 @@ def test_first_available_serial_skips_busy_port(tmp_path: Path) -> None:
     assert serial_mock.call_count == 2
     assert result == serial_mock.call_args_list[1].args[0]
     port.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (TimeoutError(), "timeout_connect"),
+        (serial.SerialException("could not open port"), "serial_exception_general"),
+        (
+            serial.SerialException(errno.ENOENT, "No such file or directory"),
+            "serial_exception_errno_2",
+        ),
+        (
+            serial.SerialException(errno.EACCES, "Permission denied"),
+            "serial_exception_general",
+        ),
+        # pyserial lets some errors after opening the port through unwrapped
+        (OSError(errno.EIO, "Input/output error"), "cannot_connect"),
+    ],
+    ids=["timeout", "serial-general", "serial-no-device", "serial-access", "os-error"],
+)
+async def test_device_connection_error(error: OSError, expected: str) -> None:
+    """Each OSError the connection gives shows its own error message."""
+    validation = ConfigFlowValidation()
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(None, error=error),
+    ):
+        result = await validation._async_validate_device_connection(  # noqa: SLF001
+            asyncio.get_running_loop(), {}
+        )
+
+    assert result is None
+    assert validation.errors == {"base": expected}
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
