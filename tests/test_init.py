@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
+from collections.abc import Callable
 from importlib import metadata
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from han import obis_map
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -18,68 +19,83 @@ from custom_components.amshan.const import CONF_CONNECTION_CONFIG, DOMAIN
 
 from . import assert_no_errors, async_receive, tcp_data
 
-MIGRATION_HANDLER_MISSING = pytest.mark.xfail(
-    raises=AssertionError,
-    strict=True,
-    reason=(
-        "Home Assistant calls async_migrate_entry, but the migration is named "
-        "async_migrate_config_entry, sets the version directly and has "
-        "CFG_VERSION_3 = 1"
-    ),
+
+@pytest.mark.parametrize(
+    ("version", "data", "unique_id"),
+    [
+        # Version 1 had flat connection data and hourly energy sensors
+        pytest.param(
+            1,
+            lambda: tcp_data()[CONF_CONNECTION_CONFIG],
+            "kaifa-meter-123-energy_hour",
+            id="v1",
+        ),
+        pytest.param(2, tcp_data, "kaifa-meter-123-active_power_import", id="v2"),
+    ],
 )
-
-
-@MIGRATION_HANDLER_MISSING
 @pytest.mark.usefixtures("mock_meter_connection")
-async def test_migrate_from_v1(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry
+async def test_old_entry_is_not_migrated(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+    version: int,
+    data: Callable[[], dict],
+    unique_id: str,
 ) -> None:
-    """Version 1 entries get nested connection data and renamed unique ids."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        version=1,
-        data=tcp_data()[CONF_CONNECTION_CONFIG],
-    )
+    """Entries from before version 3 are left as they are, with advice in the log."""
+    entry = MockConfigEntry(domain=DOMAIN, version=version, data=data())
     entry.add_to_hass(hass)
     entity = entity_registry.async_get_or_create(
-        "sensor", DOMAIN, "kaifa-meter-123-energy_hour", config_entry=entry
+        "sensor", DOMAIN, unique_id, config_entry=entry, suggested_object_id="old"
     )
 
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.state is ConfigEntryState.LOADED
-    assert entry.version == 3
-    assert entry.data == tcp_data()
-    assert entity_registry.async_get(entity.entity_id).unique_id == (
-        "kaifa-meter-123-energy_total"
-    )
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert entry.version == version
+    assert entry.data == data()
+    assert entity_registry.async_get(entity.entity_id) == entity
+    assert _integration_errors(caplog) == [
+        "The configuration entry Mock Title has config version "
+        f"{version}, created before release 2022.2 of the integration, and can no "
+        "longer be migrated. Please remove the integration and add it again."
+    ]
 
 
-@MIGRATION_HANDLER_MISSING
 @pytest.mark.usefixtures("mock_meter_connection")
-async def test_migrate_from_v2(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry
+async def test_newer_major_version_is_not_loaded(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Version 2 entries get entity ids based on manufacturer and measure."""
-    entry = MockConfigEntry(domain=DOMAIN, version=2, data=tcp_data())
+    """Home Assistant refuses an entry from a newer config version."""
+    entry = MockConfigEntry(domain=DOMAIN, version=4, data=tcp_data())
     entry.add_to_hass(hass)
-    entity = entity_registry.async_get_or_create(
-        "sensor",
-        DOMAIN,
-        f"kaifa-meter-123-{obis_map.FIELD_ACTIVE_POWER_IMPORT}",
-        config_entry=entry,
-        suggested_object_id="old_name",
-    )
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    assert _integration_errors(caplog) == []
+
+
+def _integration_errors(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "custom_components.amshan" and r.levelno == logging.ERROR
+    ]
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_newer_minor_version_is_loaded(hass: HomeAssistant) -> None:
+    """An entry with config version 3 and another minor version loads."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, minor_version=2, data=tcp_data())
+    entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.version == 3
-    assert entry.data == tcp_data()
-    migrated = entity_registry.async_get_entity_id("sensor", DOMAIN, entity.unique_id)
-    assert migrated == f"sensor.kaifa_{obis_map.FIELD_ACTIVE_POWER_IMPORT}"
 
 
 async def test_unload_closes_connection(
