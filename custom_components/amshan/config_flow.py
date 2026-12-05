@@ -16,7 +16,8 @@ from han import autodecoder, obis_map
 from han import common as han_type
 from homeassistant import config_entries
 from homeassistant.components import mqtt
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from . import CONFIG_VERSION, ConnectionType, MeterInfo
@@ -419,25 +420,36 @@ class ConfigFlowValidation:
                 measure_queue.put_nowait(meter_message)
 
         topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}
-        unsubscibers = [
-            await mqtt.client.async_subscribe(
-                hass, topic, message_received, 1, encoding=None
-            )
-            for topic in topics
-        ]
-
+        unsubscribers: list[CALLBACK_TYPE] = []
         try:
-            return await self._async_get_meter_info(measure_queue)
-        except TimeoutError:
-            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
-            return None
+            try:
+                # One at a time, so those made before a failure are unsubscribed
+                for topic in topics:
+                    unsubscribers.append(  # noqa: PERF401
+                        await mqtt.client.async_subscribe(
+                            hass, topic, message_received, 1, encoding=None
+                        )
+                    )
+            except HomeAssistantError as ex:
+                # MQTT is loaded, but not set up or not enabled
+                _LOGGER.debug("Could not subscribe to MQTT topic: %s", ex)
+                self._set_base_error(VALIDATION_ERROR_MQTT_NOT_AVAILAVLE)
+                return None
+            try:
+                return await self._async_get_meter_info(measure_queue)
+            except TimeoutError:
+                self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+                return None
         finally:
-            for ubsubscribe in unsubscibers:
-                ubsubscribe()
+            for unsubscribe in unsubscribers:
+                unsubscribe()
 
-            # workaround MQTT bug when topic is re-subscribed at setup at the same
-            # time as unsubscribe runs as a background job
-            await asyncio.sleep(1)
+            if unsubscribers:
+                # Let the unsubscribe reach the broker before setup subscribes to the
+                # same topic again (amshan #32). Home Assistant fixed this in 2023.6,
+                # and for wildcard topics in 2026.10, so it can go when the oldest
+                # supported version is 2026.10.
+                await asyncio.sleep(1)
 
     async def _async_validate_host_address(
         self, loop: asyncio.AbstractEventLoop, user_input: dict[str, Any]

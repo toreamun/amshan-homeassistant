@@ -12,8 +12,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import serial
+from homeassistant.components.mqtt import client as mqtt_client
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.amshan import ConnectionType
@@ -409,6 +411,49 @@ def test_host_schema(host: str, errors: dict[str, str]) -> None:
     )
 
     assert validation.errors == errors
+
+
+async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
+    """Run the config flow for MQTT, with MQTT loaded but not set up."""
+    hass.config.components.add("mqtt")
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "MQTT"}
+    )
+    assert result["step_id"] == "hass_mqtt_connection"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"mqtt_topics": topics}
+    )
+
+
+async def test_mqtt_flow_mqtt_not_set_up(hass: HomeAssistant) -> None:
+    """MQTT that is loaded but not set up shows that MQTT is not available."""
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        wraps=mqtt_client.async_subscribe,
+    ) as subscribe:
+        result = await _async_mqtt_flow(hass, "han/meter")
+
+    # The error comes from Home Assistant when subscribing, not from an earlier check
+    subscribe.assert_called_once()
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "mqtt_not_available"}
+
+
+async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -> None:
+    """Topics already subscribed are unsubscribed when a later one fails."""
+    unsubscribe = MagicMock()
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=[unsubscribe, HomeAssistantError("MQTT is not enabled")],
+    ) as subscribe:
+        result = await _async_mqtt_flow(hass, "han/a, han/b")
+
+    assert subscribe.await_count == 2
+    assert result["errors"] == {"base": "mqtt_not_available"}
+    unsubscribe.assert_called_once_with()
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
