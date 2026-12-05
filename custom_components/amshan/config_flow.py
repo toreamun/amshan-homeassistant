@@ -451,7 +451,8 @@ class ConfigFlowValidation:
                 proto=0,
                 flags=0,
             )
-        except OSError as ex:
+        # UnicodeError for a name idna cannot encode, such as one with an empty label
+        except (OSError, UnicodeError) as ex:
             _LOGGER.debug(
                 "Could not resolve host '%s': %s", user_input[CONF_TCP_HOST], ex
             )
