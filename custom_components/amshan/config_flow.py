@@ -289,11 +289,15 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _try_get_first_available_serial() -> str | None:
-        by_id = "/dev/serial/by-id"
-        if not Path(by_id).is_dir:
+        try:
+            # udev links only USB serial devices (ttyUSB, ttyACM) here,
+            # so the folder is often missing
+            with os.scandir(Path("/dev/serial/by-id")) as entries:
+                devices = [entry.path for entry in entries if entry.is_symlink()]
+        except OSError:
             return None
 
-        for device in (entry.path for entry in os.scandir(by_id) if entry.is_symlink()):
+        for device in devices:
             try:
                 # Open to test if port is available...
                 port = serial.Serial(device)

@@ -11,11 +11,15 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+import serial
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.config_flow import ConfigFlowValidation
+from custom_components.amshan.config_flow import (
+    AmsHanConfigFlow,
+    ConfigFlowValidation,
+)
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_OPTIONS_SCALE_FACTOR,
@@ -214,6 +218,82 @@ async def test_network_flow_no_route_to_host(hass: HomeAssistant) -> None:
     result = await _async_network_flow(hass, None, error=error)
 
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+async def test_serial_flow_without_serial_by_id(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The serial form opens with no port suggested when there is no by-id folder."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    with patch(
+        "custom_components.amshan.config_flow.Path",
+        return_value=tmp_path / "missing",
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"type": "serial"}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "serial_connection"
+    assert result["errors"] == {}
+    assert result["data_schema"]({})["port"] == ""
+
+
+@pytest.mark.parametrize(
+    ("entries", "opens", "expected"),
+    [
+        (["usb-meter"], True, "usb-meter"),
+        (["usb-meter"], False, None),
+        ([], True, None),
+        (["not-a-link"], True, None),
+    ],
+    ids=["opens", "busy", "empty", "no-symlink"],
+)
+def test_first_available_serial(
+    tmp_path: Path, entries: list[str], *, opens: bool, expected: str | None
+) -> None:
+    """The first symlink in the by-id folder that can be opened is suggested."""
+    by_id = tmp_path / "by-id"
+    by_id.mkdir()
+    device = tmp_path / "ttyUSB0"
+    device.touch()
+    for name in entries:
+        if name == "not-a-link":
+            (by_id / name).touch()
+        else:
+            (by_id / name).symlink_to(device)
+    serial_mock = MagicMock(side_effect=None if opens else serial.SerialException)
+
+    with (
+        patch("custom_components.amshan.config_flow.Path", return_value=by_id),
+        patch("custom_components.amshan.config_flow.serial.Serial", serial_mock),
+    ):
+        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
+
+    assert result == (str(by_id / expected) if expected else None)
+
+
+def test_first_available_serial_skips_busy_port(tmp_path: Path) -> None:
+    """A busy port is skipped, and the next one that opens is suggested and closed."""
+    by_id = tmp_path / "by-id"
+    by_id.mkdir()
+    for name in ("usb-a", "usb-b"):
+        (by_id / name).symlink_to(tmp_path)
+    port = MagicMock()
+    serial_mock = MagicMock(side_effect=[serial.SerialException, port])
+
+    with (
+        patch("custom_components.amshan.config_flow.Path", return_value=by_id),
+        patch("custom_components.amshan.config_flow.serial.Serial", serial_mock),
+    ):
+        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
+
+    # The folder order is not fixed, so the second device tried is the one to suggest
+    assert serial_mock.call_count == 2
+    assert result == serial_mock.call_args_list[1].args[0]
+    port.close.assert_called_once()
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
