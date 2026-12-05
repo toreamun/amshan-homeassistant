@@ -2,36 +2,35 @@
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import sys
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR, DOMAIN
-
-from . import tcp_data
-
-
-@pytest.mark.xfail(
-    raises=ImportError,
-    strict=True,
-    reason="config_flow.py imports async_timeout, not a Home Assistant dependency",
+from custom_components.amshan.config_flow import ConfigFlowValidation
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_OPTIONS_SCALE_FACTOR,
+    DOMAIN,
 )
+
+from . import read_hdlc_fixture, tcp_data
+
+
 def test_config_flow_imports_without_async_timeout() -> None:
     """The config flow can be imported when async_timeout is not installed."""
     # A separate process, so a fresh import does not replace the registered flow handler
-    code = """
-import sys
-sys.modules["async_timeout"] = None
-try:
-    import custom_components.amshan.config_flow
-except ModuleNotFoundError as ex:
-    sys.exit(3 if ex.name == "async_timeout" else 1)
-"""
+    code = (
+        "import sys; sys.modules['async_timeout'] = None; "
+        "import custom_components.amshan.config_flow"
+    )
     result = subprocess.run(  # noqa: S603
         [sys.executable, "-c", code],
         capture_output=True,
@@ -39,9 +38,6 @@ except ModuleNotFoundError as ex:
         cwd=Path(__file__).parents[1],
         text=True,
     )
-    if result.returncode == 3:
-        msg = "config_flow.py needs async_timeout"
-        raise ImportError(msg)
     assert result.returncode == 0, result.stderr
 
 
@@ -64,3 +60,89 @@ async def test_options_flow_sets_scale_factor(hass: HomeAssistant) -> None:
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 2.5}
+
+
+type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
+
+
+def _fake_connection_factory(
+    fixture: str | None, delay: float = 0
+) -> Callable[..., Connect]:
+    """Return a get_connection_factory that queues a frame after connecting."""
+
+    def get_connection_factory(
+        _loop: object, _config: object, measure_queue: asyncio.Queue
+    ) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            if fixture:
+                asyncio.get_running_loop().call_later(
+                    delay, measure_queue.put_nowait, read_hdlc_fixture(fixture)
+                )
+            return MagicMock(), MagicMock()
+
+        return connect
+
+    return get_connection_factory
+
+
+async def _async_network_flow(
+    hass: HomeAssistant, fixture: str | None, delay: float = 0
+) -> dict:
+    """Run the config flow for a network connection to a meter."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "network"}
+    )
+    assert result["step_id"] == "network_connection"
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(fixture, delay),
+    ):
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
+        )
+
+
+@pytest.mark.parametrize("delay", [0, 0.05], ids=["at-once", "while-waiting"])
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> None:
+    """A network connection that receives a meter frame creates an entry."""
+    result = await _async_network_flow(hass, "issue055_kaifa_hdlc_15.hex", delay)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (network)"
+    assert result["data"] == tcp_data()
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+async def test_network_flow_already_configured(hass: HomeAssistant) -> None:
+    """The same meter cannot be added twice."""
+    MockConfigEntry(
+        domain=DOMAIN, unique_id="kaifa-ma304h3e-7359992890941742"
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, "issue055_kaifa_hdlc_15.hex")
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_network_flow_no_frames(hass: HomeAssistant) -> None:
+    """A connection without meter frames shows an error after waiting."""
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, None)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "timeout_read_messages"}
+
+
+async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
+    """A wait that times out gives None and leaves no pending cancellation."""
+    validation = ConfigFlowValidation()
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await validation._async_try_get_message(asyncio.Queue())  # noqa: SLF001
+
+    assert result is None
+    assert asyncio.current_task().cancelling() == 0
