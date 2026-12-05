@@ -300,8 +300,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         for device in devices:
             try:
-                # Open to test if port is available...
-                port = serial.Serial(device)
+                # Open to test if port is available. The lock comes before
+                # pyserial sets up the port, so a port locked by another reader,
+                # such as this integration, is left alone.
+                port = serial.Serial(device, exclusive=True)
             except serial.SerialException:
                 # It has some error, skip this one
                 continue
