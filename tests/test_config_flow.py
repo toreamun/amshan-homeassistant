@@ -43,6 +43,22 @@ def test_config_flow_imports_without_async_timeout() -> None:
     assert result.returncode == 0, result.stderr
 
 
+def test_config_flow_uses_no_deprecated_constants() -> None:
+    """Importing the config flow makes Home Assistant log no deprecation."""
+    code = (
+        "import logging; logging.basicConfig(); "
+        "import custom_components.amshan.config_flow"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code],
+        capture_output=True,
+        check=True,
+        cwd=Path(__file__).parents[1],
+        text=True,
+    )
+    assert "deprecated" not in result.stderr.lower(), result.stderr
+
+
 async def test_options_flow_changes_scale_factor(
     hass: HomeAssistant, tcp_entry: MockConfigEntry, mock_meter_connection: MagicMock
 ) -> None:
