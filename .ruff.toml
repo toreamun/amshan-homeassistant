@@ -24,3 +24,12 @@ keep-runtime-typing = true
 
 [lint.mccabe]
 max-complexity = 25
+
+[lint.per-file-ignores]
+"tests/**" = [
+    "ARG001", # Fixtures requested only for their side effect
+    "PLR0913", # Test functions request many fixtures
+    "PLR2004", # Magic values in assertions
+    "S101", # Assertions are how pytest tests check results
+    "TC002", "TC003", # Annotation-only imports stay at module level, as in HA Core
+]

@@ -1,0 +1,78 @@
+"""Tests for the AMS HAN meter integration."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import pytest
+from han import hdlc
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant.common import MockConfigEntry, load_fixture
+
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_TCP_HOST,
+    CONF_TCP_PORT,
+    DOMAIN,
+)
+
+
+def tcp_data() -> dict[str, Any]:
+    """Return new config entry data for a TCP connection."""
+    return {
+        CONF_CONNECTION_TYPE: "network_tcpip",
+        CONF_CONNECTION_CONFIG: {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 3001},
+    }
+
+
+def read_fixture_bytes(name: str) -> bytes:
+    """Read a hex file, where lines starting with # are comments."""
+    lines = load_fixture(name).splitlines()
+    return bytes.fromhex("".join(x for x in lines if not x.startswith("#")))
+
+
+def read_hdlc_fixture(name: str) -> hdlc.HdlcFrame:
+    """Read a HDLC frame with flags from a hex file."""
+    frames = hdlc.HdlcFrameReader(
+        use_octet_stuffing=False, use_abort_sequence=False
+    ).read(read_fixture_bytes(name))
+    assert len(frames) == 1
+    assert frames[0].is_valid
+    return frames[0]
+
+
+async def async_setup_tcp_entry(
+    hass: HomeAssistant, options: dict[str, Any] | None = None
+) -> MockConfigEntry:
+    """Set up a TCP config entry. The connection must be mocked."""
+    # Fixed id, since it is part of unique ids for meters without meter id
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options=options or {},
+        entry_id="01JAMSHANTESTENTRY00000000",
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def async_receive(
+    hass: HomeAssistant, entry: MockConfigEntry, fixture: str
+) -> None:
+    """Let the integration receive a frame as if from the meter connection."""
+    entry.runtime_data.integration.measure_queue.put_nowait(read_hdlc_fixture(fixture))
+    # The processing loop is not a tracked task. This works because it handles
+    # a frame without awaiting between taking it from the queue and adding
+    # or updating entities.
+    await hass.async_block_till_done()
+
+
+def assert_no_errors(caplog: pytest.LogCaptureFixture) -> None:
+    """Fail on logged errors, since the processing loop logs and swallows them."""
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert not errors

@@ -1,0 +1,579 @@
+# serializer version: 1
+# name: test_entities_from_meter_frame[issue033_kamstrup_hdlc_11.hex]
+  dict({
+    'devices': list([
+      dict({
+        'identifiers': list([
+          tuple(
+            'amshan',
+            'kamstrup-6861111bn242101040-7359992890941742',
+          ),
+        ]),
+        'manufacturer': 'Kamstrup',
+        'model': '6861111BN242101040',
+        'name': 'Kamstrup 6861111BN242101040',
+        'sw_version': 'Kamstrup_V0001',
+      }),
+    ]),
+    'entities': dict({
+      'sensor.kamstrup_active_power_export': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Active power export (Q2+Q3)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'Kamstrup-7359992890941742-active_power_export',
+      }),
+      'sensor.kamstrup_active_power_export_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly active export energy (A-) (Q2+Q3)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-active_power_export_total',
+      }),
+      'sensor.kamstrup_active_power_import': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Active power import (Q1+Q4)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '396',
+        'unique_id': 'Kamstrup-7359992890941742-active_power_import',
+      }),
+      'sensor.kamstrup_active_power_import_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly active import energy (A+) (Q1+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-active_power_import_total',
+      }),
+      'sensor.kamstrup_current_l1': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Current phase L1',
+          'icon': 'mdi:current-ac',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '2.09',
+        'unique_id': 'Kamstrup-7359992890941742-current_l1',
+      }),
+      'sensor.kamstrup_list_ver_id': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 OBIS List version identifier',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'Kamstrup_V0001',
+        'unique_id': 'Kamstrup-7359992890941742-list_ver_id',
+      }),
+      'sensor.kamstrup_meter_id': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 Meter ID',
+        }),
+        'entity_category': 'diagnostic',
+        'state': '7359992890941742',
+        'unique_id': 'Kamstrup-7359992890941742-meter_id',
+      }),
+      'sensor.kamstrup_meter_manufacturer': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 Meter manufacturer',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'Kamstrup',
+        'unique_id': 'Kamstrup-7359992890941742-meter_manufacturer',
+      }),
+      'sensor.kamstrup_meter_type': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 Meter type',
+        }),
+        'entity_category': 'diagnostic',
+        'state': '6861111BN242101040',
+        'unique_id': 'Kamstrup-7359992890941742-meter_type',
+      }),
+      'sensor.kamstrup_reactive_power_export': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Reactive power export (Q3+Q4)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '114',
+        'unique_id': 'Kamstrup-7359992890941742-reactive_power_export',
+      }),
+      'sensor.kamstrup_reactive_power_export_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive export energy (R-) (Q3+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-reactive_power_export_total',
+      }),
+      'sensor.kamstrup_reactive_power_import': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Reactive power import (Q1+Q2)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'Kamstrup-7359992890941742-reactive_power_import',
+      }),
+      'sensor.kamstrup_reactive_power_import_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive import energy (R+) (Q1+Q2)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-reactive_power_import_total',
+      }),
+      'sensor.kamstrup_voltage_l1': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Phase L1 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '224',
+        'unique_id': 'Kamstrup-7359992890941742-voltage_l1',
+      }),
+    }),
+  })
+# ---
+# name: test_entities_from_meter_frame[issue044_aidon_hdlc_28.hex]
+  dict({
+    'devices': list([
+      dict({
+        'identifiers': list([
+          tuple(
+            'amshan',
+            '01JAMSHANTESTENTRY00000000',
+          ),
+        ]),
+        'manufacturer': 'Aidon',
+        'model': None,
+        'name': 'Aidon None',
+        'sw_version': None,
+      }),
+    ]),
+    'entities': dict({
+      'sensor.aidon_active_power_export': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Aidon None Active power export (Q2+Q3)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_export",
+      }),
+      'sensor.aidon_active_power_export_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Aidon None Cumulative hourly active export energy (A-) (Q2+Q3)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': '0.0',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_export_total",
+      }),
+      'sensor.aidon_active_power_import': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Aidon None Active power import (Q1+Q4)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '839',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_import",
+      }),
+      'sensor.aidon_active_power_import_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Aidon None Cumulative hourly active import energy (A+) (Q1+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': '44547.04',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_import_total",
+      }),
+      'sensor.aidon_current_l1': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Aidon None Current phase L1',
+          'icon': 'mdi:current-ac',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.7',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-current_l1",
+      }),
+      'sensor.aidon_current_l2': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Aidon None Current phase L2',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '0.8',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-current_l2",
+      }),
+      'sensor.aidon_current_l3': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Aidon None Current phase L3',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.2',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-current_l3",
+      }),
+      'sensor.aidon_meter_manufacturer': dict({
+        'attributes': dict({
+          'friendly_name': 'Aidon None Meter manufacturer',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'Aidon',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-meter_manufacturer",
+      }),
+      'sensor.aidon_reactive_power_export': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Aidon None Reactive power export (Q3+Q4)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '285',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export",
+      }),
+      'sensor.aidon_reactive_power_export_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Aidon None Cumulative hourly reactive export energy (R-) (Q3+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': '2263.86',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export_total",
+      }),
+      'sensor.aidon_reactive_power_import': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Aidon None Reactive power import (Q1+Q2)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import",
+      }),
+      'sensor.aidon_reactive_power_import_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Aidon None Cumulative hourly reactive import energy (R+) (Q1+Q2)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': '11022.84',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total",
+      }),
+      'sensor.aidon_voltage_l1': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Aidon None Phase L1 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '231.7',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-voltage_l1",
+      }),
+      'sensor.aidon_voltage_l2': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Aidon None Phase L2 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '232.9',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-voltage_l2",
+      }),
+      'sensor.aidon_voltage_l3': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Aidon None Phase L3 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '232.9',
+        'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-voltage_l3",
+      }),
+    }),
+  })
+# ---
+# name: test_entities_from_meter_frame[issue055_kaifa_hdlc_15.hex]
+  dict({
+    'devices': list([
+      dict({
+        'identifiers': list([
+          tuple(
+            'amshan',
+            'kaifa-ma304h3e-7359992890941742',
+          ),
+        ]),
+        'manufacturer': 'Kaifa',
+        'model': 'MA304H3E',
+        'name': 'Kaifa MA304H3E',
+        'sw_version': 'KFM_001',
+      }),
+    ]),
+    'entities': dict({
+      'sensor.kaifa_active_power_export': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Kaifa MA304H3E Active power export (Q2+Q3)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'Kaifa-7359992890941742-active_power_export',
+      }),
+      'sensor.kaifa_active_power_export_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kaifa MA304H3E Cumulative hourly active export energy (A-) (Q2+Q3)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-active_power_export_total',
+      }),
+      'sensor.kaifa_active_power_import': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'Kaifa MA304H3E Active power import (Q1+Q4)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '5419',
+        'unique_id': 'Kaifa-7359992890941742-active_power_import',
+      }),
+      'sensor.kaifa_active_power_import_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kaifa MA304H3E Cumulative hourly active import energy (A+) (Q1+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-active_power_import_total',
+      }),
+      'sensor.kaifa_current_l1': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Kaifa MA304H3E Current phase L1',
+          'icon': 'mdi:current-ac',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.329',
+        'unique_id': 'Kaifa-7359992890941742-current_l1',
+      }),
+      'sensor.kaifa_current_l2': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Kaifa MA304H3E Current phase L2',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '22.742',
+        'unique_id': 'Kaifa-7359992890941742-current_l2',
+      }),
+      'sensor.kaifa_current_l3': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'Kaifa MA304H3E Current phase L3',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '21.809',
+        'unique_id': 'Kaifa-7359992890941742-current_l3',
+      }),
+      'sensor.kaifa_list_ver_id': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E OBIS List version identifier',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'KFM_001',
+        'unique_id': 'Kaifa-7359992890941742-list_ver_id',
+      }),
+      'sensor.kaifa_meter_id': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E Meter ID',
+        }),
+        'entity_category': 'diagnostic',
+        'state': '7359992890941742',
+        'unique_id': 'Kaifa-7359992890941742-meter_id',
+      }),
+      'sensor.kaifa_meter_manufacturer': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E Meter manufacturer',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'Kaifa',
+        'unique_id': 'Kaifa-7359992890941742-meter_manufacturer',
+      }),
+      'sensor.kaifa_meter_type': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E Meter type',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'MA304H3E',
+        'unique_id': 'Kaifa-7359992890941742-meter_type',
+      }),
+      'sensor.kaifa_reactive_power_export': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Kaifa MA304H3E Reactive power export (Q3+Q4)',
+          'icon': 'mdi:flash-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '535',
+        'unique_id': 'Kaifa-7359992890941742-reactive_power_export',
+      }),
+      'sensor.kaifa_reactive_power_export_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive export energy (R-) (Q3+Q4)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-reactive_power_export_total',
+      }),
+      'sensor.kaifa_reactive_power_import': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'Kaifa MA304H3E Reactive power import (Q1+Q2)',
+          'icon': 'mdi:flash',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'Kaifa-7359992890941742-reactive_power_import',
+      }),
+      'sensor.kaifa_reactive_power_import_total': dict({
+        'attributes': dict({
+          'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive import energy (R+) (Q1+Q2)',
+          'icon': 'mdi:counter',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-reactive_power_import_total',
+      }),
+      'sensor.kaifa_voltage_l1': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Kaifa MA304H3E Phase L1 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '234.2',
+        'unique_id': 'Kaifa-7359992890941742-voltage_l1',
+      }),
+      'sensor.kaifa_voltage_l2': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Kaifa MA304H3E Phase L2 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '0.0',
+        'unique_id': 'Kaifa-7359992890941742-voltage_l2',
+      }),
+      'sensor.kaifa_voltage_l3': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'Kaifa MA304H3E Phase L3 voltage',
+          'icon': 'mdi:alpha-v-box-outline',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '232.8',
+        'unique_id': 'Kaifa-7359992890941742-voltage_l3',
+      }),
+    }),
+  })
+# ---
