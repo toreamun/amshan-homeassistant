@@ -5,3 +5,5 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-p no:respx"
 pythonpath = ["."]
 testpaths = ["tests"]
+# A DeprecationWarning attributed to the integration's own code fails the tests
+filterwarnings = ['error::DeprecationWarning:custom_components\.amshan']

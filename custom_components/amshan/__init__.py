@@ -68,7 +68,6 @@ class AmsHanIntegration:
             )
         else:
             manager = setup_meter_connection(
-                hass.loop,
                 config_data[CONF_CONNECTION_CONFIG],
                 self.measure_queue,
             )

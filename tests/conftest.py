@@ -17,7 +17,11 @@ from . import async_setup_tcp_entry
 def mock_meter_connection() -> Generator[MagicMock]:
     """Replace the serial/TCP connection with a mock that never connects."""
     manager = create_autospec(meter_connection.ConnectionManager, instance=True)
-    with patch("custom_components.amshan.setup_meter_connection", return_value=manager):
+    with patch(
+        "custom_components.amshan.setup_meter_connection",
+        autospec=True,
+        return_value=manager,
+    ):
         yield manager
 
 

@@ -360,11 +360,11 @@ class ConfigFlowValidation:
                 return None
 
     async def _async_validate_device_connection(
-        self, loop: asyncio.AbstractEventLoop, user_input: dict[str, Any]
+        self, user_input: dict[str, Any]
     ) -> MeterInfo | None:
         """Try to connect and get meter information to validate connection data."""
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
-        connection_factory = get_connection_factory(loop, user_input, measure_queue)
+        connection_factory = get_connection_factory(user_input, measure_queue)
 
         transport = None
         try:
@@ -538,7 +538,7 @@ class ConfigFlowValidation:
             ConnectionType.NETWORK,
             ConnectionType.SERIAL,
         ):
-            return await self._async_validate_device_connection(hass.loop, user_input)
+            return await self._async_validate_device_connection(user_input)
 
         if not self.errors and connection_type == ConnectionType.MQTT:
             return await self._async_validate_mqtt_connection(hass, user_input)

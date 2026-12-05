@@ -46,17 +46,15 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 
 def setup_meter_connection(
-    loop: asyncio.AbstractEventLoop,
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
 ) -> meter_connection.ConnectionManager:
     """Initialize ConnectionManager using configured connection type."""
-    connection_factory = get_connection_factory(loop, config, measure_queue)
+    connection_factory = get_connection_factory(config, measure_queue)
     return meter_connection.ConnectionManager(connection_factory)
 
 
 def get_connection_factory(
-    loop: asyncio.AbstractEventLoop,
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
 ) -> meter_connection.AsyncConnectionFactory:
@@ -65,8 +63,6 @@ def get_connection_factory(
     async def tcp_connection_factory() -> meter_connection.MeterTransportProtocol:
         return await han_tcp.create_tcp_message_connection(
             measure_queue,
-            loop,
-            None,
             host=config[CONF_TCP_HOST],
             port=config[CONF_TCP_PORT],
         )
@@ -74,8 +70,6 @@ def get_connection_factory(
     async def serial_connection_factory() -> meter_connection.MeterTransportProtocol:
         return await han_serial.create_serial_message_connection(
             measure_queue,
-            loop,
-            None,
             url=config[CONF_SERIAL_PORT],
             baudrate=config[CONF_SERIAL_BAUDRATE],
             parity=config[CONF_SERIAL_PARITY],
