@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import errno
+import logging
+import os
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -454,6 +457,67 @@ async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -
     assert subscribe.await_count == 2
     assert result["errors"] == {"base": "mqtt_not_available"}
     unsubscribe.assert_called_once_with()
+
+
+def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:
+    """Return serial connection data as the config flow stores it."""
+    return {
+        "port": port,
+        "baudrate": baudrate,
+        "parity": "N",
+        "bytesize": 8,
+        "stopbits": 1.0,
+        "xonxoff": False,
+        "rtscts": False,
+        "dsrdtr": False,
+    }
+
+
+async def _async_assert_serial_error(
+    config: dict[str, Any], caplog: pytest.LogCaptureFixture, cause: type
+) -> None:
+    """Connect for real and check the serial error and its logged cause."""
+    validation = ConfigFlowValidation()
+
+    result = await validation._async_validate_device_connection(config)  # noqa: SLF001
+
+    assert result is None
+    assert validation.errors == {"base": "serial_exception_general"}
+    # The log the error message points to has what pyserial said
+    [record] = [r for r in caplog.records if r.exc_info]
+    assert record.name == "custom_components.amshan.config_flow"
+    assert record.levelno == logging.ERROR
+    assert isinstance(record.exc_info[1], serial.SerialException)
+    assert isinstance(record.exc_info[1].__cause__, cause)
+
+
+@pytest.mark.parametrize(
+    "port",
+    ["tcp://192.0.2.10:3001", "sokcet://192.0.2.10:3001", "/dev/tty\x00x"],
+    ids=["tcp-url", "misspelled-url", "null-character"],
+)
+async def test_device_connection_invalid_serial_port(
+    port: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A serial port pyserial cannot use at all shows the serial error."""
+    # The real connection, which fails in pyserial before any port is opened
+    await _async_assert_serial_error(_serial_config(port), caplog, ValueError)
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="pyserial on Linux sets the rate in a signed int"
+)
+async def test_device_connection_too_large_baud_rate(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A baud rate too large for the system shows the serial error."""
+    controller, device = os.openpty()
+    try:
+        config = _serial_config(os.ttyname(device), baudrate=2**31)
+        await _async_assert_serial_error(config, caplog, OverflowError)
+    finally:
+        os.close(device)
+        os.close(controller)
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
