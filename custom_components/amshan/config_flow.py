@@ -387,7 +387,7 @@ class ConfigFlowValidation:
                     "Network exception (%s) when connecting to HAN-port",
                     type(ex).__name__,
                 )
-
+                return None
             except Exception:
                 _LOGGER.exception("Unexpected error connecting to HAN-port")
                 raise
