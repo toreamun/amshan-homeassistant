@@ -6,6 +6,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+import serial
 from han import (
     common as han_type,
 )
@@ -68,17 +69,23 @@ def get_connection_factory(
         )
 
     async def serial_connection_factory() -> meter_connection.MeterTransportProtocol:
-        return await han_serial.create_serial_message_connection(
-            measure_queue,
-            url=config[CONF_SERIAL_PORT],
-            baudrate=config[CONF_SERIAL_BAUDRATE],
-            parity=config[CONF_SERIAL_PARITY],
-            bytesize=config[CONF_SERIAL_BYTESIZE],
-            stopbits=float(config[CONF_SERIAL_STOPBITS]),
-            xonxoff=config[CONF_SERIAL_XONXOFF],
-            rtscts=config[CONF_SERIAL_RTSCTS],
-            dsrdtr=config[CONF_SERIAL_DSRDTR],
-        )
+        try:
+            return await han_serial.create_serial_message_connection(
+                measure_queue,
+                url=config[CONF_SERIAL_PORT],
+                baudrate=config[CONF_SERIAL_BAUDRATE],
+                parity=config[CONF_SERIAL_PARITY],
+                bytesize=config[CONF_SERIAL_BYTESIZE],
+                stopbits=float(config[CONF_SERIAL_STOPBITS]),
+                xonxoff=config[CONF_SERIAL_XONXOFF],
+                rtscts=config[CONF_SERIAL_RTSCTS],
+                dsrdtr=config[CONF_SERIAL_DSRDTR],
+            )
+        except (ValueError, OverflowError) as ex:
+            # pyserial cannot use the port at all, such as an unknown URL protocol
+            # or a baud rate too large for the system
+            msg = f"Cannot use serial port {config[CONF_SERIAL_PORT]!r}: {ex}"
+            raise serial.SerialException(msg) from ex
 
     # select tcp or serial connection factory
     return (
