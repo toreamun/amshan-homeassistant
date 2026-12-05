@@ -1,0 +1,9 @@
+-r requirements.txt
+# Pins homeassistant to the same version
+pytest-homeassistant==2026.12.0
+pytest-cov
+# Must match the requirement in custom_components/amshan/manifest.json
+amshan[serial]==2.1.1
+# Version from Home Assistant's package constraints.
+# Remove when config_flow.py no longer imports async_timeout.
+async-timeout==4.0.3
