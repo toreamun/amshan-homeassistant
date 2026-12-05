@@ -23,6 +23,7 @@ from han import (
 )
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 
 from .const import (
     CONF_MQTT_TOPICS,
@@ -122,21 +123,36 @@ async def async_setup_meter_mqtt_subscriptions(
 
     topics = {x.strip() for x in config[CONF_MQTT_TOPICS].split(",")}
 
+    # Let Home Assistant try again when MQTT is not set up or not enabled yet.
+    # A fixed message, as MQTT's error texts are not loaded until it is set up.
+    not_available = (
+        "MQTT is not available. Check that the MQTT integration is set up and enabled"
+    )
+    if not await mqtt.async_wait_for_mqtt_client(hass):
+        raise ConfigEntryNotReady(not_available)
+
     _LOGGER.debug("Try to subscribe to %d MQTT topic(s): %s", len(topics), topics)
-    unsubscibers = [
-        await mqtt.client.async_subscribe(
-            hass, topic, message_received, 1, encoding=None
-        )
-        for topic in topics
-    ]
+    unsubscribers: list[CALLBACK_TYPE] = []
+    try:
+        # One at a time, so those made before a failure are unsubscribed
+        for topic in topics:
+            unsubscribers.append(  # noqa: PERF401
+                await mqtt.client.async_subscribe(
+                    hass, topic, message_received, 1, encoding=None
+                )
+            )
+    except HomeAssistantError as ex:
+        for unsubscribe in unsubscribers:
+            unsubscribe()
+        raise ConfigEntryNotReady(not_available) from ex
     _LOGGER.debug(
         "Successfully subscribed to %d MQTT topic(s): %s", len(topics), topics
     )
 
     @callback
     def unsubscribe_mqtt() -> None:
-        _LOGGER.debug("Unsubscribe %d MQTT topic(s): %s", len(unsubscibers), topics)
-        for unsubscribe in unsubscibers:
+        _LOGGER.debug("Unsubscribe %d MQTT topic(s): %s", len(unsubscribers), topics)
+        for unsubscribe in unsubscribers:
             unsubscribe()
 
     return unsubscribe_mqtt
