@@ -4,18 +4,26 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from importlib import metadata
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.components import mqtt
+from homeassistant.components.mqtt import client as mqtt_client
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.const import CONF_CONNECTION_CONFIG, DOMAIN
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_MQTT_TOPICS,
+    DOMAIN,
+)
 
 from . import assert_no_errors, async_receive, tcp_data
 
@@ -142,3 +150,122 @@ def test_manifest_requirement_is_installed() -> None:
     manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
     requirements = json.loads(manifest.read_text(encoding="utf-8"))["requirements"]
     assert requirements == [f"amshan[serial]=={metadata.version('amshan')}"]
+
+
+@pytest.fixture
+def mqtt_client_available() -> Generator[None]:
+    """Let the wait for the MQTT client succeed, without setting up MQTT."""
+    with patch(
+        "homeassistant.components.mqtt.async_wait_for_mqtt_client", return_value=True
+    ):
+        yield
+
+
+async def _async_setup_mqtt_entry(hass: HomeAssistant, topics: str) -> MockConfigEntry:
+    """Set up an MQTT config entry, without setting up MQTT itself."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "hass_mqtt",
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: topics},
+        },
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+MQTT_NOT_AVAILABLE = (
+    "MQTT is not available. Check that the MQTT integration is set up and enabled"
+)
+
+
+@pytest.mark.parametrize(
+    "mqtt_entry_disabled_by",
+    [
+        pytest.param(None, id="no-mqtt-entry"),
+        pytest.param(ConfigEntryDisabler.USER, id="mqtt-entry-disabled"),
+    ],
+)
+async def test_mqtt_entry_retries_when_mqtt_is_not_available(
+    hass: HomeAssistant, mqtt_entry_disabled_by: ConfigEntryDisabler | None
+) -> None:
+    """An MQTT entry waits for the MQTT client, and is set up again later."""
+    if mqtt_entry_disabled_by:
+        MockConfigEntry(domain="mqtt", disabled_by=mqtt_entry_disabled_by).add_to_hass(
+            hass
+        )
+    with (
+        patch(
+            "homeassistant.components.mqtt.async_wait_for_mqtt_client",
+            wraps=mqtt.async_wait_for_mqtt_client,
+        ) as wait_for_client,
+        patch("homeassistant.components.mqtt.client.async_subscribe") as subscribe,
+    ):
+        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+
+    wait_for_client.assert_awaited_once_with(hass)
+    subscribe.assert_not_called()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == MQTT_NOT_AVAILABLE
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_retries_when_subscribing_fails(hass: HomeAssistant) -> None:
+    """An MQTT entry is set up again later when Home Assistant cannot subscribe."""
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        wraps=mqtt_client.async_subscribe,
+    ) as subscribe:
+        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+
+    # The error comes from Home Assistant, as MQTT is not set up even though the
+    # wait for the client is patched to succeed. In use, the wait catches this.
+    subscribe.assert_awaited_once()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == MQTT_NOT_AVAILABLE
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_failed_subscription_unsubscribes(hass: HomeAssistant) -> None:
+    """Topics already subscribed are unsubscribed when a later one fails."""
+    unsubscribe = MagicMock()
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=[unsubscribe, HomeAssistantError("MQTT is not enabled")],
+    ) as subscribe:
+        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+
+    assert subscribe.await_count == 2
+    unsubscribe.assert_called_once_with()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_subscribes_and_unsubscribes(hass: HomeAssistant) -> None:
+    """An MQTT entry subscribes to each topic, and unsubscribes when unloaded."""
+    unsubscribers = [MagicMock(), MagicMock()]
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=unsubscribers,
+    ) as subscribe:
+        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert subscribe.await_count == 2
+    subscribe.assert_has_awaits(
+        [
+            call(hass, "han/a", ANY, 1, encoding=None),
+            call(hass, "han/b", ANY, 1, encoding=None),
+        ],
+        any_order=True,
+    )
+    for unsubscribe in unsubscribers:
+        unsubscribe.assert_not_called()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    for unsubscribe in unsubscribers:
+        unsubscribe.assert_called_once_with()
