@@ -302,6 +302,29 @@ def test_first_available_serial_skips_busy_port(tmp_path: Path) -> None:
     port.close.assert_called_once()
 
 
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
+)
+def test_first_available_serial_leaves_port_in_use_alone(tmp_path: Path) -> None:
+    """A port in use is not suggested, and its settings are not changed."""
+    termios = pytest.importorskip("termios")
+    controller, device = os.openpty()
+    by_id = tmp_path / "by-id"
+    by_id.mkdir()
+    (by_id / "usb-meter").symlink_to(os.ttyname(device))
+    in_use = serial.Serial(os.ttyname(device), baudrate=2400, exclusive=True)
+    try:
+        with patch("custom_components.amshan.config_flow.Path", return_value=by_id):
+            result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
+
+        assert result is None
+        assert termios.tcgetattr(in_use.fd)[4] == termios.B2400
+    finally:
+        in_use.close()
+        os.close(device)
+        os.close(controller)
+
+
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
