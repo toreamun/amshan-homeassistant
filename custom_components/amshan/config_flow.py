@@ -385,10 +385,11 @@ class ConfigFlowValidation:
                     self._set_base_error(VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL)
                     _LOGGER.exception("Serial exception when connecting to HAN-port")
                 return None
-            except ConnectionError as ex:
+            except OSError as ex:
+                # After TimeoutError and SerialException, which are also OSError
                 self._set_base_error(VALIDATION_ERROR_CONNECT)
                 _LOGGER.exception(
-                    "Network exception (%s) when connecting to HAN-port",
+                    "Connection error (%s) when connecting to HAN-port",
                     type(ex).__name__,
                 )
                 return None
