@@ -11,27 +11,18 @@ from typing import TYPE_CHECKING, cast
 from han import common as han_type
 from han import meter_connection, obis_map
 from homeassistant import const as ha_const
-from homeassistant.components import sensor as ha_sensor
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform, UnitOfReactivePower
+from homeassistant.const import Platform
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry
 
-from .const import (
-    CONF_CONNECTION_CONFIG,
-    CONF_CONNECTION_TYPE,
-    CONF_MQTT_TOPICS,
-    CONF_TCP_HOST,
-)
+from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
 from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connection
 
 if TYPE_CHECKING:
     import datetime as dt
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
-CFG_VERSION_1 = 1
-CFG_VERSION_2 = 2
-CFG_VERSION_3 = 1
+CONFIG_VERSION = 3
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -154,46 +145,24 @@ async def async_setup_entry(
     return True
 
 
-async def async_migrate_config_entry(
-    hass: HomeAssistant, config_entry: AmsHanConfigEntry
+async def async_migrate_entry(
+    hass: HomeAssistant,  # noqa: ARG001
+    config_entry: AmsHanConfigEntry,
 ) -> bool:
-    """Migrate config when ConfigFlow version has changed."""
-    initial_version = config_entry.version
-    current_data = config_entry.data
-    _LOGGER.debug("Check for config entry migration of version %d", initial_version)
-
-    if config_entry.version == CFG_VERSION_1:
-        _migrate_entries(
-            hass, config_entry.entry_id, _migrate_entity_entry_from_v1_to_v2
-        )
-        config_entry.version = CFG_VERSION_2
-        current_data = {
-            CONF_CONNECTION_TYPE: (
-                ConnectionType.MQTT
-                if CONF_MQTT_TOPICS in config_entry.data
-                else ConnectionType.NETWORK
-                if CONF_TCP_HOST in config_entry.data
-                else ConnectionType.SERIAL
-            ).value,
-            CONF_CONNECTION_CONFIG: {**current_data},
-        }
-        _LOGGER.debug("Config entry migrated to version 2")
-
-    if config_entry.version == CFG_VERSION_2:
-        config_entry.version = CFG_VERSION_3
-        _migrate_entries(
-            hass, config_entry.entry_id, _migrate_entity_entry_from_v2_to_v3
-        )
-        _LOGGER.debug("Config entry migrated to version 3")
-
-    hass.config_entries.async_update_entry(config_entry, data=current_data)
-    _LOGGER.debug(
-        "Config entry migration from %d to %d successfull.",
-        initial_version,
+    """Refuse to migrate entries from before version 3."""
+    if config_entry.version >= CONFIG_VERSION:
+        # Only the minor version differs, which needs no migration
+        return True
+    _LOGGER.error(
+        (
+            "The configuration entry %s has config version %d, created before "
+            "release 2022.2 of the integration, and can no longer be migrated. "
+            "Please remove the integration and add it again."
+        ),
+        config_entry.title,
         config_entry.version,
     )
-
-    return True
+    return False
 
 
 async def async_unload_entry(
@@ -218,100 +187,6 @@ async def async_config_entry_changed(
     """Handle config entry changed callback."""
     _LOGGER.info("Config entry has changed. Reload integration.")
     await hass.config_entries.async_reload(config_entry.entry_id)
-
-
-def _migrate_entity_entry_from_v1_to_v2(entity: entity_registry.RegistryEntry) -> dict:
-    def replace_ending(source: str, old: str, new: str) -> str:
-        if source.endswith(old):
-            return source[: -len(old)] + new
-        return source
-
-    update = {}
-    if entity.unique_id.endswith("_hour"):
-        new_unique_id = replace_ending(entity.unique_id, "_hour", "_total")
-        _LOGGER.info("Migrate unique_id from %s to %s", entity.unique_id, new_unique_id)
-        update["new_unique_id"] = new_unique_id
-    return update
-
-
-def _migrate_entity_entry_from_v2_to_v3(entity: entity_registry.RegistryEntry) -> dict:
-    update = {}
-
-    v3_migrate_fields = [
-        obis_map.FIELD_METER_ID,
-        obis_map.FIELD_METER_MANUFACTURER,
-        obis_map.FIELD_METER_TYPE,
-        obis_map.FIELD_OBIS_LIST_VER_ID,
-        obis_map.FIELD_ACTIVE_POWER_IMPORT,
-        obis_map.FIELD_ACTIVE_POWER_EXPORT,
-        obis_map.FIELD_REACTIVE_POWER_IMPORT,
-        obis_map.FIELD_REACTIVE_POWER_EXPORT,
-        obis_map.FIELD_CURRENT_L1,
-        obis_map.FIELD_CURRENT_L2,
-        obis_map.FIELD_CURRENT_L3,
-        obis_map.FIELD_VOLTAGE_L1,
-        obis_map.FIELD_VOLTAGE_L2,
-        obis_map.FIELD_VOLTAGE_L3,
-        obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
-        obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
-        obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL,
-        obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL,
-    ]
-
-    for measure_id in v3_migrate_fields:
-        if entity.unique_id.endswith(f"-{measure_id}"):
-            manufacturer = entity.unique_id[: entity.unique_id.find("-")]
-            new_entity_id = f"sensor.{manufacturer}_{measure_id}".lower()
-            if new_entity_id != entity.entity_id:
-                update["new_entity_id"] = new_entity_id
-                _LOGGER.info(
-                    "Migrate entity_id from %s to %s",
-                    entity.entity_id,
-                    new_entity_id,
-                )
-
-            if measure_id in (
-                obis_map.FIELD_REACTIVE_POWER_IMPORT,
-                obis_map.FIELD_REACTIVE_POWER_EXPORT,
-            ):
-                update["device_class"] = ha_sensor.SensorDeviceClass.REACTIVE_POWER
-                update["unit_of_measurement"] = UnitOfReactivePower.VOLT_AMPERE_REACTIVE
-                _LOGGER.info(
-                    "Migrated %s to device class %s with unit %s",
-                    entity.unique_id,
-                    ha_sensor.SensorDeviceClass.REACTIVE_POWER,
-                    UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
-                )
-
-            break
-
-    return update
-
-
-def _migrate_entries(
-    hass: HomeAssistant,
-    config_entry_id: str,
-    entry_callback: Callable[[entity_registry.RegistryEntry], dict | None],
-) -> None:
-    ent_reg = entity_registry.async_get(hass)
-
-    # Workaround:
-    # entity_registry.async_migrate_entries fails with:
-    # RuntimeError: dictionary keys changed during iteration"
-    # Try to get all entries from the dictionary before working on them.
-    # The migration dows not directly change any keys of the registry.
-    # Concurrency problem in HA?
-
-    entries = [
-        entry
-        for entry in ent_reg.entities.values()
-        if entry.config_entry_id == config_entry_id
-    ]
-
-    for entry in entries:
-        updates = entry_callback(entry)
-        if updates is not None:
-            ent_reg.async_update_entity(entry.entity_id, **updates)
 
 
 @dataclass

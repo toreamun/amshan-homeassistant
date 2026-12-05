@@ -19,7 +19,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from . import ConnectionType, MeterInfo
+from . import CONFIG_VERSION, ConnectionType, MeterInfo
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -73,7 +73,7 @@ VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC = "invalid_subscribe_topic"
 class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for amshan."""
 
-    VERSION = 3
+    VERSION = CONFIG_VERSION
     CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_PUSH
 
     def __init__(self) -> None:
