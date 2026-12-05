@@ -16,6 +16,9 @@ ignore = [
     "ISC001", # incompatible with formatter
 ]
 
+[lint.flake8-tidy-imports.banned-api]
+"async_timeout".msg = "use asyncio.timeout instead"
+
 [lint.flake8-pytest-style]
 fixture-parentheses = false
 

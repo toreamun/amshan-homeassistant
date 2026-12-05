@@ -10,7 +10,6 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import async_timeout
 import serial
 import voluptuous as vol
 from han import autodecoder, obis_map
@@ -348,7 +347,7 @@ class ConfigFlowValidation:
     async def _async_try_get_message(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase]
     ) -> han_type.MeterMessageBase | None:
-        async with async_timeout.timeout(MAX_FRAME_WAIT_TIME):
+        async with asyncio.timeout(MAX_FRAME_WAIT_TIME):
             try:
                 return await measure_queue.get()
             except (TimeoutError, asyncio.CancelledError):
