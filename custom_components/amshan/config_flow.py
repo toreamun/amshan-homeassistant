@@ -74,7 +74,6 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for amshan."""
 
     VERSION = CONFIG_VERSION
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_PUSH
 
     def __init__(self) -> None:
         """Initialize AmsHanConfigFlow class."""
