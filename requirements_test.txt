@@ -3,4 +3,4 @@
 pytest-homeassistant==2026.12.0
 pytest-cov
 # Must match the requirement in custom_components/amshan/manifest.json
-amshan[serial]==2.1.1
+amshan[serial]==2.3.0rc1

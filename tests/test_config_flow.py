@@ -118,7 +118,7 @@ def _fake_connection_factory(
     """Return a get_connection_factory that fails with error or queues a frame."""
 
     def get_connection_factory(
-        _loop: object, _config: object, measure_queue: asyncio.Queue
+        _config: object, measure_queue: asyncio.Queue
     ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             if error is not None:
@@ -321,9 +321,7 @@ async def test_device_connection_error(error: OSError, expected: str) -> None:
         "custom_components.amshan.config_flow.get_connection_factory",
         _fake_connection_factory(None, error=error),
     ):
-        result = await validation._async_validate_device_connection(  # noqa: SLF001
-            asyncio.get_running_loop(), {}
-        )
+        result = await validation._async_validate_device_connection({})  # noqa: SLF001
 
     assert result is None
     assert validation.errors == {"base": expected}
