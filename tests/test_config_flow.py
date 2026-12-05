@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.amshan import ConnectionType
 from custom_components.amshan.config_flow import (
     AmsHanConfigFlow,
     ConfigFlowValidation,
@@ -325,6 +326,89 @@ async def test_device_connection_error(error: OSError, expected: str) -> None:
 
     assert result is None
     assert validation.errors == {"base": expected}
+
+
+async def _async_network_flow_with_host(hass: HomeAssistant, host: str) -> dict:
+    """Run the config flow for a network connection to the given host."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "network"}
+    )
+    config = {**tcp_data()[CONF_CONNECTION_CONFIG], "host": host}
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        return await hass.config_entries.flow.async_configure(result["flow_id"], config)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["meter..lan", "a" * 64 + ".lan", "m" + "æ" * 70 + ".lan"],
+    ids=["empty-label", "label-too-long", "non-ascii-too-long"],
+)
+async def test_network_flow_invalid_host_name(hass: HomeAssistant, host: str) -> None:
+    """A host name that cannot be looked up shows the host error."""
+    looked_up = []
+
+    async def getaddrinfo(name: str, *_args: object, **_kwargs: object) -> list:
+        # Python encodes the name with idna before the lookup. Tests block every
+        # lookup of a name with RuntimeError, so do that encoding here.
+        looked_up.append(name)
+        name.encode("idna")
+        return []
+
+    with patch.object(hass.loop, "getaddrinfo", getaddrinfo):
+        result = await _async_network_flow_with_host(hass, host)
+
+    assert looked_up == [host]
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "host_check"}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
+    """A shortened IPv6 address in lower case is accepted."""
+    result = await _async_network_flow_with_host(hass, "2001:db8::10")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["host"] == "2001:db8::10"
+
+
+@pytest.mark.parametrize(
+    ("host", "errors"),
+    [
+        ("meter.lan", {}),
+        ("meter.lan.", {}),
+        ("my_meter.lan", {}),
+        ("måler.lan", {}),
+        ("192.0.2.10", {}),
+        ("2001:db8::10", {}),
+        ("fe80::1%eth0", {}),
+        ("FE80:0:0:0:0:0:0:1", {}),
+        ("", {"host": "voluptuous_host"}),
+        (" 192.0.2.10", {"host": "voluptuous_host"}),
+        pytest.param(
+            "::1",
+            {},
+            marks=pytest.mark.xfail(
+                reason="The regex needs a letter or digit first", strict=True
+            ),
+        ),
+    ],
+)
+def test_host_schema(host: str, errors: dict[str, str]) -> None:
+    """The host field accepts what it accepts today, before the address lookup."""
+    validation = ConfigFlowValidation()
+
+    validation._validate_schema(  # noqa: SLF001
+        ConnectionType.NETWORK, {"host": host, "port": 3001}
+    )
+
+    assert validation.errors == errors
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
