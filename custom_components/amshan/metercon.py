@@ -81,6 +81,8 @@ def get_connection_factory(
                 xonxoff=config[CONF_SERIAL_XONXOFF],
                 rtscts=config[CONF_SERIAL_RTSCTS],
                 dsrdtr=config[CONF_SERIAL_DSRDTR],
+                # Two readers of one port would each get only part of the data
+                exclusive=True,
             )
         except (ValueError, OverflowError) as ex:
             # pyserial cannot use the port at all, such as an unknown URL protocol

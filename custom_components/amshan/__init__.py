@@ -24,6 +24,9 @@ if TYPE_CHECKING:
 
 CONFIG_VERSION = 3
 
+# Seconds to wait for the meter connection to close when unloading
+CONNECTION_CLOSE_TIMEOUT = 5
+
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 type AmsHanConfigEntry = ConfigEntry[AmsHanData]
@@ -86,11 +89,28 @@ class AmsHanIntegration:
 
     async def async_close_all(self) -> None:
         """Stop receive, unsubscribe listeners and cancel tasks."""
+        connection_manager = self._connection_manager
         self.stop_receive()
 
         for unsub in self._listeners:
             unsub()
         self._listeners.clear()
+
+        # A serial port is locked until it is closed, so wait before a reload opens
+        # it again
+        if connection_manager:
+            try:
+                async with asyncio.timeout(CONNECTION_CLOSE_TIMEOUT):
+                    await connection_manager.wait_closed()
+            except TimeoutError:
+                _LOGGER.warning(
+                    (
+                        "The meter connection did not close within %s seconds. "
+                        "A serial port may stay locked for a while, and connecting "
+                        "is retried until it is free"
+                    ),
+                    CONNECTION_CLOSE_TIMEOUT,
+                )
 
         for task in self._tasks:
             task.cancel()

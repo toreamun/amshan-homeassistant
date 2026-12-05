@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import serial
 from han import autodecoder
 
 from custom_components.amshan.const import (
@@ -147,5 +150,29 @@ async def test_serial_connection_factory() -> None:
         "xonxoff": False,
         "rtscts": False,
         "dsrdtr": False,
+        "exclusive": True,
     }
     _assert_delivers_frames(protocol, queue)
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
+)
+async def test_serial_connection_locks_the_port() -> None:
+    """A serial port in use cannot be opened again, by this or another reader."""
+    controller, device = os.openpty()
+    try:
+        config = {**SERIAL_CONFIG, CONF_SERIAL_PORT: os.ttyname(device)}
+        factory = get_connection_factory(config, asyncio.Queue())
+        transport, protocol = await factory()
+        try:
+            with pytest.raises(
+                serial.SerialException, match="Could not exclusively lock port"
+            ):
+                await factory()
+        finally:
+            transport.close()
+            await asyncio.wait_for(protocol.done, 1)
+    finally:
+        os.close(device)
+        os.close(controller)

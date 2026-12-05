@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
+import sys
 from collections.abc import Callable, Generator
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
+import serial
+from han.serial_connection_factory import create_serial_message_connection
 from homeassistant.components import mqtt
 from homeassistant.components.mqtt import client as mqtt_client
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
@@ -22,10 +28,12 @@ from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
     CONF_MQTT_TOPICS,
+    CONF_SERIAL_PORT,
     DOMAIN,
 )
 
 from . import assert_no_errors, async_receive, tcp_data
+from .test_metercon import SERIAL_CONFIG
 
 
 @pytest.mark.parametrize(
@@ -116,7 +124,40 @@ async def test_unload_closes_connection(
     await hass.async_block_till_done()
 
     assert tcp_entry.state is ConfigEntryState.NOT_LOADED
-    mock_meter_connection.close.assert_called_once()
+    # Closed, and then waited for, as a serial port is locked until it is closed
+    assert [name for name, _, _ in mock_meter_connection.mock_calls][-2:] == [
+        "close",
+        "wait_closed",
+    ]
+    mock_meter_connection.close.assert_called_once_with()
+    mock_meter_connection.wait_closed.assert_awaited_once_with()
+
+
+async def test_unload_does_not_wait_for_ever_on_the_connection(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    mock_meter_connection: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Unloading ends, with a warning, when the connection does not close."""
+    mock_meter_connection.wait_closed.side_effect = asyncio.Event().wait
+
+    with patch("custom_components.amshan.CONNECTION_CLOSE_TIMEOUT", 0.01):
+        assert await hass.config_entries.async_unload(tcp_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert tcp_entry.state is ConfigEntryState.NOT_LOADED
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "custom_components.amshan"
+        and record.levelno == logging.WARNING
+    ] == [
+        (
+            "The meter connection did not close within 0.01 seconds. A serial port "
+            "may stay locked for a while, and connecting is retried until it is free"
+        )
+    ]
 
 
 async def test_reload_keeps_entities(
@@ -269,3 +310,58 @@ async def test_mqtt_entry_subscribes_and_unsubscribes(hass: HomeAssistant) -> No
     await hass.async_block_till_done()
     for unsubscribe in unsubscribers:
         unsubscribe.assert_called_once_with()
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
+)
+async def test_reload_opens_the_locked_serial_port_again(hass: HomeAssistant) -> None:
+    """A reload opens the locked serial port again."""
+    # It does so even without waiting for the port to close, as the transport
+    # closes it in a callback before the reload opens it. The wait is checked by
+    # test_unload_closes_connection.
+    controller, device = os.openpty()
+    outcomes: list[str] = []
+    connected = asyncio.Event()
+
+    async def open_serial(*args: Any, **kwargs: Any) -> Any:
+        try:
+            result = await create_serial_message_connection(*args, **kwargs)
+        except serial.SerialException as ex:
+            outcomes.append(f"error: {ex}")
+            raise
+        outcomes.append("opened")
+        connected.set()
+        return result
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "serial",
+            CONF_CONNECTION_CONFIG: {
+                **SERIAL_CONFIG,
+                CONF_SERIAL_PORT: os.ttyname(device),
+            },
+        },
+    )
+    entry.add_to_hass(hass)
+    try:
+        with patch(
+            "custom_components.amshan.metercon.han_serial.create_serial_message_connection",
+            side_effect=open_serial,
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await asyncio.wait_for(connected.wait(), 5)
+            connected.clear()
+
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await asyncio.wait_for(connected.wait(), 5)
+    finally:
+        # Unload before the pseudo terminal goes, also when the test fails
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        os.close(device)
+        os.close(controller)
+
+    assert outcomes == ["opened", "opened"]
