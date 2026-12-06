@@ -41,7 +41,7 @@ The options have a scale factor for currents, power, and energy. Some meters are
 
 The integration locks the serial port for as long as it is connected. On Linux and macOS this is an advisory lock (`flock`): other programs that also lock the port cannot open it at the same time, but programs that do not lock the port are not stopped. On Windows, a serial port can only be opened by one program at a time.
 
-Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP.
+Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP. Use raw TCP in ser2net (`accepter: tcp,PORT`); the integration does not support RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT`).
 
 If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, the integration suggests the first port under `/dev/serial/by-id` that it can open and lock. Ports locked by another program are not suggested, and the search does not change their settings.
 
