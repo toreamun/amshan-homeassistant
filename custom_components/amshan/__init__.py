@@ -233,7 +233,7 @@ class MeterInfo:
         """Create MeterInfo from measure_data dictionary."""
         return cls(
             *[
-                cast(str, measure_data.get(key))
+                cast("str", measure_data.get(key))
                 for key in [
                     obis_map.FIELD_METER_MANUFACTURER,
                     obis_map.FIELD_METER_MANUFACTURER_ID,
