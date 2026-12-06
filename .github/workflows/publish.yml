@@ -3,26 +3,28 @@ name: Publish
 on:
   release:
     types: [published]
-  push:
-    branches: [master]
+
+permissions: {}
 
 jobs:
   release_zip_file:
     name: Publish amshan.zip file asset
     runs-on: ubuntu-latest
+    permissions:
+      # To upload the zip file to the release
+      contents: write
     steps:
       - name: Check out repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: ZIP amshan folder
-        if: ${{ github.event_name == 'release' }}
-        run: |
-          cd ${{ github.workspace }}/custom_components/amshan
-          zip amshan.zip -r ./
+        working-directory: custom_components/amshan
+        run: zip amshan.zip -r ./
 
       - name: Upload zip to release
-        uses: svenstaro/upload-release-action@v1-release
-        if: ${{ github.event_name == 'release' }}
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # 2.11.5
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: ${{ github.workspace }}/custom_components/amshan/amshan.zip
