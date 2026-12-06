@@ -30,7 +30,7 @@ Integrasjonen krever Home Assistant 2026.11 eller nyere.
 
 Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS er det en rådgivende lås (`flock`): andre programmer som også låser porten, får ikke åpnet den samtidig, men programmer som ikke låser porten, blir ikke stoppet. På Windows kan en serieport bare åpnes av ett program om gangen.
 
-Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP.
+Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Bruk rå TCP i ser2net (`accepter: tcp,PORT`); integrasjonen støtter ikke RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT`).
 
 Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, foreslår integrasjonen den første porten under `/dev/serial/by-id` som den kan åpne og låse. Porter som er låst av et annet program, blir ikke foreslått, og innstillingene deres blir ikke endret av søket.
 
