@@ -1,7 +1,5 @@
 """Config flow for AMS HAN meter integration."""
 
-from __future__ import annotations
-
 import asyncio
 import errno
 import logging

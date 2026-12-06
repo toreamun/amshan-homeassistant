@@ -1,7 +1,5 @@
 """Tests for config entry setup, migration and unload."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 import logging
