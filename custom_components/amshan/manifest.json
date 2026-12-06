@@ -20,7 +20,7 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/toreamun/amshan-homeassistant/issues",
   "requirements": [
-    "amshan[serial]==2.3.0rc1"
+    "amshan[serial]==2.3.0"
   ],
   "version": "2026.12.0b0"
 }
