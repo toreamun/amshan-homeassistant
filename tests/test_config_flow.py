@@ -1,7 +1,5 @@
 """Tests for the config flow and options flow."""
 
-from __future__ import annotations
-
 import asyncio
 import errno
 import logging

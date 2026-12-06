@@ -7,8 +7,6 @@ states and the device. A changed snapshot means users would see different
 entities or device data.
 """
 
-from __future__ import annotations
-
 from enum import Enum
 from typing import Any
 
