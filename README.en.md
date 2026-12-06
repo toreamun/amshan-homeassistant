@@ -1,55 +1,61 @@
+<img src="https://github.com/home-assistant/brands/blob/master/custom_integrations/amshan/icon.png" width="128" alt="logo">
+
 [![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
-[![Language grade: Python](https://img.shields.io/lgtm/grade/python/g/toreamun/amshan-homeassistant.svg?logo=lgtm&logoWidth=18&style=for-the-badge)](https://lgtm.com/projects/g/toreamun/amshan-homeassistant/context:python)
 [![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](LICENSE)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge)](https://github.com/custom-components/hacs)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
 ![Project Maintenance](https://img.shields.io/badge/maintainer-Tore%20Amundsen%20%40toreamun-blue.svg?style=for-the-badge)
 [![buy me a coffee](https://img.shields.io/badge/If%20you%20like%20it-Buy%20me%20a%20coffee-orange.svg?style=for-the-badge)](https://www.buymeacoffee.com/toreamun)
 
+[Norsk](README.md)
+
 # AMS HAN Home Assistant integration
 
-**THIS PAGE IS OUTDATED**
+Home Assistant integration for Norwegian and Swedish electricity meters. Both the DLMS and the P1 format are supported. The integration should work with any reader that forwards the data stream from the meter directly ([serial port/TCP-IP](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk)) or split into [MQTT messages](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT). Some readers are:
 
-Integrate HAN-port of Aidon, Kaifa and Kamstrum meters used in Norway with Home Assistant. The integration uses [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), and Home Assistant will be notified as soon as a new measurement is available (2 sec, 10 sec and every hour depending on sensor type and meter type).
+| Reader | stream/MQTT | DLMS/P1 | Country |
+| ------------------------------------------------------------------------------------------------- | ----------- | ---------- |--|
+| [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#tibber-pulse) | MQTT | DLMS and P1 | NO, SE|
+| [energyintelligence.se P1 elmätaravläsare](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#energyintelligencese-p1-elm%C3%A4taravl%C3%A4sare) | MQTT | P1 | SE |
+| [AmsToMqttBridge og amsleser.no](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#amstomqttbridge-og-amsleserno) [ver 2.1](https://github.com/gskjold/AmsToMqttBridge/milestone/22) | MQTT | DLMS | NO, SE? |
+| [M-BUS slave](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#m-bus-enhet) | stream | DLMS | NO, SE |
+| [Oss brikken](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#oss-brikken) | stream | DLMS | NO |
 
-This integration supports connecting to [M-BUS](https://en.wikipedia.org/wiki/Meter-Bus) (also called Meter-Bus) device using serial port (often USB) or TCP-IP address/port.
+The integration uses [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), so Home Assistant is updated as soon as the meter has sent new data (every 2 seconds, every 10 seconds, or once an hour, depending on the data element and the meter type). Several meters can be connected to the same Home Assistant installation.
 
-![image](https://user-images.githubusercontent.com/12134766/145044580-4c072af7-2bdf-4b6c-894c-38d5789ba9be.png)
+The integration requires Home Assistant 2026.11 or newer.
 
-## Connecting M-BUS device
-
-You need to have a M-BUS slave device connected to to the HAN (Home Area Network) port of your meter. The HAN-port is a RJ45 socket where only pin 1 and 2 is used. Connect wires from pin 1 and 2 to the M-BUS slave device. Then connect the M-BUS device to your computer. Most USB devices become a serial device when connected. You can then relay (i.e. using net2ser and socat) the signal to TCP/IP if your device is connected to a remote computer.
-
-## M-BUS device
-
-This integration has been tested with several simple USB devices sold on e-bay. Search for M-BUS USB slave. Note that some devices uses EVEN parity (default is ODD) when connecting.
+**See the [wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) (Norwegian) for installation and tips.**
 
 ## Setup
 
-Search for AMSHAN on Configuration/Integrations page after installing (most simple is to use [HACS](https://hacs.xyz/)).
-Please not that some M-BUS serial devices uses EVEN parity (the default is ODD).
+Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose a serial port, a network (TCP/IP) connection, or MQTT topics.
 
-When using serial device setup, it is often usefull to use a device-by-id device name on Linux to have a stable device name. You then use a device name starting with /dev/serial/by-id/. You can find the device id in hardware menu of the host if you are running Hassio (select Supervisor -> System -> Host -> ... -> Hardware).
-![image](https://user-images.githubusercontent.com/12134766/145182598-d3fa3e7b-2784-4f6a-9aed-b90c66de20fa.png)
+On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. Note that some M-BUS devices use even parity.
 
 ## Options
 
-It is possible to configure a scale factor of currents, power and energy measurements. Some meters are known to not be connected directly to main power, but through a current transformer with a reduction factor of 50. In that case you can use the scale factor to get correct values.
+The options have a scale factor for currents, power, and energy. Some meters are connected through a current transformer, for example with a factor of 50, and the scale factor gives the correct values.
 
-## Remote M-BUS
+## Serial port
 
-You can connect to a remote M-BUS device using TCP/IP by selecting connection type "network" in setup.
+The integration locks the serial port for as long as it is connected. On Linux and macOS this is an advisory lock (`flock`): other programs that also lock the port cannot open it at the same time, but programs that do not lock the port are not stopped. On Windows, a serial port can only be opened by one program at a time.
 
-If your device is connected to a Linux host, then [ser2net](https://github.com/cminyard/ser2net) is a good choice to run on the host to bridge the typical M-BUS serial interface to TCP/IP. This [ser2net](https://github.com/cminyard/ser2net) config (/etc/ser2net.conf) line makes a 2400 baud, even parity, 8 data bits and one stop bit serial M-BUS device available on TCP/IP port 3001:
-`3001:raw:600:/dev/ttyUSB0:2400 8DATABITS EVEN 1STOPBIT`
+Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP.
 
-Similar for [ser2net](https://github.com/cminyard/ser2net) yaml config (/etc/ser2net.yaml):
+If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, the integration suggests the first port under `/dev/serial/by-id` that it can open and lock. Ports locked by another program are not suggested, and the search does not change their settings.
 
-```
+## Remote serial device
+
+If your device is connected to a Linux host, [ser2net](https://github.com/cminyard/ser2net) can make it available over TCP/IP. This ser2net YAML configuration (`/etc/ser2net.yaml`) makes a serial M-BUS device with 2400 baud, 8 data bits, even parity, and 1 stop bit (8E1) available on TCP port 3001. With `kickolduser`, a new connection replaces the old one:
+
+```yaml
 connection: &han
-   accepter: tcp,3001
-   enable: on
-   options:
-      kickolduser: true
-   connector: serialdev,/dev/ttyUSB0,2400e81,local
+  accepter: tcp,3001
+  enable: on
+  options:
+    kickolduser: true
+  connector: serialdev,/dev/ttyUSB0,2400e81,local
 ```
+
+Then choose the network connection type in the setup and enter the host and port.
