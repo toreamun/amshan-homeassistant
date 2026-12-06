@@ -11,7 +11,7 @@
 
 # AMS HAN Home Assistant integrasjon
 
-Home Assistant integrasjon for norske og svenske strømmålere. Både DLMS og P1 fortmater støttes. Integrasjonen skal i prinsippet fungere med alle typer leserer som videresender datastrømmen fra måleren direkte ([serieport/TCP-IP](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk)) eller oppdelt som [meldinger til MQTT](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT). Noen aktuelle lesere er:
+Home Assistant-integrasjon for norske og svenske strømmålere. Både DLMS- og P1-format støttes. Integrasjonen skal i prinsippet fungere med alle typer lesere som videresender datastrømmen fra måleren direkte ([serieport/TCP-IP](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk)) eller oppdelt som [meldinger til MQTT](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT). Noen aktuelle lesere er:
 | Leser | stream/MQTT | DLMS/P1 |Land|
 | ------------------------------------------------------------------------------------------------- | ----------- | ---------- |--|
 | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#tibber-pulse) | MQTT | DLMS og P1 | NO, SE|
@@ -20,11 +20,21 @@ Home Assistant integrasjon for norske og svenske strømmålere. Både DLMS og P1
 | [M-BUS slave](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#m-bus-enhet) | stream | DLMS | NO, SE |
 | [Oss brikken](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#oss-brikken) | stream | DLMS | NO |
 
-Integrasjonen benytter [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), og Home Assistant blir derfor oppdatert umiddelbart etter at måleren har sendt ut nye data på porten (2 sekund, 10 sekund, og hver hele time, avhengig av informasjonselement og målertype). Flere målere kan være tilknyttet samme Home Assistant installasjon.
+Integrasjonen benytter [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), og Home Assistant blir derfor oppdatert umiddelbart etter at måleren har sendt ut nye data på porten (2 sekund, 10 sekund, og hver hele time, avhengig av informasjonselement og målertype). Flere målere kan være tilknyttet samme Home Assistant-installasjon.
+
+Integrasjonen krever Home Assistant 2026.11 eller nyere.
 
 **Se [Wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) for installasjon og tips.**
 
-# Home assistant muligheter
+## Serieport
+
+Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS er det en rådgivende lås (`flock`): andre programmer som også låser porten, får ikke åpnet den samtidig, men programmer som ikke låser porten, blir ikke stoppet. På Windows kan en serieport bare åpnes av ett program om gangen.
+
+Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP.
+
+Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, foreslår integrasjonen den første porten under `/dev/serial/by-id` som den kan åpne og låse. Porter som er låst av et annet program, blir ikke foreslått, og innstillingene deres blir ikke endret av søket.
+
+# Muligheter i Home Assistant
 
 ![image](https://user-images.githubusercontent.com/12134766/150297088-535246b1-bd95-406c-8f52-6007a6220e6d.png)
 

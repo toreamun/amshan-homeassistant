@@ -13,7 +13,7 @@
       "host_check": "Må være et gyldig DNS-navn eller en IP-adresse",
       "voluptuous_host": "Må være et gyldig DNS-navn eller en IP-adresse",
       "voluptuous_port": "Må være et gyldig portnummer (mellom 0 og 65535)",
-      "mqtt_not_available": "Vennligst sjekk at MQTT integrasjonen er installert",
+      "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert",
       "invalid_subscribe_topic": "Ugyldig emnenavn"
     },
     "step": {
