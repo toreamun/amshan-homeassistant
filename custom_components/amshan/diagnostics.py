@@ -2,10 +2,16 @@
 
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_UNIQUE_ID
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
     from . import AmsHanConfigEntry
+
+# The unique id ends with the meter serial number (MeterInfo.unique_id)
+TO_REDACT = {CONF_UNIQUE_ID}
 
 
 async def async_get_config_entry_diagnostics(
@@ -13,4 +19,4 @@ async def async_get_config_entry_diagnostics(
     config_entry: AmsHanConfigEntry,
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
-    return {"config_entry": config_entry.as_dict()}
+    return {"config_entry": async_redact_data(config_entry.as_dict(), TO_REDACT)}

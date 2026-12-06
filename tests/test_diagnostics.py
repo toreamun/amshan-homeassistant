@@ -27,9 +27,6 @@ async def async_setup_entry_with_unique_id(
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="the diagnostics show the unique id"
-)
 @pytest.mark.parametrize(
     ("unique_id", "serial_number"),
     [
