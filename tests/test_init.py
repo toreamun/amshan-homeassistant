@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
+import homeassistant
 import pytest
 import serial
 from han.serial_connection_factory import create_serial_message_connection
@@ -191,6 +192,34 @@ def test_manifest_requirement_is_installed() -> None:
     manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
     requirements = json.loads(manifest.read_text(encoding="utf-8"))["requirements"]
     assert requirements == [f"amshan[serial]=={metadata.version('amshan')}"]
+
+
+def test_manifest_categories_and_connectivity_are_known() -> None:
+    """The manifest uses categories and connectivity Home Assistant knows."""
+    manifest = json.loads(
+        (
+            Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
+        ).read_text(encoding="utf-8")
+    )
+    generated = Path(homeassistant.__file__).parent / "generated"
+    categories = {
+        f"{category['slug']}.{subcategory['slug']}"
+        for category in json.loads(
+            (generated / "integration_categories.json").read_text(encoding="utf-8")
+        )
+        for subcategory in category.get("subcategories", [])
+    }
+    connectivity = {
+        value["slug"]
+        for value in json.loads(
+            (generated / "integration_connectivity.json").read_text(encoding="utf-8")
+        )
+    }
+
+    assert manifest.get("categories") == ["energy.meters_monitoring"]
+    assert set(manifest["categories"]) <= categories
+    assert manifest.get("connectivity") == ["serial", "network", "mqtt"]
+    assert set(manifest["connectivity"]) <= connectivity
 
 
 @pytest.fixture
