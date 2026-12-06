@@ -34,7 +34,7 @@ from .const import (
     CONF_SERIAL_XONXOFF,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
-    DOMAIN,  # pylint: disable=unused-import
+    DOMAIN,
     HOSTNAME_IP4_IP6_REGEX,
 )
 from .metercon import get_connection_factory, get_meter_message
@@ -333,7 +333,7 @@ class ConfigFlowValidation:
                     ):
                         return MeterInfo.from_measure_data(decoded_measure)
 
-                    _LOGGER.debug("Decoded measure data is missing required info.")
+                    _LOGGER.debug("Decoded measure data is missing required info")
 
         raise TimeoutError
 
@@ -345,7 +345,7 @@ class ConfigFlowValidation:
                 return await measure_queue.get()
             except TimeoutError, asyncio.CancelledError:
                 _LOGGER.debug(
-                    "Timout waiting %d seconds for meter measure.", MAX_FRAME_WAIT_TIME
+                    "Timeout waiting %d seconds for meter measure", MAX_FRAME_WAIT_TIME
                 )
                 return None
 
@@ -554,7 +554,7 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
     async def async_step_init(
         self,
         user_input: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> ConfigFlowResult:  # pylint: disable=unused-argument
+    ) -> ConfigFlowResult:
         """Manage the options."""
         return await self.async_step_user()
 
