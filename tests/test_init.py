@@ -74,9 +74,11 @@ async def test_old_entry_is_not_migrated(
     assert entry.data == data()
     assert entity_registry.async_get(entity.entity_id) == entity
     assert _integration_errors(caplog) == [
-        "The configuration entry Mock Title has config version "
-        f"{version}, created before release 2022.2 of the integration, and can no "
-        "longer be migrated. Please remove the integration and add it again."
+        (
+            "The configuration entry Mock Title has config version "
+            f"{version}, created before release 2022.2 of the integration, and can "
+            "no longer be migrated. Please remove the integration and add it again."
+        )
     ]
 
 

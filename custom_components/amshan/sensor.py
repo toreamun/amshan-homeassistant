@@ -275,7 +275,7 @@ async def async_setup_entry(
 class AmsHanEntity(SensorEntity):
     """Representation of a AmsHan sensor."""
 
-    def __init__(  # noqa: PLR0913
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         entity_description: AmsHanSensorEntityDescription,
         measure_data: dict[str, str | int | float | dt.datetime],
@@ -309,8 +309,8 @@ class AmsHanEntity(SensorEntity):
         self._measure_data = measure_data
         self._new_measure_signal_name = new_measure_signal_name
         self._async_remove_dispatcher: Callable[[], None] | None = None
-        self._meter_info: MeterInfo = (
-            meter_info if meter_info else MeterInfo.from_measure_data(measure_data)
+        self._meter_info: MeterInfo = meter_info or MeterInfo.from_measure_data(
+            measure_data
         )
         self._scale_factor = (
             int(scale_factor)
@@ -319,11 +319,7 @@ class AmsHanEntity(SensorEntity):
         )
         self._config_entry_id = config_entry_id
 
-        manufacturer = (
-            self._meter_info.manufacturer
-            if self._meter_info.manufacturer
-            else self._meter_info.manufacturer_id
-        )
+        manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
         self._unique_id = None
 
@@ -382,9 +378,7 @@ class AmsHanEntity(SensorEntity):
                 )
             else:
                 manufacturer = {
-                    self._meter_info.manufacturer_id
-                    if self._meter_info.manufacturer_id
-                    else self._meter_info.manufacturer
+                    self._meter_info.manufacturer_id or self._meter_info.manufacturer
                 }
                 self._unique_id = (
                     f"CEID-{self._config_entry_id}-"
@@ -394,7 +388,7 @@ class AmsHanEntity(SensorEntity):
         return self._unique_id
 
     @property
-    def native_value(self) -> None | str | int | float:
+    def native_value(self) -> str | int | float | None:
         """Return the native value of the entity."""
         measure = self._measure_data.get(self.measure_id)
 
@@ -425,24 +419,16 @@ class AmsHanEntity(SensorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return device specific attributes."""
-        manufacturer = (
-            self._meter_info.manufacturer
-            if self._meter_info.manufacturer
-            else self._meter_info.manufacturer_id
-        )
+        manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
 
-        meter_type = (
-            self._meter_info.type if self._meter_info.type else self._meter_info.type_id
-        )
+        meter_type = self._meter_info.type or self._meter_info.type_id
 
         return DeviceInfo(
             name=f"{manufacturer} {meter_type}",
             identifiers={
                 (
                     DOMAIN,
-                    self._meter_info.unique_id
-                    if self._meter_info.unique_id
-                    else self._config_entry_id,
+                    self._meter_info.unique_id or self._config_entry_id,
                 )
             },
             manufacturer=manufacturer,
@@ -454,7 +440,7 @@ class AmsHanEntity(SensorEntity):
 class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
     """Representation of a AmsHan sensor each hour."""
 
-    def __init__(  # noqa: PLR0913
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         entity_description: AmsHanSensorEntityDescription,
         measure_data: dict[str, str | int | float | dt.datetime],
@@ -491,7 +477,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         await super().async_added_to_hass()
 
     @property
-    def native_value(self) -> None | str | int | float:
+    def native_value(self) -> str | int | float | None:
         """Return native value from current measure or cache if current hour."""
         measured_value = super().native_value
         if measured_value is not None:
@@ -679,7 +665,7 @@ class MeterMeasureProcessor:
                         self._config_entry_id,
                     )
                 )
-                new_enitities.append(cast(AmsHanEntity, new_entity))
+                new_enitities.append(cast("AmsHanEntity", new_entity))
             else:
                 _LOGGER.debug("Ignore unhandled measure_id %s", measure_id)
         return new_enitities

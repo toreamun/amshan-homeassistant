@@ -132,7 +132,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
             user_input = {
-                CONF_SERIAL_PORT: port if port else "",
+                CONF_SERIAL_PORT: port or "",
                 CONF_SERIAL_BAUDRATE: 2400,
                 CONF_SERIAL_PARITY: "N",
                 CONF_SERIAL_BYTESIZE: "8",
@@ -262,18 +262,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
 
-            manufacturer = (
-                meter_info.manufacturer
-                if meter_info.manufacturer
-                else meter_info.manufacturer_id
-            )
-            meter_type = (
-                meter_info.type
-                if meter_info.type
-                else meter_info.type_id
-                if meter_info.type_id
-                else ""
-            )
+            manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
+            meter_type = meter_info.type or meter_info.type_id or ""
 
             return self.async_create_entry(
                 title=f"{manufacturer} {meter_type} ({connection_type.name.lower()})",
@@ -356,7 +346,7 @@ class ConfigFlowValidation:
         async with asyncio.timeout(MAX_FRAME_WAIT_TIME):
             try:
                 return await measure_queue.get()
-            except (TimeoutError, asyncio.CancelledError):
+            except TimeoutError, asyncio.CancelledError:
                 _LOGGER.debug(
                     "Timout waiting %d seconds for meter measure.", MAX_FRAME_WAIT_TIME
                 )
