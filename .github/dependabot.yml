@@ -1,0 +1,22 @@
+# https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 3
+    ignore:
+      # Home Assistant follows hacs.json, and pytest-homeassistant follows Home
+      # Assistant. amshan must match the requirement in manifest.json.
+      - dependency-name: "homeassistant"
+      - dependency-name: "pytest-homeassistant"
+      - dependency-name: "amshan"

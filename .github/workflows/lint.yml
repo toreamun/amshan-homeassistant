@@ -8,46 +8,49 @@ on:
     branches:
       - "master"
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   ruff-format:
+    name: "Ruff format"
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: "pip"
+          cache-dependency-path: requirements_lint.txt
 
-      # Only ruff, at the version in requirements.txt
       - name: "Install ruff"
-        run: python3 -m pip install "$(grep '^ruff==' requirements.txt)"
+        run: python3 -m pip install -r requirements_lint.txt
 
       - name: Run ruff format
-        run: |
-          ruff format --diff .
+        run: ruff format --diff .
 
   ruff:
+    name: "Ruff"
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: "pip"
+          cache-dependency-path: requirements_lint.txt
 
-      # Only ruff, at the version in requirements.txt
       - name: "Install ruff"
-        run: python3 -m pip install "$(grep '^ruff==' requirements.txt)"
+        run: python3 -m pip install -r requirements_lint.txt
 
-      - name: Run ruff
-        run: |
-          ruff check --output-format=github .
+      - name: Run ruff check
+        run: ruff check --output-format=github .

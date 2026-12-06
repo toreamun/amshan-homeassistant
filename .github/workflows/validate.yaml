@@ -11,25 +11,28 @@ on:
     branches:
       - "master"
 
+permissions: {}
+
 jobs:
   hassfest: # https://developers.home-assistant.io/blog/2020/04/16/hassfest
-    name: "Hassfest Validation"
-    runs-on: "ubuntu-latest"
+    name: "Hassfest validation"
+    runs-on: ubuntu-latest
     steps:
       - name: "Checkout the repository"
-        uses: "actions/checkout@v4.2.2"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: "Run hassfest validation"
-        uses: "home-assistant/actions/hassfest@master"
+        uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master
 
   hacs: # https://github.com/hacs/action
-    name: "HACS Validation"
-    runs-on: "ubuntu-latest"
+    name: "HACS validation"
+    runs-on: ubuntu-latest
     steps:
-      - name: "Checkout the repository"
-        uses: "actions/checkout@v4.2.2"
-
+      # Reads the repository through the GitHub API, so no checkout. The action
+      # runs the image ghcr.io/hacs/action:main, so the checks follow HACS.
       - name: "Run HACS validation"
-        uses: "hacs/action@main"
+        uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: "integration"
