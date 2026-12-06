@@ -210,6 +210,15 @@ def test_manifest_requirement_is_installed() -> None:
     assert requirements == [f"amshan[serial]=={metadata.version('amshan')}"]
 
 
+@pytest.mark.xfail(
+    strict=True, raises=KeyError, reason="the manifest does not name the loggers"
+)
+def test_manifest_names_the_han_logger() -> None:
+    """The manifest names the logger of the amshan library, han."""
+    manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
+    assert json.loads(manifest.read_text(encoding="utf-8"))["loggers"] == ["han"]
+
+
 def test_manifest_categories_and_connectivity_are_known() -> None:
     """The manifest uses categories and connectivity Home Assistant knows."""
     manifest = json.loads(
