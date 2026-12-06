@@ -71,13 +71,14 @@ async def test_old_entry_is_not_migrated(
     assert entry.version == version
     assert entry.data == data()
     assert entity_registry.async_get(entity.entity_id) == entity
-    assert _integration_errors(caplog) == [
-        (
-            "The configuration entry Mock Title has config version "
-            f"{version}, created before release 2022.2 of the integration, and can "
-            "no longer be migrated. Please remove the integration and add it again"
-        )
-    ]
+    advice = (
+        f"The configuration entry has config version {version}, created before "
+        "release 2022.2 of the integration, and can no longer be migrated. "
+        "Remove the integration and add it again"
+    )
+    # Shown on the integration card, and logged by Home Assistant
+    assert entry.reason == advice
+    assert f"Error migrating entry Mock Title for {DOMAIN}: {advice}" in caplog.text
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -132,6 +133,21 @@ async def test_unload_closes_connection(
     ]
     mock_meter_connection.close.assert_called_once_with()
     mock_meter_connection.wait_closed.assert_awaited_once_with()
+
+
+async def test_failed_platform_unload_keeps_connection(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry, mock_meter_connection: MagicMock
+) -> None:
+    """The connection stays open when the sensor platform fails to unload."""
+    with patch(
+        "homeassistant.config_entries.ConfigEntries.async_forward_entry_unload",
+        return_value=False,
+    ):
+        assert not await hass.config_entries.async_unload(tcp_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert tcp_entry.state is ConfigEntryState.FAILED_UNLOAD
+    mock_meter_connection.close.assert_not_called()
 
 
 async def test_unload_does_not_wait_for_ever_on_the_connection(

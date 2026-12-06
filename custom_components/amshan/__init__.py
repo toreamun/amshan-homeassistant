@@ -11,6 +11,7 @@ from han import common as han_type, meter_connection, obis_map
 from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
+from homeassistant.exceptions import ConfigEntryError
 
 from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
 from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connection
@@ -131,7 +132,7 @@ class AmsHanIntegration:
 
 async def async_setup_entry(
     hass: HomeAssistant, config_entry: AmsHanConfigEntry
-) -> bool:
+) -> None:
     """Set up amshan from a config entry."""
     integration = AmsHanIntegration()
 
@@ -159,42 +160,33 @@ async def async_setup_entry(
 
     _LOGGER.debug("async_setup_entry complete")
 
-    return True
-
 
 async def async_migrate_entry(
     hass: HomeAssistant,  # noqa: ARG001
     config_entry: AmsHanConfigEntry,
-) -> bool:
+) -> None:
     """Refuse to migrate entries from before version 3."""
     if config_entry.version >= CONFIG_VERSION:
         # Only the minor version differs, which needs no migration
-        return True
-    _LOGGER.error(
-        (
-            "The configuration entry %s has config version %d, created before "
-            "release 2022.2 of the integration, and can no longer be migrated. "
-            "Please remove the integration and add it again"
-        ),
-        config_entry.title,
-        config_entry.version,
+        return
+    # Home Assistant logs the message and shows it on the integration card
+    message = (
+        f"The configuration entry has config version {config_entry.version}, "
+        "created before release 2022.2 of the integration, and can no longer be "
+        "migrated. Remove the integration and add it again"
     )
-    return False
+    raise ConfigEntryError(message)
 
 
 async def async_unload_entry(
     hass: HomeAssistant, config_entry: AmsHanConfigEntry
-) -> bool:
+) -> None:
     """Handle removal of an entry."""
-    is_platform_unload_success = await hass.config_entries.async_forward_entry_unload(
-        config_entry, Platform.SENSOR
+    await hass.config_entries.async_unload_platforms_or_raise(
+        config_entry, [Platform.SENSOR]
     )
-
-    if is_platform_unload_success:
-        _LOGGER.info("Integration is unloading")
-        await config_entry.runtime_data.integration.async_close_all()
-
-    return is_platform_unload_success
+    _LOGGER.info("Integration is unloading")
+    await config_entry.runtime_data.integration.async_close_all()
 
 
 async def async_config_entry_changed(
