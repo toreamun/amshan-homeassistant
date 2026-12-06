@@ -19,6 +19,9 @@
   "documentation": "https://github.com/toreamun/amshan-homeassistant",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/toreamun/amshan-homeassistant/issues",
+  "loggers": [
+    "han"
+  ],
   "requirements": [
     "amshan[serial]==2.3.0"
   ],
