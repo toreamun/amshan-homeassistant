@@ -44,7 +44,7 @@ from .const import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from homeassistant.helpers.entity_platform import AddEntitiesCallback
+    from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -73,31 +73,26 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             key=obis_map.FIELD_METER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
             name="Meter ID",
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER,
             entity_category=EntityCategory.DIAGNOSTIC,
             name="Meter manufacturer",
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
             name="Meter manufacturer ID",
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_TYPE,
             entity_category=EntityCategory.DIAGNOSTIC,
             name="Meter type",
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_OBIS_LIST_VER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
             name="OBIS List version identifier",
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
@@ -175,7 +170,6 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             icon=ICON_VOLTAGE,
             name="Phase L1 voltage",
             decimals=1,
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_VOLTAGE_L2,
@@ -185,7 +179,6 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             icon=ICON_VOLTAGE,
             name="Phase L2 voltage",
             decimals=1,
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_VOLTAGE_L3,
@@ -195,7 +188,6 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             icon=ICON_VOLTAGE,
             name="Phase L3 voltage",
             decimals=1,
-            use_configured_scaling=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
@@ -250,10 +242,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: AmsHanConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add hantest sensor platform from a config_entry."""
-    _LOGGER.debug("Sensor async_setup_entry starting.")
+    _LOGGER.debug("Sensor async_setup_entry starting")
 
     processor: MeterMeasureProcessor = MeterMeasureProcessor(
         hass,
@@ -267,7 +259,7 @@ async def async_setup_entry(
         hass.loop.create_task(processor.async_process_measures_loop())
     )
 
-    _LOGGER.debug("Sensor async_setup_entry ended.")
+    _LOGGER.debug("Sensor async_setup_entry ended")
 
 
 class AmsHanEntity(SensorEntity):
@@ -466,7 +458,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
             and self._restored_last_state.state == ha_const.STATE_UNKNOWN
         ):
             _LOGGER.debug(
-                "Restored state from %s for sensor %s is unknown. No need to keep.",
+                "Restored state from %s for sensor %s is unknown. No need to keep",
                 self._restored_last_state.last_updated,
                 self.unique_id,
             )
@@ -519,7 +511,7 @@ class MeterMeasureProcessor:
         self,
         hass: HomeAssistant,
         config_entry: AmsHanConfigEntry,
-        async_add_entities: AddEntitiesCallback,
+        async_add_entities: AddConfigEntryEntitiesCallback,
         measure_queue: asyncio.Queue[han_type.MeterMessageBase],
     ) -> None:
         """Initialize MeterMeasureProcessor class."""
@@ -537,20 +529,20 @@ class MeterMeasureProcessor:
 
     async def async_process_measures_loop(self) -> None:
         """Start processing loop. Exits on StopMessage from queue."""
-        _LOGGER.debug("Processing loop starting.")
+        _LOGGER.debug("Processing loop starting")
         while True:
             try:
                 message = await self._async_decode_next_valid_message()
                 if not message:
-                    _LOGGER.debug("Received stop signal. Exit processing.")
+                    _LOGGER.debug("Received stop signal. Exit processing")
                     return
 
                 _LOGGER.debug("Received meter measures: %s", message)
                 self._update_entities(message)
             except asyncio.CancelledError:
-                _LOGGER.debug("Processing loop cancelled.")
+                _LOGGER.debug("Processing loop cancelled")
                 return
-            except Exception:  # pylint: disable=broad-except
+            except Exception:
                 _LOGGER.exception("Error processing meter readings")
 
     async def _async_decode_next_valid_message(
@@ -572,7 +564,7 @@ class MeterMeasureProcessor:
                     "Could not decode meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
-            except Exception:  # pylint: disable=broad-except
+            except Exception:
                 _LOGGER.exception(
                     "Exception when decoding meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",

@@ -11,7 +11,6 @@ from han import common as han_type, meter_connection, obis_map
 from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 
 from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
 from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connection
@@ -19,6 +18,8 @@ from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connecti
 if TYPE_CHECKING:
     from collections.abc import Mapping
     import datetime as dt
+
+    from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant
 
 CONFIG_VERSION = 3
 
@@ -75,7 +76,7 @@ class AmsHanIntegration:
             hass.loop.create_task(manager.connect_loop())
             self._connection_manager = manager
 
-        _LOGGER.debug("Configured %s receiver.", connection_type)
+        _LOGGER.debug("Configured %s receiver", connection_type)
 
     def add_listener(self, listener_unsubscribe: CALLBACK_TYPE) -> None:
         """Add listener to be removed on unload."""
@@ -137,9 +138,8 @@ async def async_setup_entry(
     await integration.async_setup_receiver(hass, config_entry.data)
 
     # Listen for Home Assistant stop event
-    @callback
     async def on_hass_stop(event: Event) -> None:
-        _LOGGER.debug("%s received. Close down integration.", event.event_type)
+        _LOGGER.debug("%s received. Close down integration", event.event_type)
         integration.stop_receive()
 
     integration.add_listener(
@@ -157,7 +157,7 @@ async def async_setup_entry(
         config_entry, [Platform.SENSOR]
     )
 
-    _LOGGER.debug("async_setup_entry complete.")
+    _LOGGER.debug("async_setup_entry complete")
 
     return True
 
@@ -174,7 +174,7 @@ async def async_migrate_entry(
         (
             "The configuration entry %s has config version %d, created before "
             "release 2022.2 of the integration, and can no longer be migrated. "
-            "Please remove the integration and add it again."
+            "Please remove the integration and add it again"
         ),
         config_entry.title,
         config_entry.version,
@@ -186,23 +186,22 @@ async def async_unload_entry(
     hass: HomeAssistant, config_entry: AmsHanConfigEntry
 ) -> bool:
     """Handle removal of an entry."""
-    is_plaform_unload_success = await hass.config_entries.async_forward_entry_unload(
+    is_platform_unload_success = await hass.config_entries.async_forward_entry_unload(
         config_entry, Platform.SENSOR
     )
 
-    if is_plaform_unload_success:
-        _LOGGER.info("Integrations is unloading.")
+    if is_platform_unload_success:
+        _LOGGER.info("Integration is unloading")
         await config_entry.runtime_data.integration.async_close_all()
 
-    return is_plaform_unload_success
+    return is_platform_unload_success
 
 
-@callback
 async def async_config_entry_changed(
     hass: HomeAssistant, config_entry: AmsHanConfigEntry
 ) -> None:
     """Handle config entry changed callback."""
-    _LOGGER.info("Config entry has changed. Reload integration.")
+    _LOGGER.info("Config entry has changed. Reload integration")
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 

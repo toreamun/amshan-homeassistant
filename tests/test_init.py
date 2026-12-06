@@ -75,7 +75,7 @@ async def test_old_entry_is_not_migrated(
         (
             "The configuration entry Mock Title has config version "
             f"{version}, created before release 2022.2 of the integration, and can "
-            "no longer be migrated. Please remove the integration and add it again."
+            "no longer be migrated. Please remove the integration and add it again"
         )
     ]
 
