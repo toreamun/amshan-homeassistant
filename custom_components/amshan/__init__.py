@@ -1,13 +1,13 @@
 """The AMS HAN meter integration."""
 
 import asyncio
-import logging
 from dataclasses import dataclass
 from enum import Enum
+import logging
 from typing import TYPE_CHECKING, cast
 
-from han import common as han_type
-from han import meter_connection, obis_map
+from han import common as han_type, meter_connection, obis_map
+
 from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -17,8 +17,8 @@ from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
 from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connection
 
 if TYPE_CHECKING:
-    import datetime as dt
     from collections.abc import Mapping
+    import datetime as dt
 
 CONFIG_VERSION = 3
 

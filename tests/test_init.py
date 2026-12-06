@@ -1,27 +1,20 @@
 """Tests for config entry setup, migration and unload."""
 
 import asyncio
+from collections.abc import Callable, Generator
+from importlib import metadata
 import json
 import logging
 import os
-import sys
-from collections.abc import Callable, Generator
-from importlib import metadata
 from pathlib import Path
+import sys
 from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
-import homeassistant
-import pytest
-import serial
 from han.serial_connection_factory import create_serial_message_connection
-from homeassistant.components import mqtt
-from homeassistant.components.mqtt import client as mqtt_client
-from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
+import serial
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
@@ -30,6 +23,13 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
+import homeassistant
+from homeassistant.components import mqtt
+from homeassistant.components.mqtt import client as mqtt_client
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from . import assert_no_errors, async_receive, tcp_data
 from .test_metercon import SERIAL_CONFIG

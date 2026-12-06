@@ -1,14 +1,14 @@
 """amshan platform."""
 
 import asyncio
+from dataclasses import dataclass
 import datetime as dt
 import logging
 import math
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from han import autodecoder, obis_map
-from han import common as han_type
+from han import autodecoder, common as han_type, obis_map
+
 from homeassistant import const as ha_const
 from homeassistant.components.sensor import (
     SensorDeviceClass,

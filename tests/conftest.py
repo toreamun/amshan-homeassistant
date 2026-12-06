@@ -3,10 +3,11 @@
 from collections.abc import Generator
 from unittest.mock import MagicMock, create_autospec, patch
 
-import pytest
 from han import meter_connection
-from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
+
+from homeassistant.core import HomeAssistant
 
 from . import async_setup_tcp_entry
 

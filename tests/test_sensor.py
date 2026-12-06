@@ -1,5 +1,4 @@
-"""
-Characterisation tests for the sensor entities.
+"""Characterisation tests for the sensor entities.
 
 The snapshots record what users see today for meter frames from public GitHub
 issues (meter ids anonymised): entity ids, unique ids, names, units, classes,
@@ -11,13 +10,12 @@ from enum import Enum
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
 

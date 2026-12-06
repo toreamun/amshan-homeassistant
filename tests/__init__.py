@@ -3,9 +3,8 @@
 import logging
 from typing import Any
 
-import pytest
 from han import hdlc
-from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant.common import MockConfigEntry, load_fixture
 
 from custom_components.amshan.const import (
@@ -15,6 +14,7 @@ from custom_components.amshan.const import (
     CONF_TCP_PORT,
     DOMAIN,
 )
+from homeassistant.core import HomeAssistant
 
 
 def tcp_data() -> dict[str, Any]:

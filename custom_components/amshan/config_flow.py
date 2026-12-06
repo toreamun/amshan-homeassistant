@@ -4,14 +4,14 @@ import asyncio
 import errno
 import logging
 import os
-import socket
 from pathlib import Path
+import socket
 from typing import TYPE_CHECKING, Any
 
+from han import autodecoder, common as han_type, obis_map
 import serial
 import voluptuous as vol
-from han import autodecoder, obis_map
-from han import common as han_type
+
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -310,8 +310,7 @@ class ConfigFlowValidation:
         self.errors: dict[str, Any] = {}
 
     def _set_base_error(self, error_key: str) -> None:
-        """
-        Show an error unrelated to a specific field.
+        """Show an error unrelated to a specific field.
 
         :param error_key: error key that needs to refer to a key in a translation file.
         """

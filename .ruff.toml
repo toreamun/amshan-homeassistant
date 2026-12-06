@@ -1,32 +1,57 @@
-# The contents of this file is based on https://github.com/home-assistant/core/blob/dev/pyproject.toml
+# Based on the Ruff settings of Home Assistant Core 2026.12.0:
+# https://github.com/home-assistant/core/blob/2026.12.0/pyproject.toml
 
 target-version = "py314"
+required-version = ">=0.17.5"
 
 [lint]
-select = [
-    "ALL",
-]
-
+select = ["ALL"]
 ignore = [
     "ANN401", # Dynamically typed expressions (typing.Any) are disallowed
+    "COM812", # Incompatible with the formatter
     "CPY001", # Missing copyright notice (not selected in Home Assistant Core)
-    "D203", # no-blank-line-before-class (incompatible with formatter)
-    "D212", # multi-line-summary-first-line (incompatible with formatter)
-    "COM812", # incompatible with formatter
-    "ISC001", # incompatible with formatter
+    "ISC001", # Incompatible with the formatter
 ]
 
-[lint.flake8-tidy-imports.banned-api]
-"async_timeout".msg = "use asyncio.timeout instead"
+[lint.flake8-import-conventions.extend-aliases]
+"homeassistant.helpers.area_registry" = "ar"
+"homeassistant.helpers.category_registry" = "cr"
+"homeassistant.helpers.config_validation" = "cv"
+"homeassistant.helpers.device_registry" = "dr"
+"homeassistant.helpers.entity_registry" = "er"
+"homeassistant.helpers.floor_registry" = "fr"
+"homeassistant.helpers.issue_registry" = "ir"
+"homeassistant.helpers.label_registry" = "lr"
+"homeassistant.util.color" = "color_util"
+"homeassistant.util.dt" = "dt_util"
+"homeassistant.util.json" = "json_util"
+"homeassistant.util.location" = "location_util"
+"homeassistant.util.logging" = "logging_util"
+"homeassistant.util.network" = "network_util"
+"homeassistant.util.ulid" = "ulid_util"
+"homeassistant.util.uuid" = "uuid_util"
+"homeassistant.util.yaml" = "yaml_util"
 
 [lint.flake8-pytest-style]
 fixture-parentheses = false
+mark-parentheses = false
 
-[lint.pyupgrade]
-keep-runtime-typing = true
+[lint.flake8-tidy-imports.banned-api]
+"__future__.annotations".msg = "It should not be needed because Home Assistant requires Python 3.14+"
+"async_timeout".msg = "use asyncio.timeout instead"
+"pytz".msg = "use zoneinfo instead"
+
+[lint.isort]
+force-sort-within-sections = true
+known-first-party = ["homeassistant"]
+combine-as-imports = true
+split-on-trailing-comma = false
 
 [lint.mccabe]
 max-complexity = 25
+
+[lint.pydocstyle]
+convention = "google"
 
 [lint.per-file-ignores]
 "tests/**" = [
@@ -34,5 +59,5 @@ max-complexity = 25
     "PLR0913", "PLR0917", # Test functions request many fixtures
     "PLR2004", # Magic values in assertions
     "S101", # Assertions are how pytest tests check results
-    "TC002", "TC003", # Annotation-only imports stay at module level, as in HA Core
+    "TC001", "TC002", "TC003", # Annotation-only imports stay at module level, as in HA Core
 ]
