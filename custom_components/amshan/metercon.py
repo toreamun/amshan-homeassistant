@@ -4,21 +4,16 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-import serial
 from han import (
     common as han_type,
-)
-from han import (
     dlde,
     hdlc,
     meter_connection,
-)
-from han import (
     serial_connection_factory as han_serial,
-)
-from han import (
     tcp_connection_factory as han_tcp,
 )
+import serial
+
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError

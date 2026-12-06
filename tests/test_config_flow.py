@@ -1,34 +1,31 @@
 """Tests for the config flow and options flow."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 import errno
 import logging
 import os
+from pathlib import Path
 import subprocess
 import sys
-from collections.abc import Awaitable, Callable
-from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-import serial
-from homeassistant.components.mqtt import client as mqtt_client
-from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import HomeAssistantError
 from pytest_homeassistant.common import MockConfigEntry
+import serial
 
 from custom_components.amshan import ConnectionType
-from custom_components.amshan.config_flow import (
-    AmsHanConfigFlow,
-    ConfigFlowValidation,
-)
+from custom_components.amshan.config_flow import AmsHanConfigFlow, ConfigFlowValidation
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
+from homeassistant.components.mqtt import client as mqtt_client
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 
 from . import async_receive, read_hdlc_fixture, tcp_data
 

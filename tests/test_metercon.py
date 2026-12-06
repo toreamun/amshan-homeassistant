@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from han import autodecoder
 import pytest
 import serial
-from han import autodecoder
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
