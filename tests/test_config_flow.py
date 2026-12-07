@@ -116,9 +116,9 @@ type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
 
 
 def _fake_connection_factory(
-    fixture: str | None, delay: float = 0, error: Exception | None = None
+    fixture: str | list[str] | None, delay: float = 0, error: Exception | None = None
 ) -> Callable[..., Connect]:
-    """Return a get_connection_factory that fails with error or queues a frame."""
+    """Return a get_connection_factory that fails with error or queues frames."""
 
     def get_connection_factory(
         _config: object, measure_queue: asyncio.Queue
@@ -126,9 +126,9 @@ def _fake_connection_factory(
         async def connect() -> tuple[MagicMock, MagicMock]:
             if error is not None:
                 raise error
-            if fixture:
+            for name in [fixture] if isinstance(fixture, str) else fixture or []:
                 asyncio.get_running_loop().call_later(
-                    delay, measure_queue.put_nowait, read_hdlc_fixture(fixture)
+                    delay, measure_queue.put_nowait, read_hdlc_fixture(name)
                 )
             return MagicMock(), MagicMock()
 
@@ -139,7 +139,7 @@ def _fake_connection_factory(
 
 async def _async_network_flow(
     hass: HomeAssistant,
-    fixture: str | None,
+    fixture: str | list[str] | None,
     delay: float = 0,
     error: Exception | None = None,
 ) -> dict:
@@ -170,6 +170,51 @@ async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> 
     assert result["title"] == "Kaifa MA304H3E (network)"
     assert result["data"] == tcp_data()
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="setup takes the first list with the manufacturer, also without meter id",
+)
+async def test_network_flow_waits_for_the_meter_id(hass: HomeAssistant) -> None:
+    """A short list with the manufacturer but no meter id is not enough."""
+    # A Kaifa meter sends a short list every two seconds and its id every ten
+    result = await _async_network_flow(hass, [KAIFA_SHORT, KAIFA_LONG])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (network)"
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="setup takes the first list with the manufacturer, also without meter id",
+)
+async def test_network_flow_waits_for_the_meter_id_past_many_short_lists(
+    hass: HomeAssistant,
+) -> None:
+    """The meter id is found also after more short lists than the search count."""
+    # More short lists than MAX_FRAME_SEARCH_COUNT, as when some cannot be decoded
+    result = await _async_network_flow(hass, [KAIFA_SHORT] * 7 + [KAIFA_LONG])
+
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_without_meter_id_uses_the_manufacturer(
+    hass: HomeAssistant,
+) -> None:
+    """A meter that sends no meter id is set up from the manufacturer alone."""
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa  (network)"
+    assert result["result"].unique_id is None
 
 
 async def test_network_flow_already_configured(hass: HomeAssistant) -> None:
