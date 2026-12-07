@@ -325,7 +325,9 @@ class ConfigFlowValidation:
         # A short list can give the manufacturer without the meter id, which comes in
         # a longer list some seconds later. After the first such list, lists are read
         # for at most MAX_FRAME_WAIT_TIME more. If none of them has the id, as for
-        # meters that never send it, the meter info without the id is used.
+        # meters that never send it, the meter info without the id is used. A P1
+        # telegram holds all values each time, so after one without the id no
+        # telegram with it is to be expected, and it is used at once.
         without_meter_id: MeterInfo | None = None
         deadline = 0.0
         loop = asyncio.get_running_loop()
@@ -352,7 +354,10 @@ class ConfigFlowValidation:
                     or obis_map.FIELD_METER_MANUFACTURER in decoded_measure
                 ):
                     meter_info = MeterInfo.from_measure_data(decoded_measure)
-                    if meter_info.meter_id:
+                    if (
+                        meter_info.meter_id
+                        or measure.message_type == han_type.MeterMessageType.P1
+                    ):
                         return meter_info
                     if without_meter_id is None:
                         deadline = loop.time() + MAX_FRAME_WAIT_TIME

@@ -601,9 +601,6 @@ async def test_mqtt_flow_skips_an_invalid_p1_telegram_of_a_tibber_pulse_envelope
     assert result["title"] == "ABC XYZ (mqtt)"
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Waits for a meter id after P1"
-)
 async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
     hass: HomeAssistant,
 ) -> None:
