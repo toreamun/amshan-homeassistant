@@ -7,9 +7,16 @@ from han import meter_connection
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.amshan import tibber_pulse
 from homeassistant.core import HomeAssistant
 
 from . import async_setup_tcp_entry
+
+
+@pytest.fixture(autouse=True)
+def warn_again_about_tibber_pulse_envelopes() -> None:
+    """Let each test see the first warning about envelopes not understood."""
+    tibber_pulse._NOT_UNDERSTOOD.logged = False  # noqa: SLF001
 
 
 @pytest.fixture

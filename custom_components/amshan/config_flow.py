@@ -37,7 +37,7 @@ from .const import (
     DOMAIN,
     HOSTNAME_IP4_IP6_REGEX,
 )
-from .metercon import get_connection_factory, get_meter_message
+from .metercon import get_connection_factory, get_meter_messages
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult
@@ -404,8 +404,7 @@ class ConfigFlowValidation:
         @callback
         def message_received(mqtt_message: mqtt.models.ReceiveMessage) -> None:
             """Handle new MQTT messages."""
-            meter_message = get_meter_message(mqtt_message)
-            if meter_message:
+            for meter_message in get_meter_messages(mqtt_message):
                 measure_queue.put_nowait(meter_message)
 
         topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}

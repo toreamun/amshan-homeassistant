@@ -23,13 +23,15 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from homeassistant.components.mqtt import client as mqtt_client
+from homeassistant.components.mqtt.models import ReceiveMessage
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 
-from . import async_receive, read_hdlc_fixture, tcp_data
+from . import async_receive, frames, read_fixture_bytes, read_hdlc_fixture, tcp_data
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 
 
 def test_config_flow_imports_without_async_timeout() -> None:
@@ -475,6 +477,59 @@ async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -
     assert subscribe.await_count == 2
     assert result["errors"] == {"base": "mqtt_not_available"}
     unsubscribe.assert_called_once_with()
+
+
+def _subscribe_delivering(payload: bytes) -> Callable[..., Awaitable[MagicMock]]:
+    """Return an async_subscribe that delivers one message with payload."""
+
+    async def async_subscribe(
+        hass: HomeAssistant,
+        topic: str,
+        msg_callback: Callable[[ReceiveMessage], None],
+        qos: int,
+        encoding: str | None,
+    ) -> MagicMock:
+        assert encoding is None
+        message = ReceiveMessage(
+            topic=topic,
+            payload=payload,
+            qos=qos,
+            retain=False,
+            subscribed_topic=topic,
+            timestamp=0.0,
+        )
+        hass.loop.call_soon(msg_callback, message)
+        return MagicMock()
+
+    return async_subscribe
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="setup takes the first list with the manufacturer, also without meter id",
+)
+async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
+    hass: HomeAssistant,
+) -> None:
+    """The meter is found in a frame after the first of a Tibber Pulse envelope."""
+    # A Kaifa meter sends its id in the long list only, and the Pulse sends it last
+    envelope = frames.pulse_envelope(
+        frames.han_record(read_fixture_bytes(KAIFA_SHORT)),
+        frames.han_record(read_fixture_bytes(KAIFA_LONG)),
+    )
+    with (
+        patch(
+            "homeassistant.components.mqtt.client.async_subscribe",
+            _subscribe_delivering(envelope),
+        ),
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+    ):
+        result = await _async_mqtt_flow(hass, "pulse/publish")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (mqtt)"
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
 def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:

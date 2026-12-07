@@ -18,6 +18,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 
+from . import tibber_pulse
 from .const import (
     CONF_MQTT_TOPICS,
     CONF_SERIAL_BAUDRATE,
@@ -112,8 +113,7 @@ async def async_setup_meter_mqtt_subscriptions(
             mqtt_message.topic,
             mqtt_message.subscribed_topic,
         )
-        meter_message = get_meter_message(mqtt_message)
-        if meter_message:
+        for meter_message in get_meter_messages(mqtt_message):
             measure_queue.put_nowait(meter_message)
 
     topics = {x.strip() for x in config[CONF_MQTT_TOPICS].split(",")}
@@ -153,10 +153,46 @@ async def async_setup_meter_mqtt_subscriptions(
     return unsubscribe_mqtt
 
 
-def get_meter_message(
+def get_meter_messages(
+    mqtt_message: mqtt.models.ReceiveMessage,
+) -> list[han_type.MeterMessageBase]:
+    """Get the meter messages of an MQTT message.
+
+    A Tibber Pulse envelope gives one message for each valid frame, in order, and
+    text from the Pulse gives none. Other payloads give at most one message. Frames
+    with a wrong checksum or without payload are left out. Use this both when setting
+    up and when running, so that no reader gets the first frame of an envelope only.
+    """
+    # payload should always be bytes when encoding is None in async_subscribe
+    payload: bytes = mqtt_message.payload  # type: ignore[attr-defined]
+    pulse_messages = tibber_pulse.read_mqtt_payload(payload)
+    if pulse_messages is None:
+        message = _get_meter_message(mqtt_message)
+        return [message] if message else []
+
+    if pulse_messages:
+        _LOGGER.debug(
+            "Got %d frames from Tibber Pulse envelope from topic %s",
+            len(pulse_messages),
+            mqtt_message.topic,
+        )
+    messages = []
+    for message in pulse_messages:
+        if message.is_valid and message.payload is not None:
+            messages.append(message)
+        else:
+            _LOGGER.debug(
+                "Got invalid frame in Tibber Pulse envelope from topic %s: %s",
+                mqtt_message.topic,
+                message.as_bytes.hex(),
+            )
+    return messages
+
+
+def _get_meter_message(
     mqtt_message: mqtt.models.ReceiveMessage,
 ) -> han_type.MeterMessageBase | None:
-    """Get frame information part from mqtt message."""
+    """Get the meter message of a payload other than a Tibber Pulse envelope or text."""
     # Try first to read as HDLC-frame.
 
     # payload should always be bytes when encoding is None in async_subscribe

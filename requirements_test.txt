@@ -2,5 +2,7 @@
 # Pins homeassistant to the same version
 pytest-homeassistant==2026.12.0
 pytest-cov
+# Property tests of the Tibber Pulse envelope reader
+hypothesis
 # Must match the requirement in custom_components/amshan/manifest.json
 amshan[serial]==2.3.0

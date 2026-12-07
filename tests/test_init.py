@@ -367,11 +367,6 @@ KAIFA_SHORT = read_fixture_bytes("issue055_kaifa_hdlc_3.hex")
 KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=(AssertionError, AttributeError),
-    reason="only the first frame of an envelope is read",
-)
 @pytest.mark.parametrize(
     ("frames_in_envelope", "active_power_import"),
     [
