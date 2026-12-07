@@ -173,11 +173,6 @@ async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> 
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup takes the first list with the manufacturer, also without meter id",
-)
 async def test_network_flow_waits_for_the_meter_id(hass: HomeAssistant) -> None:
     """A short list with the manufacturer but no meter id is not enough."""
     # A Kaifa meter sends a short list every two seconds and its id every ten
@@ -189,11 +184,6 @@ async def test_network_flow_waits_for_the_meter_id(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup takes the first list with the manufacturer, also without meter id",
-)
 async def test_network_flow_waits_for_the_meter_id_past_many_short_lists(
     hass: HomeAssistant,
 ) -> None:
@@ -549,11 +539,6 @@ def _subscribe_delivering(payload: bytes) -> Callable[..., Awaitable[MagicMock]]
     return async_subscribe
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup takes the first list with the manufacturer, also without meter id",
-)
 async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
     hass: HomeAssistant,
 ) -> None:

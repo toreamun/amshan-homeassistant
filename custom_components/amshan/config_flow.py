@@ -322,31 +322,61 @@ class ConfigFlowValidation:
         """Decode meter data stream and return meter information if available."""
         decoder = autodecoder.AutoDecoder()
 
-        for _ in range(MAX_FRAME_SEARCH_COUNT):
-            measure = await self._async_try_get_message(measure_queue)
-            if measure is not None:
-                decoded_measure = decoder.decode_message(measure)
-                if decoded_measure:
-                    if (
-                        obis_map.FIELD_METER_MANUFACTURER_ID in decoded_measure
-                        or obis_map.FIELD_METER_MANUFACTURER in decoded_measure
-                    ):
-                        return MeterInfo.from_measure_data(decoded_measure)
+        # A short list can give the manufacturer without the meter id, which comes in
+        # a longer list some seconds later. After the first such list, lists are read
+        # for at most MAX_FRAME_WAIT_TIME more. If none of them has the id, as for
+        # meters that never send it, the meter info without the id is used.
+        without_meter_id: MeterInfo | None = None
+        deadline = 0.0
+        loop = asyncio.get_running_loop()
+        searched = 0
+        while True:
+            if without_meter_id is None:
+                if searched == MAX_FRAME_SEARCH_COUNT:
+                    break
+                searched += 1
+                wait = MAX_FRAME_WAIT_TIME
+            else:
+                wait = deadline - loop.time()
+                if wait <= 0:
+                    break
 
+            measure = await self._async_try_get_message(measure_queue, wait)
+            if measure is None:
+                continue
+
+            decoded_measure = decoder.decode_message(measure)
+            if decoded_measure:
+                if (
+                    obis_map.FIELD_METER_MANUFACTURER_ID in decoded_measure
+                    or obis_map.FIELD_METER_MANUFACTURER in decoded_measure
+                ):
+                    meter_info = MeterInfo.from_measure_data(decoded_measure)
+                    if meter_info.meter_id:
+                        return meter_info
+                    if without_meter_id is None:
+                        deadline = loop.time() + MAX_FRAME_WAIT_TIME
+                    without_meter_id = meter_info
+                else:
                     _LOGGER.debug("Decoded measure data is missing required info")
 
+        if without_meter_id is not None:
+            return without_meter_id
         raise TimeoutError
 
     async def _async_try_get_message(
-        self, measure_queue: asyncio.Queue[han_type.MeterMessageBase]
+        self,
+        measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+        wait: float | None = None,
     ) -> han_type.MeterMessageBase | None:
-        async with asyncio.timeout(MAX_FRAME_WAIT_TIME):
+        # Read here, not as the default value, so that tests can patch it
+        if wait is None:
+            wait = MAX_FRAME_WAIT_TIME
+        async with asyncio.timeout(wait):
             try:
                 return await measure_queue.get()
             except TimeoutError, asyncio.CancelledError:
-                _LOGGER.debug(
-                    "Timeout waiting %d seconds for meter measure", MAX_FRAME_WAIT_TIME
-                )
+                _LOGGER.debug("Timeout waiting %.1f seconds for meter measure", wait)
                 return None
 
     async def _async_validate_device_connection(
