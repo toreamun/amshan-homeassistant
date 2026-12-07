@@ -16,24 +16,34 @@ wire type (0 varint, 1 fixed64, 2 length-delimited, 5 fixed32), so 08 is field 1
 a varint and 12 is field 2 as length-delimited::
 
     08 dc d9 02              field 1, varint: 44252 (0xACDC), in every envelope
-    12 <length>              field 2: one record (repeated, one per frame)
+    12 <length>              field 2: one record (repeated)
        09 <8 octets>           field 1, fixed64: uptime of the Pulse in ms
-       12 03 48 41 4e          field 2: the kind of data, "HAN"
+       12 03 48 41 4e          field 2: the kind of data, "HAN" (or "P1")
        1a <length> <data>      field 3: the data
 
 A ``HAN`` record holds whole HDLC frames, with flags and without octet stuffing. A
 0x7E octet can therefore appear inside a frame; the length of the record, not the
-flag, tells where the data ends. Pulse models for P1 meters send ``P1`` records with
-a compressed telegram and also field 3 (a varint) on the top level; ``P1`` records
-are not read yet.
+flag, tells where the data ends.
+
+Pulse models for P1 meters send ``P1`` records instead, and also field 3 (a varint,
+so far always 1) on the top level. The data of the ``P1`` records of an envelope is
+one zlib stream: the first record starts it, and each record is flushed, so far
+always at the end of a telegram, but the stream is never ended. A record can
+therefore only be decompressed after the records before it, and the telegrams are
+read from the stream as from a serial port, so a telegram may also span records. A
+record that starts with ``/`` is read as text that is not compressed, by the same
+reader: compressed data never starts with ``/``, neither at the start of the stream
+(RFC 1950 reserves the compression method it would give) nor after a flush (RFC 1951
+reserves the block type it would give). Field 4 of a ``P1`` record, the length of
+the telegram, is not used; a telegram is checked by its checksum, when it has one.
 
 The same topic also carries other messages from the Pulse: status JSON every two
 minutes, single HDLC frames in the first minutes after it starts, and text such as
-``Debug: …`` and ``Hello``. ``read_mqtt_payload`` gives the frames of an envelope,
-an empty list for text from the Pulse, and None for anything else, which the caller
-then reads as another format. A message that starts like an envelope but cannot be
-read, or has no ``HAN`` records, also gives an empty list: read as another format,
-it would give its first frame only.
+``Debug: …`` and ``Hello``. ``read_mqtt_payload`` gives the frames and telegrams of
+an envelope, an empty list for text from the Pulse, and None for anything else,
+which the caller then reads as another format. A message that starts like an
+envelope but cannot be read, or has neither ``HAN`` nor ``P1`` records, also gives
+an empty list: read as another format, it would give its first frame only.
 
 A message is taken as an envelope when it starts with ``08 dc d9 02``. The other
 formats read by this integration start with other octets (HDLC with 0x7E, P1 with
@@ -46,22 +56,34 @@ A record that cannot be read is skipped. In a record, unknown fields are ignored
 and so is a field whose value is not of the expected kind (a number for the uptime,
 octets for the kind and the data).
 
-The first envelope with something not understood on the top level, or without
-``HAN`` records, is logged as a warning, so that a change of format is noticed;
-later ones, of any kind, are logged at debug level for as long as Home Assistant
-runs. A cut envelope and a skipped record are otherwise logged at debug level.
+The first envelope with something not understood is logged as a warning, so that a
+change of format is noticed; later ones, of any kind, are logged at debug level for
+as long as Home Assistant runs. Not understood are: on the top level, fields that are
+skipped; records of other kinds besides ``HAN`` or ``P1`` records, or no such records
+at all; and ``P1`` data that cannot be decompressed, decompresses to more than 64 KiB
+in one record, comes after the end of the stream, comes after a record that cannot
+be read or a ``P1`` record without data (either may have held part of the stream),
+or gives text but no telegram in the whole envelope. The telegrams from the records
+before such ``P1`` data are kept, but nothing after it, as the stream cannot be read
+past an error. The warning tells all that is not understood in the envelope, and how
+many meter messages are read from it. A cut envelope, a
+skipped record and ``P1`` data that ends inside a telegram, after its first line,
+are otherwise logged at debug level.
 """
 
 from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
+import zlib
 
+from han.dlde import ModeDReader
 from han.hdlc import HdlcFrameReader
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from han.hdlc import HdlcFrame
+    from han.common import MeterMessageBase
+    from han.dlde import DataReadout
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,9 +104,19 @@ _RECORD_DATA = 3
 # Wire type of each field allowed on the top level of an envelope
 _ENVELOPE_FIELDS = {1: _VARINT, _ENVELOPE_RECORD: _LENGTH_DELIMITED, 3: _VARINT}
 
-# The only kind of record read for now, and one known but not read yet
+# The kinds of record that are read
 _HAN = "HAN"
 _P1 = "P1"
+_READ_KINDS = {_HAN, _P1}
+
+# Kind of a record without a kind, or that cannot be read
+_NO_KIND = ""
+
+# A P1 telegram starts with this; compressed P1 data never does
+_P1_TELEGRAM_START = b"/"
+
+# Most octets one P1 record may decompress to; the telegrams seen are below 1 kB
+_MAX_P1_OCTETS = 65_536
 
 # What the Pulse sends as text on the data topic, besides status JSON
 _PULSE_TEXT_PREFIX = b"Debug:"
@@ -109,6 +141,19 @@ class _LogOnce:
 _NOT_UNDERSTOOD = _LogOnce()
 
 
+def _report_not_understood(size: int, not_understood: list[str], read: int) -> None:
+    """Log what is not understood in an envelope of size octets, if anything."""
+    if not_understood:
+        _NOT_UNDERSTOOD.log(
+            "Tibber Pulse envelope of %d octets not fully understood: %s. Meter "
+            "messages read from it: %d. Please report this, as the format may have "
+            "changed with new firmware",
+            size,
+            "; ".join(not_understood),
+            read,
+        )
+
+
 class _CutError(Exception):
     """The data ends inside a field."""
 
@@ -128,10 +173,10 @@ class PulseRecord:
     """Uptime of the Pulse when it read the data, in milliseconds, if given."""
 
     kind: str
-    """Kind of data, such as ``HAN`` for HDLC frames."""
+    """Kind of data, such as ``HAN`` for HDLC frames, or empty if not known."""
 
     data: bytes
-    """The data, as read from the meter for ``HAN``."""
+    """The data: HDLC frames for ``HAN``, part of a zlib stream for ``P1``."""
 
 
 def read_envelope(payload: bytes) -> list[PulseRecord] | None:
@@ -142,10 +187,17 @@ def read_envelope(payload: bytes) -> list[PulseRecord] | None:
 
     Returns:
         The records, also of unknown kinds, or None when the payload is not an
-        envelope, or is one without ``HAN`` records.
+        envelope, or is one without ``HAN`` or ``P1`` records. A record that cannot
+        be read is given with no kind and no data, as one without a kind is.
+        What is not understood is reported by ``read_mqtt_payload``.
     """
+    return _read_envelope(payload)[0]
+
+
+def _read_envelope(payload: bytes) -> tuple[list[PulseRecord] | None, list[str]]:
+    """Return the records as ``read_envelope`` does, and what is not understood."""
     if not payload.startswith(_ENVELOPE_PREFIX):
-        return None
+        return None, []
 
     records: list[PulseRecord] = []
     not_understood: list[str] = []
@@ -158,9 +210,7 @@ def read_envelope(payload: bytes) -> list[PulseRecord] | None:
                 )
                 continue
             if number == _ENVELOPE_RECORD and isinstance(value, bytes):
-                record = _read_record(value)
-                if record is not None:
-                    records.append(record)
+                records.append(_read_record(value))
     except _CutError:
         cut = True
         _LOGGER.debug(
@@ -172,45 +222,41 @@ def read_envelope(payload: bytes) -> list[PulseRecord] | None:
         not_understood.append(f"{ex} after {len(records)} records")
 
     kinds = {record.kind for record in records}
-    if _HAN not in kinds:
-        if kinds == {_P1} and not not_understood:
-            _NOT_UNDERSTOOD.log("Tibber Pulse sends P1 data, which is not read yet")
-            return None
+    read_kinds = sorted(kinds & _READ_KINDS)
+    other_kinds = kinds - _READ_KINDS
+    if not read_kinds:
         if cut and not not_understood:
             # A cut is no change of format, so the warning is left for one
-            return None
-        not_understood.append(
-            f"no {_HAN} records ({', '.join(sorted(kinds)) or 'no records'})"
-        )
-    if not_understood:
-        _NOT_UNDERSTOOD.log(
-            "Tibber Pulse envelope of %d octets not fully understood: %s. %s Please "
-            "report this, as the format may have changed with new firmware",
-            len(payload),
-            "; ".join(not_understood),
-            "Its HAN records are read." if _HAN in kinds else "No frames are read.",
-        )
-    return records if _HAN in kinds else None
+            return None, []
+        names = ", ".join(sorted(kind or "no kind" for kind in other_kinds))
+        not_understood.append(f"no {_HAN} or {_P1} records ({names or 'no records'})")
+    elif other_kinds - {_NO_KIND}:
+        # Records that cannot be read, which give no kind, are only logged
+        names = ", ".join(sorted(other_kinds - {_NO_KIND}))
+        not_understood.append(f"records of kind {names}")
+    return (records if read_kinds else None), not_understood
 
 
-def read_mqtt_payload(payload: bytes) -> list[HdlcFrame] | None:
+def read_mqtt_payload(payload: bytes) -> list[MeterMessageBase] | None:
     """Read the meter messages of an MQTT message from a Tibber Pulse.
 
     Args:
         payload: an MQTT message from a Tibber Pulse, or from any other source.
 
     Returns:
-        What ``HdlcFrameReader.read`` gives for each ``HAN`` record (frames with
-        correct and incorrect checksum, and headers given up, see ``han.hdlc``), an
-        empty list for text from the Pulse and for a payload that starts like an
-        envelope but cannot be read or has no ``HAN`` records, or None for payloads
-        from other sources. The list is also empty when
-        the ``HAN`` records hold no frames.
+        In the order of the records, what ``HdlcFrameReader.read`` gives for each
+        ``HAN`` record (frames with correct and incorrect checksum, and headers given
+        up, see ``han.hdlc``) and what ``ModeDReader.read`` gives for the ``P1``
+        records (telegrams with correct and incorrect checksum, see ``han.dlde``).
+        An empty list for text from the Pulse and for a payload that starts like an
+        envelope but cannot be read or has neither ``HAN`` nor ``P1`` records, or
+        None for payloads from other sources. The list is also empty when the
+        records hold no frames or telegrams.
     """
-    records = read_envelope(payload)
+    records, not_understood = _read_envelope(payload)
     if records is None:
         if payload.startswith(_ENVELOPE_PREFIX):
-            # Why it cannot be read is logged by read_envelope
+            _report_not_understood(len(payload), not_understood, 0)
             return []
         if _is_pulse_text(payload):
             _LOGGER.debug(
@@ -219,12 +265,85 @@ def read_mqtt_payload(payload: bytes) -> list[HdlcFrame] | None:
             return []
         return None
 
-    messages: list[HdlcFrame] = []
+    messages: list[MeterMessageBase] = []
+    p1_reader = _P1Reader()
     for record in records:
         if record.kind == _HAN:
             # Each record holds whole frames, so it is read on its own
             messages.extend(HdlcFrameReader(use_octet_stuffing=False).read(record.data))
+        elif record.kind == _P1 and record.data:
+            messages.extend(p1_reader.read(record.data))
+        elif record.kind in {_P1, _NO_KIND}:
+            # A P1 record without data, as the Pulse never sends, or a record that
+            # cannot be read may have held part of the P1 stream
+            p1_reader.skip()
+    not_understood.extend(p1_reader.finish())
+    _report_not_understood(len(payload), not_understood, len(messages))
     return messages
+
+
+class _P1Reader:
+    """Read the telegrams of the P1 records of one envelope, record by record."""
+
+    def __init__(self) -> None:
+        self._decompressor = zlib.decompressobj()
+        self._telegram_reader = ModeDReader()
+        self._telegrams = 0
+        self._text_octets = 0
+        self._skipped = False
+        self._failure: str | None = None
+
+    def read(self, data: bytes) -> list[DataReadout]:
+        """Return the telegrams completed by the data of the next P1 record.
+
+        When the data cannot be decompressed, what it decompresses to before the
+        error is not read either.
+        """
+        if self._failure is not None:
+            return []
+        if data.startswith(_P1_TELEGRAM_START):
+            text = data
+        elif self._skipped:
+            return self._fail(
+                "P1 data after a record that cannot be read or has no data"
+            )
+        else:
+            try:
+                # One octet more than allowed tells if the record decompresses to more
+                text = self._decompressor.decompress(data, _MAX_P1_OCTETS + 1)
+            except zlib.error as ex:
+                return self._fail(f"P1 data that cannot be decompressed ({ex})")
+            if len(text) > _MAX_P1_OCTETS:
+                return self._fail(
+                    f"a P1 record of more than {_MAX_P1_OCTETS} octets decompressed"
+                )
+        telegrams = self._telegram_reader.read(text)
+        self._telegrams += len(telegrams)
+        self._text_octets += len(text)
+        if self._decompressor.unused_data:
+            self._fail("P1 data after the end of the zlib stream")
+        return telegrams
+
+    def skip(self) -> None:
+        """Note a record that may have held part of the stream, but gives no data."""
+        self._skipped = True
+
+    def finish(self) -> list[str]:
+        """Return what is not understood of the P1 data of the envelope, if anything."""
+        if self._failure is None:
+            if not self._telegram_reader.is_in_hunt_mode:
+                # Data before the end of the first line of a telegram is not noticed
+                _LOGGER.debug(
+                    "P1 data of a Tibber Pulse envelope ends inside a telegram"
+                )
+            elif self._text_octets and not self._telegrams:
+                self._fail(f"P1 data of {self._text_octets} octets without a telegram")
+        return [] if self._failure is None else [self._failure]
+
+    def _fail(self, what: str) -> list[DataReadout]:
+        """Stop reading, as the stream cannot be read past what is not understood."""
+        self._failure = f"{what} after {self._telegrams} telegrams"
+        return []
 
 
 def _is_pulse_text(payload: bytes) -> bool:
@@ -233,8 +352,8 @@ def _is_pulse_text(payload: bytes) -> bool:
     return text.startswith(_PULSE_TEXT_PREFIX) or text == _PULSE_HELLO
 
 
-def _read_record(data: bytes) -> PulseRecord | None:
-    """Read a record, or return None when it cannot be read."""
+def _read_record(data: bytes) -> PulseRecord:
+    """Read a record, or return one with no kind and no data when it cannot be."""
     uptime_ms: int | None = None
     kind = ""
     record_data = b""
@@ -248,7 +367,7 @@ def _read_record(data: bytes) -> PulseRecord | None:
                 record_data = value
     except (_CutError, _MalformedError, UnicodeDecodeError) as ex:
         _LOGGER.debug("Skipped a Tibber Pulse record of %d octets: %s", len(data), ex)
-        return None
+        return PulseRecord(uptime_ms=None, kind=_NO_KIND, data=b"")
     return PulseRecord(uptime_ms=uptime_ms, kind=kind, data=record_data)
 
 

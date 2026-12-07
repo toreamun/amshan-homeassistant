@@ -562,7 +562,6 @@ async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
 async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     hass: HomeAssistant,
 ) -> None:
@@ -572,6 +571,26 @@ async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
         patch(
             "homeassistant.components.mqtt.client.async_subscribe",
             _subscribe_delivering(frames.p1_envelope(telegram)),
+        ),
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
+    ):
+        result = await _async_mqtt_flow(hass, "pulse/publish")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "ABC XYZ (mqtt)"
+
+
+async def test_mqtt_flow_skips_an_invalid_p1_telegram_of_a_tibber_pulse_envelope(
+    hass: HomeAssistant,
+) -> None:
+    """A telegram with a wrong checksum is left out, and the next one is used."""
+    bad = frames.p1_readout("BAD5XYZ", ["1-0:1.8.0(000001.000*kWh)"])[:-6] + b"0000\r\n"
+    good = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
+    with (
+        patch(
+            "homeassistant.components.mqtt.client.async_subscribe",
+            _subscribe_delivering(frames.p1_envelope(bad, good)),
         ),
         patch("custom_components.amshan.async_setup_entry", return_value=True),
         patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),

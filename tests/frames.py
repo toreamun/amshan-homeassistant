@@ -121,20 +121,25 @@ def pulse_envelope(*records: bytes, field_3: int | None = None) -> bytes:
     return top + b"".join(protobuf_field(2, r) for r in records)
 
 
+def p1_compressed(*datas: bytes) -> list[bytes]:
+    """Compress datas the way a Tibber Pulse does for the P1 records of an envelope.
+
+    All datas are one zlib stream with a window of 2 kB (header 38 4F), flushed but
+    not ended after each data.
+    """
+    compressor = zlib.compressobj(2, zlib.DEFLATED, 11)
+    return [compressor.compress(d) + compressor.flush(zlib.Z_SYNC_FLUSH) for d in datas]
+
+
 def p1_records(*datas: bytes) -> list[bytes]:
     """Build P1 records the way a Tibber Pulse does.
 
-    The data of all records is one zlib stream with a window of 2 kB (header 38 4F),
-    flushed but not ended after each record, and field 4 of a record is the length
-    of its data before compression.
+    The data is compressed by ``p1_compressed``, and field 4 of a record is the
+    length of its data before compression.
     """
-    compressor = zlib.compressobj(2, zlib.DEFLATED, 11)
     return [
-        pulse_record(
-            b"P1", compressor.compress(data) + compressor.flush(zlib.Z_SYNC_FLUSH)
-        )
-        + protobuf_field(4, len(data))
-        for data in datas
+        pulse_record(b"P1", compressed) + protobuf_field(4, len(data))
+        for data, compressed in zip(datas, p1_compressed(*datas), strict=True)
     ]
 
 

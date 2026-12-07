@@ -410,7 +410,6 @@ async def test_mqtt_entry_reads_every_frame_of_a_tibber_pulse_envelope(
     assert_no_errors(caplog)
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
 @pytest.mark.usefixtures("mqtt_client_available")
 async def test_mqtt_entry_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
@@ -445,9 +444,7 @@ async def test_mqtt_entry_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     )
     await hass.async_block_till_done()
 
-    state = hass.states.get("sensor.abc_voltage_l1")
-    assert state is not None
-    assert state.state == "230.1"
+    assert hass.states.get("sensor.abc_voltage_l1").state == "230.1"
     assert hass.states.get("sensor.abc_active_power_import").state == "2000"
     assert_no_errors(caplog)
 

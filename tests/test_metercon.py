@@ -78,7 +78,6 @@ def test_a_p1_telegram_gives_one_message() -> None:
     assert message.as_bytes == telegram
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
 def test_a_tibber_pulse_envelope_of_p1_telegrams_gives_one_message_each() -> None:
     """Each P1 telegram of a Tibber Pulse envelope gives a valid message."""
     telegrams = [

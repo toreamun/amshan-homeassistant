@@ -158,10 +158,11 @@ def get_meter_messages(
 ) -> list[han_type.MeterMessageBase]:
     """Get the meter messages of an MQTT message.
 
-    A Tibber Pulse envelope gives one message for each valid frame, in order, and
-    text from the Pulse gives none. Other payloads give at most one message. Frames
-    with a wrong checksum or without payload are left out. Use this both when setting
-    up and when running, so that no reader gets the first frame of an envelope only.
+    A Tibber Pulse envelope gives one message for each valid frame or P1 telegram,
+    in order, and text from the Pulse gives none. Other payloads give at most one
+    message. Invalid frames and telegrams, such as those with a wrong checksum, and
+    frames without payload, are left out. Use this both when setting up and when
+    running, so that no reader gets the first frame of an envelope only.
     """
     # payload should always be bytes when encoding is None in async_subscribe
     payload: bytes = mqtt_message.payload  # type: ignore[attr-defined]
@@ -172,7 +173,7 @@ def get_meter_messages(
 
     if pulse_messages:
         _LOGGER.debug(
-            "Got %d frames from Tibber Pulse envelope from topic %s",
+            "Got %d meter messages from Tibber Pulse envelope from topic %s",
             len(pulse_messages),
             mqtt_message.topic,
         )
@@ -182,7 +183,7 @@ def get_meter_messages(
             messages.append(message)
         else:
             _LOGGER.debug(
-                "Got invalid frame in Tibber Pulse envelope from topic %s: %s",
+                "Got invalid meter message in Tibber Pulse envelope from topic %s: %s",
                 mqtt_message.topic,
                 message.as_bytes.hex(),
             )
