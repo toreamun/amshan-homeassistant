@@ -1,0 +1,116 @@
+"""Build synthetic meter frames and Tibber Pulse envelopes for tests.
+
+The frames are built from scratch with made-up values, so tests do not depend on
+captured consumption data.
+"""
+
+from han.fastframecheck import FastFrameCheckSequence16
+
+FLAG = b"\x7e"
+LLC = bytes.fromhex("e6e700")
+
+
+def checksum(data: bytes) -> bytes:
+    """Return HDLC check sequence (HCS/FCS) as transmitted (little endian)."""
+    return FastFrameCheckSequence16.compute_checksum(data, 0, len(data)).to_bytes(
+        2, "little"
+    )
+
+
+def with_bad_fcs(raw: bytes) -> bytes:
+    """Return the frame with one octet of its frame check sequence changed."""
+    return raw[:-3] + bytes([raw[-3] ^ 0xFF]) + raw[-2:]
+
+
+def hdlc_frame(information: bytes) -> bytes:
+    """Build a HDLC frame (type 3 format) with flags and correct HCS and FCS."""
+    address_control = b"\x41\x08\x83\x13"
+    length = 2 + len(address_control) + 2 + len(information) + 2
+    header = (0xA000 | length).to_bytes(2, "big") + address_control
+    header += checksum(header)
+    body = header + information
+    return FLAG + body + checksum(body) + FLAG
+
+
+def data_notification(body: bytes) -> bytes:
+    """Build LLC + DLMS data-notification APDU with the given notification body."""
+    return LLC + b"\x0f" + b"\x40\x00\x00\x00" + b"\x00" + body
+
+
+def octet_string(text: str) -> bytes:
+    """Encode ASCII text as a COSEM octet-string."""
+    data = text.encode("ascii")
+    return b"\x09" + bytes([len(data)]) + data
+
+
+def frame(n: int) -> bytes:
+    """A valid HDLC frame with flags, made unique by n."""
+    return hdlc_frame(data_notification(octet_string(f"f{n}")))
+
+
+def frame_with_last_octet(value: int) -> bytes:
+    """A valid HDLC frame whose last octet before the closing flag is ``value``.
+
+    The last octet is the high byte of the frame check sequence.
+    """
+    for n in range(100_000):
+        candidate = frame(n)
+        if candidate[-2] == value:
+            return candidate
+    msg = "no such frame found"
+    raise AssertionError(msg)
+
+
+def p1_readout(ident: str, lines: list[str]) -> bytes:
+    """Build a P1 (IEC 62056-21 mode D) readout with correct CRC16."""
+    body = f"/{ident}\r\n\r\n" + "".join(f"{line}\r\n" for line in lines) + "!"
+    crc = 0
+    for byte in body.encode("ascii"):
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return (body + f"{crc:04X}\r\n").encode("ascii")
+
+
+def varint(value: int) -> bytes:
+    """Encode a protobuf varint."""
+    out = bytearray()
+    while True:
+        low = value & 0x7F
+        value >>= 7
+        if not value:
+            out.append(low)
+            return bytes(out)
+        out.append(low | 0x80)
+
+
+def protobuf_field(
+    number: int, value: int | bytes, *, fixed64: bool = False, fixed32: bool = False
+) -> bytes:
+    """Encode one protobuf field: bytes as length-delimited, int as varint or fixed."""
+    if isinstance(value, bytes):
+        return varint(number << 3 | 2) + varint(len(value)) + value
+    if fixed64:
+        return varint(number << 3 | 1) + value.to_bytes(8, "little")
+    if fixed32:
+        return varint(number << 3 | 5) + value.to_bytes(4, "little")
+    return varint(number << 3) + varint(value)
+
+
+def pulse_record(kind: bytes, data: bytes, uptime_ms: int = 1_000) -> bytes:
+    """Build a record of a Tibber Pulse envelope: uptime, kind and data."""
+    return (
+        protobuf_field(1, uptime_ms, fixed64=True)
+        + protobuf_field(2, kind)
+        + protobuf_field(3, data)
+    )
+
+
+def han_record(data: bytes, uptime_ms: int = 1_000) -> bytes:
+    """Build a record of HDLC frames."""
+    return pulse_record(b"HAN", data, uptime_ms)
+
+
+def pulse_envelope(*records: bytes) -> bytes:
+    """Build a Tibber Pulse envelope (field 1 = 44252) around the given records."""
+    return protobuf_field(1, 44252) + b"".join(protobuf_field(2, r) for r in records)

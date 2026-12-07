@@ -31,7 +31,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from . import assert_no_errors, async_receive, tcp_data
+from . import assert_no_errors, async_receive, frames, read_fixture_bytes, tcp_data
 from .test_metercon import SERIAL_CONFIG
 
 
@@ -361,6 +361,58 @@ async def test_mqtt_entry_subscribes_and_unsubscribes(hass: HomeAssistant) -> No
     await hass.async_block_till_done()
     for unsubscribe in unsubscribers:
         unsubscribe.assert_called_once_with()
+
+
+KAIFA_SHORT = read_fixture_bytes("issue055_kaifa_hdlc_3.hex")
+KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=(AssertionError, AttributeError),
+    reason="only the first frame of an envelope is read",
+)
+@pytest.mark.parametrize(
+    ("frames_in_envelope", "active_power_import"),
+    [
+        pytest.param([KAIFA_SHORT, KAIFA_SHORT, KAIFA_LONG], "5419", id="long-last"),
+        pytest.param([KAIFA_LONG, KAIFA_SHORT], "4417", id="long-first"),
+    ],
+)
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_reads_every_frame_of_a_tibber_pulse_envelope(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    frames_in_envelope: list[bytes],
+    active_power_import: str,
+) -> None:
+    """The frames of a Tibber Pulse envelope create and update the sensors."""
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=[MagicMock()],
+    ) as subscribe:
+        await _async_setup_mqtt_entry(hass, "pulse/publish")
+    message_received = subscribe.await_args.args[2]
+    envelope = frames.pulse_envelope(*map(frames.han_record, frames_in_envelope))
+
+    message_received(
+        mqtt.models.ReceiveMessage(
+            topic="pulse/publish",
+            payload=envelope,
+            qos=1,
+            retain=False,
+            subscribed_topic="pulse/publish",
+            timestamp=0.0,
+        )
+    )
+    await hass.async_block_till_done()
+
+    # The sensors of the long list are only created from the frame with the meter id
+    assert hass.states.get("sensor.kaifa_voltage_l1").state == "234.2"
+    assert hass.states.get("sensor.kaifa_active_power_import").state == (
+        active_power_import
+    )
+    assert_no_errors(caplog)
 
 
 @pytest.mark.skipif(
