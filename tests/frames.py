@@ -4,6 +4,8 @@ The frames are built from scratch with made-up values, so tests do not depend on
 captured consumption data.
 """
 
+import zlib
+
 from han.fastframecheck import FastFrameCheckSequence16
 
 FLAG = b"\x7e"
@@ -111,6 +113,31 @@ def han_record(data: bytes, uptime_ms: int = 1_000) -> bytes:
     return pulse_record(b"HAN", data, uptime_ms)
 
 
-def pulse_envelope(*records: bytes) -> bytes:
+def pulse_envelope(*records: bytes, field_3: int | None = None) -> bytes:
     """Build a Tibber Pulse envelope (field 1 = 44252) around the given records."""
-    return protobuf_field(1, 44252) + b"".join(protobuf_field(2, r) for r in records)
+    top = protobuf_field(1, 44252)
+    if field_3 is not None:
+        top += protobuf_field(3, field_3)
+    return top + b"".join(protobuf_field(2, r) for r in records)
+
+
+def p1_records(*datas: bytes) -> list[bytes]:
+    """Build P1 records the way a Tibber Pulse does.
+
+    The data of all records is one zlib stream with a window of 2 kB (header 38 4F),
+    flushed but not ended after each record, and field 4 of a record is the length
+    of its data before compression.
+    """
+    compressor = zlib.compressobj(2, zlib.DEFLATED, 11)
+    return [
+        pulse_record(
+            b"P1", compressor.compress(data) + compressor.flush(zlib.Z_SYNC_FLUSH)
+        )
+        + protobuf_field(4, len(data))
+        for data in datas
+    ]
+
+
+def p1_envelope(*telegrams: bytes) -> bytes:
+    """Build a Tibber Pulse envelope of P1 telegrams, with field 3 = 1 as the Pulse."""
+    return pulse_envelope(*p1_records(*telegrams), field_3=1)

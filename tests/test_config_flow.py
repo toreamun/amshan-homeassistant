@@ -562,6 +562,26 @@ async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
+async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
+    hass: HomeAssistant,
+) -> None:
+    """A Tibber Pulse for P1 meters sends its telegrams in a compressed envelope."""
+    telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
+    with (
+        patch(
+            "homeassistant.components.mqtt.client.async_subscribe",
+            _subscribe_delivering(frames.p1_envelope(telegram)),
+        ),
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
+    ):
+        result = await _async_mqtt_flow(hass, "pulse/publish")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "ABC XYZ (mqtt)"
+
+
 def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:
     """Return serial connection data as the config flow stores it."""
     return {

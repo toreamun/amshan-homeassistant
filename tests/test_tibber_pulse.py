@@ -14,7 +14,7 @@ from custom_components.amshan.tibber_pulse import (
 )
 
 from . import frames
-from .frames import frame, han_record
+from .frames import frame, han_record, p1_readout
 
 LOGGER = "custom_components.amshan.tibber_pulse"
 ENVELOPE_PREFIX = bytes.fromhex("08dcd902")
@@ -36,6 +36,12 @@ def frames_read(envelope: bytes) -> list[bytes]:
 def frames_alone(*raws: bytes) -> list[bytes]:
     """Return each frame read on its own, as octets."""
     return [read_alone(raw).as_bytes for raw in raws]
+
+
+def telegram(n: int) -> bytes:
+    """A valid P1 telegram, made unique by n."""
+    lines = [f"1-0:1.8.0({n:012.3f}*kWh)", "1-0:1.7.0(01.234*kW)"]
+    return p1_readout("XYZ5TEST", lines)
 
 
 def test_every_frame_of_an_envelope_is_read() -> None:
@@ -68,6 +74,15 @@ def test_a_flag_octet_inside_a_frame_does_not_split_it() -> None:
     assert messages is not None
     assert [m.is_valid for m in messages] == [True, True]
     assert messages[0].as_bytes == read_alone(raw).as_bytes
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
+def test_every_p1_telegram_of_an_envelope_is_read() -> None:
+    """Each P1 record gives its telegram, in order, from one zlib stream."""
+    envelope = frames.p1_envelope(telegram(1), telegram(2), telegram(3))
+
+    assert frames_read(envelope) == [telegram(1), telegram(2), telegram(3)]
+    assert all(m.is_valid for m in read_mqtt_payload(envelope) or [])
 
 
 def test_a_frame_with_wrong_checksum_is_returned_as_invalid() -> None:

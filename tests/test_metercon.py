@@ -78,6 +78,22 @@ def test_a_p1_telegram_gives_one_message() -> None:
     assert message.as_bytes == telegram
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
+def test_a_tibber_pulse_envelope_of_p1_telegrams_gives_one_message_each() -> None:
+    """Each P1 telegram of a Tibber Pulse envelope gives a valid message."""
+    telegrams = [
+        frames.p1_readout("ABC5XYZ", [f"1-0:1.8.0(00000{n}.000*kWh)"]) for n in (1, 2)
+    ]
+
+    messages = get_meter_messages(_message(frames.p1_envelope(*telegrams)))
+
+    assert [m.as_bytes for m in messages] == telegrams
+    assert [d["active_power_import_total"] for d in _decode_all(messages)] == [
+        1000,
+        2000,
+    ]
+
+
 def _decode_all(messages: list[Any]) -> list[dict[str, Any]]:
     decoder = autodecoder.AutoDecoder()
     return [decoder.decode_message(message) for message in messages]

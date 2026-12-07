@@ -410,6 +410,48 @@ async def test_mqtt_entry_reads_every_frame_of_a_tibber_pulse_envelope(
     assert_no_errors(caplog)
 
 
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="P1 is not read yet")
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_reads_p1_telegrams_of_a_tibber_pulse_envelope(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The P1 telegrams of a Tibber Pulse envelope create and update the sensors."""
+    # Sensors are only created from a message with voltage, which real P1 telegrams
+    # have
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=[MagicMock()],
+    ) as subscribe:
+        await _async_setup_mqtt_entry(hass, "pulse/publish")
+    message_received = subscribe.await_args.args[2]
+    envelope = frames.p1_envelope(
+        *(
+            frames.p1_readout(
+                "ABC5XYZ", [f"1-0:1.7.0(0{n}.000*kW)", "1-0:32.7.0(230.1*V)"]
+            )
+            for n in (1, 2)
+        )
+    )
+
+    message_received(
+        mqtt.models.ReceiveMessage(
+            topic="pulse/publish",
+            payload=envelope,
+            qos=1,
+            retain=False,
+            subscribed_topic="pulse/publish",
+            timestamp=0.0,
+        )
+    )
+    await hass.async_block_till_done()
+
+    state = hass.states.get("sensor.abc_voltage_l1")
+    assert state is not None
+    assert state.state == "230.1"
+    assert hass.states.get("sensor.abc_active_power_import").state == "2000"
+    assert_no_errors(caplog)
+
+
 @pytest.mark.skipif(
     sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
 )
