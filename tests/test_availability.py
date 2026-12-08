@@ -28,6 +28,7 @@ from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
@@ -126,6 +127,28 @@ async def test_all_sensors_available_again_on_data(
     assert hass.states.get(VOLTAGE).state == "234.2"
     assert hass.states.get(ENERGY_HOUR).state != STATE_UNAVAILABLE
     assert_no_errors(caplog)
+
+
+@pytest.mark.xfail(strict=True, reason="The old value is written before the new")
+async def test_new_value_written_once_when_data_comes_again(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A sensor in the message goes from unavailable to its new value at once.
+
+    An old value in between could trigger automations.
+    """
+    states: list[str] = []
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    async_track_state_change_event(
+        hass, POWER, lambda event: states.append(event.data["new_state"].state)
+    )
+    await _async_advance(hass, freezer, 61)
+
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+
+    assert states == [STATE_UNAVAILABLE, "4417"]
 
 
 async def test_unavailable_logged_once_each_way(
