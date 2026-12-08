@@ -31,7 +31,7 @@ FRAME = read_fixture_bytes(FIXTURE)
 DLMS = read_hdlc_fixture(FIXTURE).payload
 
 
-def _message(payload: bytes) -> SimpleNamespace:
+def _message(payload: str | bytes | bytearray) -> SimpleNamespace:
     """Return the parts of an MQTT message that get_meter_messages uses."""
     return SimpleNamespace(payload=payload, topic="han/meter")
 
@@ -54,6 +54,29 @@ def test_payload_formats(payload: bytes) -> None:
     decoded = decoder.decode_message(message)
     assert decoded["active_power_import"] == 5419
     assert decoded == decoder.decode_message(read_hdlc_fixture(FIXTURE))
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param(
+            FRAME.hex(),
+            id="hex-as-str",
+            marks=pytest.mark.xfail(
+                raises=TypeError,
+                strict=True,
+                reason="A payload given as text is used as if it were bytes",
+            ),
+        ),
+        pytest.param(bytearray(FRAME), id="bytearray"),
+    ],
+)
+def test_payload_not_given_as_bytes(payload: str | bytearray) -> None:
+    """A payload given as text or bytearray is read as the bytes it holds."""
+    [message] = get_meter_messages(_message(payload))
+
+    [expected] = get_meter_messages(_message(FRAME))
+    assert message.as_bytes == expected.as_bytes
 
 
 @pytest.mark.parametrize(
