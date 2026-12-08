@@ -82,8 +82,8 @@ from han.hdlc import HdlcFrameReader
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from han.common import MeterMessageBase
     from han.dlde import DataReadout
+    from han.hdlc import HdlcFrame
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -237,7 +237,7 @@ def _read_envelope(payload: bytes) -> tuple[list[PulseRecord] | None, list[str]]
     return (records if read_kinds else None), not_understood
 
 
-def read_mqtt_payload(payload: bytes) -> list[MeterMessageBase] | None:
+def read_mqtt_payload(payload: bytes) -> list[HdlcFrame | DataReadout] | None:
     """Read the meter messages of an MQTT message from a Tibber Pulse.
 
     Args:
@@ -265,7 +265,7 @@ def read_mqtt_payload(payload: bytes) -> list[MeterMessageBase] | None:
             return []
         return None
 
-    messages: list[MeterMessageBase] = []
+    messages: list[HdlcFrame | DataReadout] = []
     p1_reader = _P1Reader()
     for record in records:
         if record.kind == _HAN:
