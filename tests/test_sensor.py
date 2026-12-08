@@ -9,18 +9,23 @@ entities or device data.
 from enum import Enum
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
+
+# A long frame without the hourly list, so the hourly sensors restore their value
+KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
+KAMSTRUP_METER_ID = "7359992890941742"
 
 
 def _plain(value: Any) -> Any:
@@ -128,3 +133,57 @@ async def test_scale_factor_option(hass: HomeAssistant) -> None:
     assert hass.states.get("sensor.kaifa_current_l2").state == "45.484"
     assert hass.states.get("sensor.kaifa_voltage_l1").state == "234.2"
     assert hass.states.get("sensor.kaifa_meter_id").state == "7359992890941742"
+
+
+RESTORED_AS_NATIVE = pytest.mark.xfail(
+    strict=True,
+    reason="An hourly sensor restores the shown value as if it were in the native unit",
+)
+
+
+@pytest.mark.parametrize(
+    ("key", "shown_unit", "shown_value"),
+    [
+        ("active_power_import_total", "kWh", 1500.25),
+        pytest.param(
+            "active_power_import_total", "Wh", 1500250, marks=RESTORED_AS_NATIVE
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_restored_in_the_shown_unit(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    shown_unit: str,
+    shown_value: float,
+) -> None:
+    """A value restored within the hour shows as before, in the unit users chose."""
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = f"sensor.kamstrup_{key}"
+    entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        f"Kamstrup-{KAMSTRUP_METER_ID}-{key}",
+        suggested_object_id=f"kamstrup_{key}",
+    )
+    if shown_unit not in {"kWh", "kvarh"}:
+        entity_registry.async_update_entity_options(
+            entity_id, "sensor", {"unit_of_measurement": shown_unit}
+        )
+    mock_restore_cache(
+        hass,
+        [State(entity_id, str(shown_value), {"unit_of_measurement": shown_unit})],
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert_no_errors(caplog)
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes.get("unit_of_measurement") == shown_unit
+    assert float(state.state) == pytest.approx(shown_value, abs=0.001)
