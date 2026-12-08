@@ -455,14 +455,16 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
         self._restored_last_state = await self.async_get_last_state()
-        if (
-            self._restored_last_state
-            and self._restored_last_state.state == ha_const.STATE_UNKNOWN
-        ):
+        # Unavailable is stored and restored like any state, but is no value
+        if self._restored_last_state and self._restored_last_state.state in {
+            ha_const.STATE_UNKNOWN,
+            ha_const.STATE_UNAVAILABLE,
+        }:
             _LOGGER.debug(
-                "Restored state from %s for sensor %s is unknown. No need to keep",
+                "Restored state from %s for sensor %s is %s. No need to keep",
                 self._restored_last_state.last_updated,
                 self.unique_id,
+                self._restored_last_state.state,
             )
             self._restored_last_state = None
 
