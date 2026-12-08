@@ -23,11 +23,11 @@ jobs:
         working-directory: custom_components/amshan
         run: zip amshan.zip -r ./
 
+      # Use the runner's GitHub CLI instead of passing a write token to a
+      # third-party action
       - name: Upload zip to release
-        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # 2.11.5
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: ${{ github.workspace }}/custom_components/amshan/amshan.zip
-          asset_name: amshan.zip
-          tag: ${{ github.ref }}
-          overwrite: true
+        working-directory: custom_components/amshan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload --clobber --repo "$GITHUB_REPOSITORY" -- "$TAG" amshan.zip
