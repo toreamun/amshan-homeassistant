@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import datetime as dt
 import logging
 import math
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 from han import autodecoder, common as han_type, obis_map
 
@@ -325,6 +325,7 @@ class AmsHanEntity(SensorEntity):
         """Check if an entity can be created for measure id."""
         return measure_id in SENSOR_TYPES
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
 
@@ -371,11 +372,13 @@ class AmsHanEntity(SensorEntity):
         return self.entity_description.key
 
     @property
+    @override
     def should_poll(self) -> bool:
         """Return False since updates are pushed from this sensor."""
         return False
 
     @property
+    @override
     def unique_id(self) -> str | None:
         """Return the unique id."""
         if self._unique_id is None:
@@ -396,6 +399,7 @@ class AmsHanEntity(SensorEntity):
         return self._unique_id
 
     @property
+    @override
     def native_value(self) -> str | int | float | None:
         """Return the native value of the entity."""
         measure = self._measure_data.get(self.measure_id)
@@ -425,6 +429,7 @@ class AmsHanEntity(SensorEntity):
         return measure
 
     @property
+    @override
     def device_info(self) -> DeviceInfo:
         """Return device specific attributes."""
         manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
@@ -468,6 +473,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         )
         self._restored_last_state: State | None = None
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
         self._restored_last_state = await self.async_get_last_state()
@@ -487,6 +493,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         await super().async_added_to_hass()
 
     @property
+    @override
     def native_value(self) -> str | int | float | None:
         """Return native value from current measure or cache if current hour."""
         measured_value = super().native_value
