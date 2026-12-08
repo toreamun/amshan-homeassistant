@@ -200,7 +200,6 @@ async def test_reactive_energy_display_unit_can_be_chosen(
     )
 
 
-@pytest.mark.xfail(strict=True, reason="A restored unavailable state is used as value")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_sensor_does_not_restore_unavailable(
     hass: HomeAssistant,
