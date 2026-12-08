@@ -248,7 +248,6 @@ async def test_timeout_from_the_longest_of_the_last_intervals(
     await _async_assert_timeout(hass, tcp_entry, freezer, limit)
 
 
-@pytest.mark.xfail(strict=True, reason="Intervals are learned only while available")
 async def test_timeout_learned_from_a_source_slower_than_the_default(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -260,7 +259,6 @@ async def test_timeout_learned_from_a_source_slower_than_the_default(
     await _async_assert_timeout(hass, tcp_entry, freezer, 540)
 
 
-@pytest.mark.xfail(strict=True, reason="Messages sent together are learned")
 async def test_messages_sent_together_do_not_lower_the_timeout(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
