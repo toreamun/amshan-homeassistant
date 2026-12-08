@@ -18,7 +18,14 @@ from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from . import assert_no_errors, async_receive, async_setup_tcp_entry
+from . import (
+    AIDON_HOURLY,
+    AIDON_REACTIVE_IMPORT_STATE,
+    AIDON_REACTIVE_IMPORT_UNIQUE_ID,
+    assert_no_errors,
+    async_receive,
+    async_setup_tcp_entry,
+)
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -119,6 +126,84 @@ async def test_short_frame_alone_creates_no_entities(
     assert tcp_entry.runtime_data.integration.measure_queue.empty()
     assert_no_errors(caplog)
     assert not er.async_entries_for_config_entry(entity_registry, tcp_entry.entry_id)
+
+
+@pytest.mark.xfail(
+    strict=True, reason="Reactive energy has no device class and a custom unit"
+)
+@pytest.mark.parametrize(
+    "registered_unit",
+    [
+        # Registered before Home Assistant normalised kVArh to kvarh
+        "kVArh",
+        # Registered since then
+        "kvarh",
+    ],
+)
+async def test_reactive_energy_registered_before_device_class(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+    registered_unit: str,
+) -> None:
+    """An entity registered without the device class gets it with no unit change."""
+    registered = entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        AIDON_REACTIVE_IMPORT_UNIQUE_ID,
+        config_entry=tcp_entry,
+        suggested_object_id="aidon_reactive_power_import_total",
+        original_device_class=None,
+        unit_of_measurement=registered_unit,
+    )
+
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert_no_errors(caplog)
+    entry = entity_registry.async_get(registered.entity_id)
+    assert entry is not None
+    assert entry.original_device_class == "reactive_energy"
+    assert entry.unit_of_measurement == "kvarh"
+
+    # Set by Home Assistant to keep showing an old unit; kVArh and kvarh are the same
+    assert "sensor.private" not in entry.options
+    state = hass.states.get(registered.entity_id)
+    assert state is not None
+    assert state.attributes.get("unit_of_measurement") == "kvarh"
+    assert state.state == AIDON_REACTIVE_IMPORT_STATE
+
+
+@pytest.mark.xfail(
+    strict=True, reason="Reactive energy has no device class and a custom unit"
+)
+async def test_reactive_energy_display_unit_can_be_chosen(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """With the device class, users can show reactive energy in varh."""
+    registered = entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        AIDON_REACTIVE_IMPORT_UNIQUE_ID,
+        config_entry=tcp_entry,
+        suggested_object_id="aidon_reactive_power_import_total",
+    )
+    entity_registry.async_update_entity_options(
+        registered.entity_id, "sensor", {"unit_of_measurement": "varh"}
+    )
+
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert_no_errors(caplog)
+    state = hass.states.get(registered.entity_id)
+    assert state is not None
+    assert state.attributes.get("unit_of_measurement") == "varh"
+    assert float(state.state) == pytest.approx(
+        float(AIDON_REACTIVE_IMPORT_STATE) * 1000
+    )
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
