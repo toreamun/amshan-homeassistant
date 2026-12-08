@@ -32,6 +32,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
+from .test_init import _async_setup_mqtt_entry, mqtt_client_available  # noqa: F401 - mqtt_client_available is a fixture
 from .test_metercon import SERIAL_CONFIG
 
 AIDON = "issue044_aidon_hdlc_28.hex"
@@ -371,7 +372,7 @@ async def _async_wait_for_connection(
         if len(transports) >= count:
             break
         await asyncio.sleep(0)
-    assert len(transports) >= count, "no new connection"
+    assert len(transports) == count, "not the expected connections"
     await hass.async_block_till_done()
 
 
@@ -430,6 +431,8 @@ async def test_undecodable_data_keeps_the_connection(
 
     assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
     assert _aborts(transports) == 0
+    assert len(transports) == 1
+    transports[0].close.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -478,6 +481,9 @@ async def test_serial_connection_dropped_only_for_a_url(
         await _async_advance(hass, freezer, 61)
 
         assert _aborts(transports) == aborts
+        if not aborts:
+            assert len(transports) == 1
+            transports[0].close.assert_not_called()
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -540,8 +546,10 @@ async def test_drops_of_a_silent_connection_logged_once(
         await _async_wait_for_connection(hass, transports, drops + 1)
     assert _aborts(transports) == 3
 
-    # Data, and silence again, starts a new silent period
+    # Data, and silence again, starts a new silent period. The sensors are made
+    # from this data, after the silence, and are available.
     await async_receive(hass, entry, KAIFA_LONG)
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, entry)
     await _async_advance(hass, freezer, 61)
     assert _aborts(transports) == 4
 
@@ -586,3 +594,43 @@ async def test_error_dropping_the_connection_keeps_the_watchdog(
 
     assert transports[0].abort.call_count == 2
     assert "cannot abort" in caplog.text
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_sensors_unavailable_without_data(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """MQTT sensors go unavailable too; there is no connection to drop."""
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        side_effect=[MagicMock()],
+    ):
+        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+    assert entry.runtime_data.integration.drop_connection is None
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    await _async_advance(hass, freezer, 61)
+
+    assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
+
+
+async def test_reload_starts_a_new_watchdog(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """After a reload, only the new watchdog watches the sensors."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    await _async_advance(hass, freezer, 30)
+    assert await hass.config_entries.async_reload(tcp_entry.entry_id)
+    await hass.async_block_till_done()
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    # Past the timeout of the data before the reload
+    await _async_advance(hass, freezer, 40)
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
+
+    await _async_advance(hass, freezer, 25)
+    assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
+    assert _count(caplog, UNAVAILABLE_LOG) == 1
