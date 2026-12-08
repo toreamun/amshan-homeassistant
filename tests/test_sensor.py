@@ -200,6 +200,26 @@ async def test_reactive_energy_display_unit_can_be_chosen(
     )
 
 
+@pytest.mark.xfail(strict=True, reason="A restored unavailable state is used as value")
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_sensor_does_not_restore_unavailable(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An hourly sensor that was unavailable at stop starts as unknown."""
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    mock_restore_cache(
+        hass, [State("sensor.kaifa_active_power_import_total", "unavailable")]
+    )
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert_no_errors(caplog)
+    assert hass.states.get("sensor.kaifa_active_power_import_total").state == "unknown"
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_scale_factor_option(hass: HomeAssistant) -> None:
     """The scale factor applies to power and current, not to voltage or ids."""
