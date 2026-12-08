@@ -79,6 +79,7 @@ class NoDataWatchdog:
         self._started = self._last_message = _now()
         self._last_data: float | None = None
         self._last_drop: float | None = None
+        self._last_try: float | None = None
         self._drop_pause = FIRST_DROP_PAUSE
         self._cancel_timer: CALLBACK_TYPE | None = None
 
@@ -102,6 +103,7 @@ class NoDataWatchdog:
         """Note a message from the meter, decoded or not."""
         self._last_message = _now()
         self._last_drop = None
+        self._last_try = None
         self._schedule()
 
     @callback
@@ -132,9 +134,9 @@ class NoDataWatchdog:
         return (self._last_data or self._started) + self.timeout
 
     def _drop_at(self) -> float:
-        if self._last_drop is None:
-            return self._last_message + self.timeout
-        return self._last_drop + self._drop_pause
+        if self._last_drop is not None:
+            return self._last_drop + self._drop_pause
+        return (self._last_try or self._last_message) + self.timeout
 
     def _schedule(self) -> None:
         """Set the timer for the first deadline."""
@@ -172,31 +174,34 @@ class NoDataWatchdog:
             self._availability_changed(False)  # noqa: FBT003
 
         if (drop := self._drop_connection) is not None and now >= self._drop_at():
-            # Logged once while the meter is silent, as for going unavailable
-            if self._last_drop is None:
-                level = logging.INFO
-                self._drop_pause = FIRST_DROP_PAUSE
-            else:
-                level = logging.DEBUG
-                self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
-            self._last_drop = now
-            silent = now - self._last_message
-            try:
-                dropped = drop()
-            except Exception:
-                # Not raised, so that the timer is set again and dropping retried
-                _LOGGER.exception("Error dropping the meter connection")
-                dropped = False
-            if dropped:
-                _LOGGER.log(
-                    level,
-                    "Nothing from the meter for %d seconds, connecting again",
-                    silent,
-                )
-            else:
-                _LOGGER.debug(
-                    "Nothing from the meter for %d seconds, and no open connection "
-                    "to drop",
-                    silent,
-                )
+            self._try_drop(drop, now)
         self._schedule()
+
+    def _try_drop(self, drop: Callable[[], bool], now: float) -> None:
+        silent = now - self._last_message
+        try:
+            dropped = drop()
+        except Exception:
+            # Not raised, so that the timer is set again and dropping retried
+            _LOGGER.exception("Error dropping the meter connection")
+            dropped = False
+        if not dropped:
+            # Tried again after the timeout, not after a pause: the connection
+            # made next may be silent too
+            self._last_try = now
+            _LOGGER.debug(
+                "Nothing from the meter for %d seconds, and no open connection to drop",
+                silent,
+            )
+            return
+        # Logged once while the meter is silent, as for going unavailable
+        if self._last_drop is None:
+            level = logging.INFO
+            self._drop_pause = FIRST_DROP_PAUSE
+        else:
+            level = logging.DEBUG
+            self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
+        self._last_drop = now
+        _LOGGER.log(
+            level, "Nothing from the meter for %d seconds, connecting again", silent
+        )

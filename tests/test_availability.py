@@ -637,7 +637,6 @@ async def test_reload_starts_a_new_watchdog(
     assert _count(caplog, UNAVAILABLE_LOG) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="A try without a connection counts as a drop")
 async def test_try_without_a_connection_is_not_a_drop(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
