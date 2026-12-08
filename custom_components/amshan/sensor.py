@@ -40,9 +40,10 @@ from .const import (
     ICON_POWER_IMPORT,
     ICON_VOLTAGE,
 )
+from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
 
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -264,6 +265,11 @@ async def async_setup_entry(
     _LOGGER.debug("Sensor async_setup_entry ended")
 
 
+def availability_signal(new_measure_signal_name: str) -> str:
+    """Return the signal telling the sensors of a meter whether they are available."""
+    return f"{new_measure_signal_name}_availability"
+
+
 class AmsHanEntity(SensorEntity):
     """Representation of a AmsHan sensor."""
 
@@ -300,7 +306,6 @@ class AmsHanEntity(SensorEntity):
         self.entity_description: AmsHanSensorEntityDescription = entity_description
         self._measure_data = measure_data
         self._new_measure_signal_name = new_measure_signal_name
-        self._async_remove_dispatcher: Callable[[], None] | None = None
         self._meter_info: MeterInfo = meter_info or MeterInfo.from_measure_data(
             measure_data
         )
@@ -337,17 +342,25 @@ class AmsHanEntity(SensorEntity):
                     )
                 self.async_write_ha_state()
 
-        # subscribe to update events for this meter
-        self._async_remove_dispatcher = dispatcher.async_dispatcher_connect(
-            self.hass,
-            self._new_measure_signal_name,
-            on_new_measure,
-        )
+        @callback
+        def on_availability(available: bool) -> None:  # noqa: FBT001
+            # Every sensor writes its state, also those not in the next message
+            self._attr_available = available
+            self.async_write_ha_state()
 
-    async def async_will_remove_from_hass(self) -> None:
-        """Run when entity will be removed from hass."""
-        if self._async_remove_dispatcher:
-            self._async_remove_dispatcher()
+        # subscribe to update events for this meter
+        self.async_on_remove(
+            dispatcher.async_dispatcher_connect(
+                self.hass, self._new_measure_signal_name, on_new_measure
+            )
+        )
+        self.async_on_remove(
+            dispatcher.async_dispatcher_connect(
+                self.hass,
+                availability_signal(self._new_measure_signal_name),
+                on_availability,
+            )
+        )
 
     @property
     def measure_id(self) -> str:
@@ -530,10 +543,22 @@ class MeterMeasureProcessor:
         )
         self._config_entry_id: str = config_entry.entry_id
         self._meter_info: MeterInfo | None = None
+        self._watchdog = NoDataWatchdog(
+            hass,
+            self._availability_changed,
+            config_entry.runtime_data.integration.drop_connection,
+        )
 
     async def async_process_measures_loop(self) -> None:
         """Start processing loop. Exits on StopMessage from queue."""
         _LOGGER.debug("Processing loop starting")
+        stop_watchdog = self._watchdog.async_start()
+        try:
+            await self._async_process_measures()
+        finally:
+            stop_watchdog()
+
+    async def _async_process_measures(self) -> None:
         while True:
             try:
                 message = await self._async_decode_next_valid_message()
@@ -557,11 +582,13 @@ class MeterMeasureProcessor:
             if isinstance(message, StopMessage):
                 # stop signal reveived
                 return {}
+            self._watchdog.message_received()
 
             try:
                 decoded_measure = self._decoder.decode_message(message)
                 if decoded_measure:
                     _LOGGER.debug("Decoded meter message: %s", decoded_measure)
+                    self._watchdog.data_received()
                     return decoded_measure
 
                 _LOGGER.warning(
@@ -573,6 +600,14 @@ class MeterMeasureProcessor:
                     "Exception when decoding meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
+
+    def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
+        if self._new_measure_signal_name is not None:
+            dispatcher.async_dispatcher_send(
+                self._hass,
+                availability_signal(self._new_measure_signal_name),
+                available,
+            )
 
     def _update_entities(
         self, measure_data: dict[str, str | int | float | dt.datetime]

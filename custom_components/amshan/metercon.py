@@ -35,7 +35,7 @@ from .const import (
 
 if TYPE_CHECKING:
     import asyncio
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -44,10 +44,29 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 def setup_meter_connection(
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+    on_connected: Callable[[asyncio.BaseTransport], None],
 ) -> meter_connection.ConnectionManager:
-    """Initialize ConnectionManager using configured connection type."""
+    """Initialize ConnectionManager using configured connection type.
+
+    on_connected gets the transport of each new connection.
+    """
     connection_factory = get_connection_factory(config, measure_queue)
-    return meter_connection.ConnectionManager(connection_factory)
+
+    async def connect() -> meter_connection.MeterTransportProtocol:
+        transport, protocol = await connection_factory()
+        on_connected(transport)
+        return transport, protocol
+
+    return meter_connection.ConnectionManager(connect)
+
+
+def is_network_connection(config: Mapping[str, Any]) -> bool:
+    """Return whether the connection can die without being closed.
+
+    A serial port given as a URL, such as socket:// or rfc2217://, is a network
+    connection too. A local serial port reports a lost device as an error.
+    """
+    return CONF_TCP_HOST in config or "://" in config.get(CONF_SERIAL_PORT, "")
 
 
 def get_connection_factory(
