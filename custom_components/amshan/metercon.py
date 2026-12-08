@@ -220,11 +220,7 @@ def _payload_as_bytes(mqtt_message: mqtt.models.ReceiveMessage) -> bytes:
     encoded back to the bytes it was decoded from.
     """
     payload = mqtt_message.payload
-    if isinstance(payload, bytes):
-        return payload
-    if isinstance(payload, str):
-        return payload.encode()
-    return bytes(payload)
+    return payload.encode() if isinstance(payload, str) else bytes(payload)
 
 
 def _get_meter_message(
@@ -300,7 +296,7 @@ def _get_meter_message(
     # Try message containing DLMS (binary) message without HDLC framing
     # Some bridges encode the binary data as hex string, and this must be decoded
     if _is_hex_string(payload):
-        payload = _hex_payload_to_binary(payload)
+        payload = bytes.fromhex(payload)
     return han_type.DlmsMessage(payload)
 
 
@@ -332,7 +328,7 @@ def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
     if not _is_hex_string(payload):
         return None
 
-    return _try_read_meter_message(_hex_payload_to_binary(payload))
+    return _try_read_meter_message(bytes.fromhex(payload))
 
 
 def _is_hex_string(payload: bytes) -> bool:
@@ -344,7 +340,3 @@ def _is_hex_string(payload: bytes) -> bool:
         else:
             return True
     return False
-
-
-def _hex_payload_to_binary(payload: bytes) -> bytes:
-    return bytes.fromhex(payload.decode("utf8"))

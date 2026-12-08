@@ -52,7 +52,7 @@ _LOGGER = logging.getLogger(__name__)
 MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends data frame every 10 sec. Aidon every 2.5 sec. Kaifa evry 2 sec.
-MAX_FRAME_WAIT_TIME = 12
+MAX_FRAME_WAIT_TIME = 12.0
 
 # Error codes
 # Use the key base if you want to show an error unrelated to a specific field.
@@ -334,7 +334,6 @@ class ConfigFlowValidation:
         # telegram with it is to be expected, and it is used at once.
         without_meter_id: MeterInfo | None = None
         deadline = 0.0
-        wait: float
         loop = asyncio.get_running_loop()
         searched = 0
         while True:
