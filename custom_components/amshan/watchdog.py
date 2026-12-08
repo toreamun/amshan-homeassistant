@@ -155,12 +155,16 @@ class NoDataWatchdog:
             self._availability_changed(False)  # noqa: FBT003
 
         if (drop := self._drop_connection) is not None and now >= self._drop_at():
+            # Logged once while the meter is silent, as for going unavailable
             if self._last_drop is None:
+                level = logging.INFO
                 self._drop_pause = FIRST_DROP_PAUSE
             else:
+                level = logging.DEBUG
                 self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
             self._last_drop = now
-            _LOGGER.info(
+            _LOGGER.log(
+                level,
                 "Nothing from the meter for %d seconds, connecting again",
                 now - self._last_message,
             )

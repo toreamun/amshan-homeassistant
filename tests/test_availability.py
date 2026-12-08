@@ -417,7 +417,6 @@ async def test_energy_statistics_unchanged_by_an_outage(
     assert_no_errors(caplog)
 
 
-@pytest.mark.xfail(strict=True, reason="Every drop is logged at info level")
 @pytest.mark.usefixtures("tcp_connection")
 async def test_drops_of_a_silent_connection_logged_once(
     hass: HomeAssistant,
