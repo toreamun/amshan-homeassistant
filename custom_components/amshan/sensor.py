@@ -29,6 +29,7 @@ from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import dispatcher, restore_state
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
+from homeassistant.util.signal_type import SignalTypeFormat
 
 from . import AmsHanConfigEntry, MeterInfo, StopMessage
 from .const import (
@@ -48,6 +49,18 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+
+type MeasureData = dict[str, str | int | float | dt.datetime]
+
+# Signals per config entry, formatted with the entry id. A meter id cannot tell the
+# meters apart, as meters that do not send one would share the signal.
+SIGNAL_MEASURE: SignalTypeFormat[MeasureData] = SignalTypeFormat(
+    f"{DOMAIN}_measure_{{}}"
+)
+SIGNAL_AVAILABILITY: SignalTypeFormat[bool] = SignalTypeFormat(
+    f"{DOMAIN}_availability_{{}}"
+)
 
 
 @dataclass(frozen=True)
@@ -265,19 +278,13 @@ async def async_setup_entry(
     _LOGGER.debug("Sensor async_setup_entry ended")
 
 
-def availability_signal(new_measure_signal_name: str) -> str:
-    """Return the signal telling the sensors of a meter whether they are available."""
-    return f"{new_measure_signal_name}_availability"
-
-
 class AmsHanEntity(SensorEntity):
     """Representation of a AmsHan sensor."""
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(
         self,
         entity_description: AmsHanSensorEntityDescription,
-        measure_data: dict[str, str | int | float | dt.datetime],
-        new_measure_signal_name: str,
+        measure_data: MeasureData,
         scale_factor: float,
         meter_info: MeterInfo,
         config_entry_id: str,
@@ -296,7 +303,6 @@ class AmsHanEntity(SensorEntity):
 
         self.entity_description: AmsHanSensorEntityDescription = entity_description
         self._measure_data = measure_data
-        self._new_measure_signal_name = new_measure_signal_name
         self._meter_info = meter_info
         self._scale_factor = (
             int(scale_factor)
@@ -320,7 +326,7 @@ class AmsHanEntity(SensorEntity):
 
         @callback
         def on_new_measure(
-            measure_data: dict[str, str | int | float | dt.datetime],
+            measure_data: MeasureData,
         ) -> None:
             if self.measure_id in measure_data:
                 self._measure_data = measure_data
@@ -344,13 +350,15 @@ class AmsHanEntity(SensorEntity):
         # subscribe to update events for this meter
         self.async_on_remove(
             dispatcher.async_dispatcher_connect(
-                self.hass, self._new_measure_signal_name, on_new_measure
+                self.hass,
+                SIGNAL_MEASURE.format(self._config_entry_id),
+                on_new_measure,
             )
         )
         self.async_on_remove(
             dispatcher.async_dispatcher_connect(
                 self.hass,
-                availability_signal(self._new_measure_signal_name),
+                SIGNAL_AVAILABILITY.format(self._config_entry_id),
                 on_availability,
             )
         )
@@ -442,11 +450,10 @@ class AmsHanEntity(SensorEntity):
 class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
     """Representation of a AmsHan sensor each hour."""
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(
         self,
         entity_description: AmsHanSensorEntityDescription,
-        measure_data: dict[str, str | int | float | dt.datetime],
-        new_measure_signal_name: str,
+        measure_data: MeasureData,
         scale_factor: float,
         meter_info: MeterInfo,
         config_entry_id: str,
@@ -455,7 +462,6 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         super().__init__(
             entity_description,
             measure_data,
-            new_measure_signal_name,
             scale_factor,
             meter_info,
             config_entry_id,
@@ -536,7 +542,6 @@ class MeterMeasureProcessor:
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
         self._known_measures: set[str] = set()
-        self._new_measure_signal_name: str | None = None
         self._scale_factor = float(
             config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1)
         )
@@ -576,7 +581,7 @@ class MeterMeasureProcessor:
 
     async def _async_decode_next_valid_message(
         self,
-    ) -> dict[str, str | int | float | dt.datetime]:
+    ) -> MeasureData:
         while True:
             message = await self._measure_queue.get()
             if isinstance(message, StopMessage):
@@ -601,30 +606,20 @@ class MeterMeasureProcessor:
                 )
 
     def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
-        if self._new_measure_signal_name is not None:
-            dispatcher.async_dispatcher_send(
-                self._hass,
-                availability_signal(self._new_measure_signal_name),
-                available,
-            )
+        dispatcher.async_dispatcher_send(
+            self._hass, SIGNAL_AVAILABILITY.format(self._config_entry_id), available
+        )
 
-    def _update_entities(
-        self, measure_data: dict[str, str | int | float | dt.datetime]
-    ) -> None:
+    def _update_entities(self, measure_data: MeasureData) -> None:
         self._ensure_entities_are_created(measure_data)
 
         # signal all entities to update with new measure data
         if self._known_measures:
-            if self._new_measure_signal_name is None:
-                _LOGGER.debug("New measure signal name is not set. Unexpected")
-            else:
-                dispatcher.async_dispatcher_send(
-                    self._hass, self._new_measure_signal_name, measure_data
-                )
+            dispatcher.async_dispatcher_send(
+                self._hass, SIGNAL_MEASURE.format(self._config_entry_id), measure_data
+            )
 
-    def _ensure_entities_are_created(
-        self, measure_data: dict[str, str | int | float | dt.datetime]
-    ) -> None:
+    def _ensure_entities_are_created(self, measure_data: MeasureData) -> None:
         # Norwegian short message does not have enough data to register
         # entities with unique_id. Check for voltage to detect if this
         # is not a short message
@@ -640,11 +635,7 @@ class MeterMeasureProcessor:
                 if missing_hour_sensors:
                     missing_measures.update(missing_hour_sensors)
 
-                new_enitities = self._create_entities(
-                    missing_measures,
-                    str(measure_data.get(obis_map.FIELD_METER_ID)),
-                    measure_data,
-                )
+                new_enitities = self._create_entities(missing_measures, measure_data)
                 if new_enitities:
                     self._add_entities(new_enitities)
 
@@ -660,16 +651,11 @@ class MeterMeasureProcessor:
     def _create_entities(
         self,
         new_measures: Iterable[str],
-        meter_id: str,
-        measure_data: dict[str, str | int | float | dt.datetime],
+        measure_data: MeasureData,
     ) -> list[AmsHanEntity]:
         new_enitities: list[AmsHanEntity] = []
         for measure_id in new_measures:
             if AmsHanEntity.is_measure_id_supported(measure_id):
-                if not self._new_measure_signal_name:
-                    self._new_measure_signal_name = (
-                        f"{DOMAIN}_measure_available_meterid_{meter_id}"
-                    )
                 if not self._meter_info:
                     self._meter_info = MeterInfo.from_measure_data(measure_data)
 
@@ -678,7 +664,6 @@ class MeterMeasureProcessor:
                     AmsHanHourlyEntity(
                         entity_description,
                         measure_data,
-                        self._new_measure_signal_name,
                         self._scale_factor,
                         self._meter_info,
                         self._config_entry_id,
@@ -687,7 +672,6 @@ class MeterMeasureProcessor:
                     else AmsHanEntity(
                         entity_description,
                         measure_data,
-                        self._new_measure_signal_name,
                         self._scale_factor,
                         self._meter_info,
                         self._config_entry_id,

@@ -233,10 +233,6 @@ async def test_scale_factor_option(hass: HomeAssistant) -> None:
     assert hass.states.get("sensor.kaifa_meter_id").state == "7359992890941742"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The entries of meters with the same meter id share the update signal",
-)
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entries_do_not_update_each_others_sensors(hass: HomeAssistant) -> None:
     """A frame to one entry does not update the sensors of another entry.
