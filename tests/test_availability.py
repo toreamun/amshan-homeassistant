@@ -567,3 +567,22 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
         for r in caplog.records
         if DROP_LOG in r.getMessage() and r.levelname == "INFO"
     ]
+
+
+@pytest.mark.usefixtures("tcp_connection")
+async def test_error_dropping_the_connection_keeps_the_watchdog(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error dropping the connection is logged, and dropping is tried again."""
+    await async_setup_tcp_entry(hass)
+    await _async_wait_for_connection(hass, transports, 1)
+    transports[0].abort.side_effect = OSError("cannot abort")
+
+    await _async_advance(hass, freezer, 61)
+    await _async_advance(hass, freezer, 125)
+
+    assert transports[0].abort.call_count == 2
+    assert "cannot abort" in caplog.text
