@@ -35,11 +35,12 @@ jobs:
 
       # pytest-homeassistant pins Home Assistant to its own version
       - name: "Install requirements"
+        id: install
         env:
           HOMEASSISTANT_VERSION: ${{ matrix.homeassistant }}
         run: |
           sed -i "s/^pytest-homeassistant==.*/pytest-homeassistant==${HOMEASSISTANT_VERSION}/" requirements_test.txt
-          python3 -m pip install -r requirements_test.txt
+          python3 -m pip install -r requirements_typing.txt
           installed=$(python3 -c "from homeassistant.const import __version__; print(__version__)")
           if [ "$installed" != "$HOMEASSISTANT_VERSION" ]; then
             echo "Home Assistant $installed is installed, not $HOMEASSISTANT_VERSION"
@@ -48,6 +49,12 @@ jobs:
 
       - name: Run pytest
         run: python3 -m pytest
+
+      # Checked against each Home Assistant version, as the types can differ.
+      # Also when pytest failed, so that both results are shown.
+      - name: Run mypy
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python3 -m mypy
 
   # One check with a fixed name for the ruleset to require, so that it does
   # not have to change with the Home Assistant versions in the matrix.
