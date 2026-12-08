@@ -233,6 +233,27 @@ async def test_scale_factor_option(hass: HomeAssistant) -> None:
     assert hass.states.get("sensor.kaifa_meter_id").state == "7359992890941742"
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="The entries of meters with the same meter id share the update signal",
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_entries_do_not_update_each_others_sensors(hass: HomeAssistant) -> None:
+    """A frame to one entry does not update the sensors of another entry.
+
+    The two fixtures have the same fake meter id, as two meters without a meter
+    id both have none.
+    """
+    kamstrup = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAMSTRUP")
+    kaifa = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAIFA000")
+    await async_receive(hass, kamstrup, KAMSTRUP_LONG)
+
+    await async_receive(hass, kaifa, KAIFA_LONG)
+
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
+    assert hass.states.get("sensor.kamstrup_active_power_import").state == "396"
+
+
 RESTORED_AS_NATIVE = pytest.mark.xfail(
     strict=True,
     reason="An hourly sensor restores the shown value as if it were in the native unit",

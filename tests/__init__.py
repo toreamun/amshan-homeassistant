@@ -51,7 +51,9 @@ def read_hdlc_fixture(name: str) -> hdlc.HdlcFrame:
 
 
 async def async_setup_tcp_entry(
-    hass: HomeAssistant, options: dict[str, Any] | None = None
+    hass: HomeAssistant,
+    options: dict[str, Any] | None = None,
+    entry_id: str = "01JAMSHANTESTENTRY00000000",
 ) -> MockConfigEntry:
     """Set up a TCP config entry. The connection must be mocked."""
     # Fixed id, since it is part of unique ids for meters without meter id
@@ -60,7 +62,7 @@ async def async_setup_tcp_entry(
         version=3,
         data=tcp_data(),
         options=options or {},
-        entry_id="01JAMSHANTESTENTRY00000000",
+        entry_id=entry_id,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
