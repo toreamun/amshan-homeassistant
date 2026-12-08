@@ -67,11 +67,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check that pytest passed for all Home Assistant versions
+      - name: Check that pytest and mypy passed for all Home Assistant versions
         env:
           RESULT: ${{ needs.pytest.result }}
         run: |
           if [ "$RESULT" != "success" ]; then
-            echo "pytest: $RESULT"
+            echo "pytest job (pytest and mypy): $RESULT"
             exit 1
           fi

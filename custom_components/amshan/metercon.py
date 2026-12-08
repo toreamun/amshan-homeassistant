@@ -216,8 +216,9 @@ def get_meter_messages(
 def _payload_as_bytes(mqtt_message: mqtt.models.ReceiveMessage) -> bytes:
     """Return the payload of a message subscribed to with encoding None.
 
-    Home Assistant gives such a payload as bytes. A payload given as text is
-    encoded back to the bytes it was decoded from.
+    Home Assistant gives such a payload as bytes, but the type of the payload also
+    allows text and bytearray. Text is encoded as UTF-8, and a bytearray is copied
+    to bytes.
     """
     payload = mqtt_message.payload
     return payload.encode() if isinstance(payload, str) else bytes(payload)
@@ -294,7 +295,8 @@ def _get_meter_message(
     )
 
     # Try message containing DLMS (binary) message without HDLC framing
-    # Some bridges encode the binary data as hex string, and this must be decoded
+    # Some bridges encode the binary data as hex string, and this must be decoded.
+    # bytes.fromhex takes bytes from Python 3.14.
     if _is_hex_string(payload):
         payload = bytes.fromhex(payload)
     return han_type.DlmsMessage(payload)
