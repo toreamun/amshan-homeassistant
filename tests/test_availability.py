@@ -1,0 +1,370 @@
+"""Tests for sensors going unavailable, and reconnecting, when no data comes."""
+
+import asyncio
+from collections.abc import Generator
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from freezegun.api import FrozenDateTimeFactory
+from han import common as han_type
+import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_SERIAL_PORT,
+    DOMAIN,
+)
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.helpers import entity_registry as er
+
+from . import assert_no_errors, async_receive, async_setup_tcp_entry
+from .test_metercon import SERIAL_CONFIG
+
+KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
+POWER = "sensor.kaifa_active_power_import"
+VOLTAGE = "sensor.kaifa_voltage_l1"
+ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
+
+UNAVAILABLE_LOG = "sensors are unavailable"
+AVAILABLE_LOG = "sensors are available again"
+
+# Behaviour the watchdog adds; the other tests hold before and after it
+NO_WATCHDOG = pytest.mark.xfail(strict=True, reason="No watchdog yet")
+
+
+class UndecodableMessage(han_type.MeterMessageBase):
+    """A message from the meter that the decoder does not understand."""
+
+    @property
+    def message_type(self) -> han_type.MeterMessageType:
+        """Return the message type."""
+        return han_type.MeterMessageType.UNKNOWN
+
+    @property
+    def is_valid(self) -> bool:
+        """Return that the message is valid."""
+        return True
+
+    @property
+    def as_bytes(self) -> bytes | None:
+        """Return the message bytes."""
+        return b"\x01\x02"
+
+    @property
+    def payload(self) -> bytes | None:
+        """Return the payload."""
+        return b"\x01\x02"
+
+
+async def _async_advance(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float
+) -> None:
+    """Let time pass and run the timers that are due."""
+    freezer.tick(seconds)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+def _amshan_states(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
+    """Return the states of all sensors of the entry."""
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert entities
+    return {hass.states.get(e.entity_id).state for e in entities}
+
+
+def _count(caplog: pytest.LogCaptureFixture, text: str) -> int:
+    return sum(text in r.getMessage() for r in caplog.records)
+
+
+@NO_WATCHDOG
+async def test_sensors_unavailable_without_data(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """All sensors go unavailable 60 s after data, before the interval is known."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    await _async_advance(hass, freezer, 58)
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
+
+    await _async_advance(hass, freezer, 3)
+    assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
+    assert_no_errors(caplog)
+
+
+async def test_all_sensors_available_again_on_data(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Data again makes every sensor available, also those not in the message."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    await _async_advance(hass, freezer, 61)
+
+    # The short frame has power only
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
+    assert hass.states.get(POWER).state == "4417"
+    assert hass.states.get(VOLTAGE).state == "234.2"
+    assert hass.states.get(ENERGY_HOUR).state != STATE_UNAVAILABLE
+    assert_no_errors(caplog)
+
+
+@NO_WATCHDOG
+async def test_unavailable_logged_once_each_way(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Going unavailable and back is logged once each, at info level."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    for _ in range(5):
+        await _async_advance(hass, freezer, 61)
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+
+    assert _count(caplog, UNAVAILABLE_LOG) == 1
+    assert _count(caplog, AVAILABLE_LOG) == 1
+    assert all(
+        r.levelname == "INFO"
+        for r in caplog.records
+        if UNAVAILABLE_LOG in r.getMessage() or AVAILABLE_LOG in r.getMessage()
+    )
+
+
+@NO_WATCHDOG
+@pytest.mark.parametrize(
+    ("interval", "available_after", "unavailable_after"),
+    [
+        pytest.param(2, 28, 31, id="fast-meter"),
+        pytest.param(30, 170, 190, id="slow-source"),
+    ],
+)
+async def test_timeout_learned_from_the_intervals(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    interval: int,
+    available_after: int,
+    unavailable_after: int,
+) -> None:
+    """The timeout is 6 intervals, and at least 30 seconds."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    for _ in range(5):
+        await _async_advance(hass, freezer, interval)
+        await async_receive(hass, tcp_entry, KAIFA_SHORT)
+
+    await _async_advance(hass, freezer, available_after)
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
+
+    await _async_advance(hass, freezer, unavailable_after - available_after)
+    assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
+
+
+@NO_WATCHDOG
+async def test_outage_is_not_learned_as_an_interval(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After a long outage, the timeout is still from the normal intervals."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    for _ in range(5):
+        await _async_advance(hass, freezer, 2)
+        await async_receive(hass, tcp_entry, KAIFA_SHORT)
+    await _async_advance(hass, freezer, 3600)
+
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+    await _async_advance(hass, freezer, 31)
+
+    assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
+
+
+async def test_not_unavailable_when_home_assistant_stops(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Sensors are not set unavailable while Home Assistant stops."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    hass.set_state(CoreState.stopping)
+    try:
+        await _async_advance(hass, freezer, 61)
+        assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
+    finally:
+        hass.set_state(CoreState.running)
+
+
+async def test_no_timer_after_unload(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Unloading stops the watchdog. Timers left behind fail the test at teardown."""
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    assert await hass.config_entries.async_unload(tcp_entry.entry_id)
+    await _async_advance(hass, freezer, 3600)
+
+    assert _count(caplog, UNAVAILABLE_LOG) == 0
+    assert_no_errors(caplog)
+
+
+@pytest.fixture
+def transports() -> list[MagicMock]:
+    """Return the transports made by the mocked connection factories."""
+    return []
+
+
+def _connection(transports: list[MagicMock]) -> Any:
+    """Return a factory for connections that never send, lost when closed or aborted."""
+
+    async def connect(*args: Any, **kwargs: Any) -> tuple[MagicMock, MagicMock]:
+        protocol = MagicMock()
+        protocol.done = asyncio.get_running_loop().create_future()
+        transport = MagicMock()
+        transport.is_closing.return_value = False
+
+        def lose() -> None:
+            transport.is_closing.return_value = True
+            if not protocol.done.done():
+                protocol.done.set_result(None)
+
+        transport.close.side_effect = lose
+        transport.abort.side_effect = lose
+        transports.append(transport)
+        return transport, protocol
+
+    return connect
+
+
+@pytest.fixture
+def tcp_connection(transports: list[MagicMock]) -> Generator[None]:
+    """Replace the TCP connection with one that never sends data."""
+    with patch(
+        "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
+        side_effect=_connection(transports),
+    ):
+        yield
+
+
+async def _async_wait_for_connection(
+    hass: HomeAssistant, transports: list[MagicMock], count: int
+) -> None:
+    """Wait until the connection manager has made count connections."""
+    # Not asyncio.timeout(): the frozen clock would never let it expire
+    for _ in range(100):
+        if len(transports) >= count:
+            break
+        await asyncio.sleep(0)
+    assert len(transports) >= count, "no new connection"
+    await hass.async_block_till_done()
+
+
+def _aborts(transports: list[MagicMock]) -> int:
+    return sum(t.abort.call_count for t in transports)
+
+
+@NO_WATCHDOG
+@pytest.mark.usefixtures("tcp_connection")
+async def test_tcp_connection_dropped_with_growing_pause(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A silent TCP connection is dropped after the timeout, then with growing pauses.
+
+    The pauses are 2, 4 and 8 minutes, then 15, so a dead peer never leaves the
+    connection hanging, and a meter without power does not fill the log.
+    """
+    await async_setup_tcp_entry(hass)
+    await _async_wait_for_connection(hass, transports, 1)
+
+    await _async_advance(hass, freezer, 58)
+    assert _aborts(transports) == 0
+    await _async_advance(hass, freezer, 3)
+    assert _aborts(transports) == 1
+    await _async_wait_for_connection(hass, transports, 2)
+
+    # Each drop happens when the time is advanced past it, so the next pause is
+    # counted from there
+    for drops, pause in enumerate((2, 4, 8, 15, 15), start=2):
+        await _async_advance(hass, freezer, pause * 60 - 5)
+        assert _aborts(transports) == drops - 1
+        await _async_advance(hass, freezer, 10)
+        assert _aborts(transports) == drops
+        await _async_wait_for_connection(hass, transports, drops + 1)
+    assert_no_errors(caplog)
+
+
+@NO_WATCHDOG
+@pytest.mark.usefixtures("tcp_connection")
+async def test_undecodable_data_keeps_the_connection(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+) -> None:
+    """Data not understood keeps the connection, but not the sensors, available."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_wait_for_connection(hass, transports, 1)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    queue = entry.runtime_data.integration.measure_queue
+    for _ in range(6):
+        await _async_advance(hass, freezer, 30)
+        queue.put_nowait(UndecodableMessage())
+        await hass.async_block_till_done()
+
+    assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
+    assert _aborts(transports) == 0
+
+
+@pytest.mark.parametrize(
+    ("port", "aborts"),
+    [
+        pytest.param("/dev/ttyUSB0", 0, id="local"),
+        pytest.param("socket://192.0.2.10:3001", 1, id="socket-url", marks=NO_WATCHDOG),
+        pytest.param(
+            "rfc2217://192.0.2.10:3001", 1, id="rfc2217-url", marks=NO_WATCHDOG
+        ),
+    ],
+)
+async def test_serial_connection_dropped_only_for_a_url(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    port: str,
+    aborts: int,
+) -> None:
+    """A serial port URL is dropped like a network connection, a local port is not."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "serial",
+            CONF_CONNECTION_CONFIG: {**SERIAL_CONFIG, CONF_SERIAL_PORT: port},
+        },
+    )
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.amshan.metercon.han_serial.create_serial_message_connection",
+        side_effect=_connection(transports),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await _async_wait_for_connection(hass, transports, 1)
+
+        await _async_advance(hass, freezer, 61)
+
+        assert _aborts(transports) == aborts
