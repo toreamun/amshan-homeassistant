@@ -24,6 +24,7 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
+from custom_components.amshan.watchdog import NoDataWatchdog
 from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
@@ -634,3 +635,27 @@ async def test_reload_starts_a_new_watchdog(
     await _async_advance(hass, freezer, 25)
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
     assert _count(caplog, UNAVAILABLE_LOG) == 1
+
+
+@pytest.mark.xfail(strict=True, reason="A try without a connection counts as a drop")
+async def test_try_without_a_connection_is_not_a_drop(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A connection made after a try without one is dropped after the timeout.
+
+    The try does not lengthen the pause, and the first real drop is logged.
+    """
+    drop = MagicMock(side_effect=[False, True])
+    stop = NoDataWatchdog(hass, MagicMock(), drop).async_start()
+
+    await _async_advance(hass, freezer, 61)
+    assert drop.call_count == 1
+    await _async_advance(hass, freezer, 61)
+    stop()
+
+    assert drop.call_count == 2
+    assert [r.levelname for r in caplog.records if DROP_LOG in r.getMessage()] == [
+        "INFO"
+    ]
