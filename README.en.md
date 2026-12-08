@@ -25,11 +25,15 @@ The integration uses [local push](https://www.home-assistant.io/blog/2016/02/12/
 
 The integration requires Home Assistant 2026.11 or newer.
 
+A Tibber Pulse with current firmware packs several meter messages into one MQTT message. Such messages are read from version 2026.12.1 for the HAN model and from version 2026.12.2 for the P1 model, whose telegrams are also compressed.
+
 **See the [wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) (Norwegian) for installation and tips.**
 
 ## Setup
 
 Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose a serial port, a network (TCP/IP) connection, or MQTT topics.
+
+Setup waits for a message from the meter to find its manufacturer, type, and id. Some meters, such as Kaifa, first send a short list without the meter id; setup then waits up to 12 seconds more for a list with it. A P1 meter is set up from its first telegram. A meter that does not send its id gets no unique id, so take care not to add it twice.
 
 On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. Note that some M-BUS devices use even parity.
 
