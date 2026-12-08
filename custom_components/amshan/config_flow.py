@@ -9,8 +9,8 @@ import socket
 from typing import TYPE_CHECKING, Any, override
 
 from han import autodecoder, common as han_type, obis_map
+import probatio
 import serial
-import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.components import mqtt
@@ -109,8 +109,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
-                {vol.Required("type"): vol.In(["serial", "network", "MQTT"])}
+            data_schema=probatio.Schema(
+                {probatio.Required("type"): probatio.In(["serial", "network", "MQTT"])}
             ),
             errors=errors,
         )
@@ -144,30 +144,32 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="serial_connection",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(
+                    probatio.Required(
                         CONF_SERIAL_PORT, default=user_input[CONF_SERIAL_PORT]
                     ): cv.string,
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_SERIAL_BAUDRATE, default=user_input[CONF_SERIAL_BAUDRATE]
                     ): cv.positive_int,
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_SERIAL_PARITY, default=user_input[CONF_SERIAL_PARITY]
-                    ): vol.In(["N", "E", "O"]),
-                    vol.Optional(
+                    ): probatio.In(["N", "E", "O"]),
+                    # use string as workaround gui bug
+                    probatio.Optional(
                         CONF_SERIAL_BYTESIZE, default=user_input[CONF_SERIAL_BYTESIZE]
-                    ): vol.In(["5", "6", "7", "8"]),  # use string as workaround gui bug
-                    vol.Optional(
+                    ): probatio.In(["5", "6", "7", "8"]),
+                    # use string as workaround gui bug
+                    probatio.Optional(
                         CONF_SERIAL_STOPBITS, default=user_input[CONF_SERIAL_STOPBITS]
-                    ): vol.In(["1", "1.5", "2"]),  # use string as workaround gui bug
-                    vol.Optional(
+                    ): probatio.In(["1", "1.5", "2"]),
+                    probatio.Optional(
                         CONF_SERIAL_XONXOFF, default=user_input[CONF_SERIAL_XONXOFF]
                     ): cv.boolean,
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_SERIAL_RTSCTS, default=user_input[CONF_SERIAL_RTSCTS]
                     ): cv.boolean,
-                    vol.Optional(
+                    probatio.Optional(
                         CONF_SERIAL_DSRDTR, default=user_input[CONF_SERIAL_DSRDTR]
                     ): cv.boolean,
                 }
@@ -194,12 +196,12 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="network_connection",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(
+                    probatio.Required(
                         CONF_TCP_HOST, default=user_input[CONF_TCP_HOST]
                     ): cv.string,
-                    vol.Required(
+                    probatio.Required(
                         CONF_TCP_PORT, default=user_input[CONF_TCP_PORT]
                     ): cv.positive_int,
                 }
@@ -225,9 +227,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="hass_mqtt_connection",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(
+                    probatio.Required(
                         CONF_MQTT_TOPICS, default=user_input[CONF_MQTT_TOPICS]
                     ): cv.string,
                 }
@@ -505,7 +507,7 @@ class ConfigFlowValidation:
         for topic in topics:
             try:
                 mqtt.util.valid_subscribe_topic(topic)
-            except vol.Invalid:
+            except probatio.Invalid:
                 self.errors[CONF_MQTT_TOPICS] = (
                     VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
                 )
@@ -514,26 +516,26 @@ class ConfigFlowValidation:
         self, connection_type: ConnectionType, user_input: dict[str, Any]
     ) -> None:
         if connection_type == ConnectionType.SERIAL:
-            schema = vol.Schema(
+            schema = probatio.Schema(
                 {
-                    vol.Required(CONF_SERIAL_PORT): cv.string,
-                    vol.Optional(CONF_SERIAL_BAUDRATE): cv.positive_int,
+                    probatio.Required(CONF_SERIAL_PORT): cv.string,
+                    probatio.Optional(CONF_SERIAL_BAUDRATE): cv.positive_int,
                 },
-                extra=vol.ALLOW_EXTRA,
+                extra=probatio.ALLOW_EXTRA,
             )
         elif connection_type == ConnectionType.NETWORK:
-            schema = vol.Schema(
+            schema = probatio.Schema(
                 {
-                    vol.Required(CONF_TCP_HOST): cv.matches_regex(
+                    probatio.Required(CONF_TCP_HOST): cv.matches_regex(
                         HOSTNAME_IP4_IP6_REGEX
                     ),
-                    vol.Required(CONF_TCP_PORT): cv.port,
+                    probatio.Required(CONF_TCP_PORT): cv.port,
                 }
             )
         elif connection_type == ConnectionType.MQTT:
-            schema = vol.Schema(
+            schema = probatio.Schema(
                 {
-                    vol.Required(CONF_MQTT_TOPICS): cv.string,
+                    probatio.Required(CONF_MQTT_TOPICS): cv.string,
                 }
             )
         else:
@@ -542,7 +544,7 @@ class ConfigFlowValidation:
 
         try:
             schema(user_input)
-        except vol.MultipleInvalid as ex:
+        except probatio.MultipleInvalid as ex:
             for err in ex.errors:
                 for element in err.path:
                     self.errors[str(element)] = VALIDATION_ERROR_VOLUPTUOUS_BASE + str(
@@ -604,7 +606,7 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
             )
 
         options = {
-            vol.Optional(
+            probatio.Optional(
                 CONF_OPTIONS_SCALE_FACTOR,
                 default=self.config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0),
             ): cv.positive_float,
@@ -612,5 +614,5 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(options),
+            data_schema=probatio.Schema(options),
         )
