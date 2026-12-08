@@ -44,31 +44,21 @@ def _message(payload: str | bytes | bytearray) -> SimpleNamespace:
         pytest.param(FRAME.hex().encode(), id="hdlc-as-hex"),
         pytest.param(DLMS, id="dlms"),
         pytest.param(DLMS.hex().encode(), id="dlms-as-hex"),
+        pytest.param(FRAME.hex(), id="hdlc-as-hex-given-as-str"),
+        pytest.param(bytearray(FRAME), id="hdlc-given-as-bytearray"),
     ],
 )
-def test_payload_formats(payload: bytes) -> None:
-    """HDLC frames and DLMS messages are read, binary or as hex text."""
+def test_payload_formats(payload: str | bytes | bytearray) -> None:
+    """HDLC frames and DLMS messages are read, binary or as hex text.
+
+    Also when Home Assistant gives the payload as text or as a bytearray.
+    """
     [message] = get_meter_messages(_message(payload))
 
     decoder = autodecoder.AutoDecoder()
     decoded = decoder.decode_message(message)
     assert decoded["active_power_import"] == 5419
     assert decoded == decoder.decode_message(read_hdlc_fixture(FIXTURE))
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        pytest.param(FRAME.hex(), id="hex-as-str"),
-        pytest.param(bytearray(FRAME), id="bytearray"),
-    ],
-)
-def test_payload_not_given_as_bytes(payload: str | bytearray) -> None:
-    """A payload given as text or bytearray is read as the bytes it holds."""
-    [message] = get_meter_messages(_message(payload))
-
-    [expected] = get_meter_messages(_message(FRAME))
-    assert message.as_bytes == expected.as_bytes
 
 
 @pytest.mark.parametrize(
