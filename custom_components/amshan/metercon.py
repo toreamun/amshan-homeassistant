@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+NETWORK_SERIAL_URLS = ("socket://", "rfc2217://")
+
 
 def setup_meter_connection(
     config: Mapping[str, Any],
@@ -63,10 +65,13 @@ def setup_meter_connection(
 def is_network_connection(config: Mapping[str, Any]) -> bool:
     """Return whether the connection can die without being closed.
 
-    A serial port given as a URL, such as socket:// or rfc2217://, is a network
-    connection too. A local serial port reports a lost device as an error.
+    That is a TCP connection, or a serial port over the network: a socket:// or
+    rfc2217:// URL. A local serial port, also one given as a URL such as
+    hwgrep://, reports a lost device as an error.
     """
-    return CONF_TCP_HOST in config or "://" in config.get(CONF_SERIAL_PORT, "")
+    return CONF_TCP_HOST in config or (
+        config.get(CONF_SERIAL_PORT, "").lower().startswith(NETWORK_SERIAL_URLS)
+    )
 
 
 def get_connection_factory(

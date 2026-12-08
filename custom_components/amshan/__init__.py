@@ -62,7 +62,7 @@ class AmsHanIntegration:
         self._tasks: list[asyncio.Task] = []
         self._transport: asyncio.BaseTransport | None = None
         # Set for a connection that may die without being closed
-        self.drop_connection: Callable[[], None] | None = None
+        self.drop_connection: Callable[[], bool] | None = None
         self.measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
 
     async def async_setup_receiver(
@@ -91,11 +91,16 @@ class AmsHanIntegration:
     def _connected(self, transport: asyncio.BaseTransport) -> None:
         self._transport = transport
 
-    def _drop_connection(self) -> None:
-        """Drop the meter connection, so that the connection manager connects again."""
-        if self._transport is not None and not self._transport.is_closing():
-            # abort(), as a dead peer would never let close() finish
-            cast("asyncio.Transport", self._transport).abort()
+    def _drop_connection(self) -> bool:
+        """Drop the meter connection, so that the connection manager connects again.
+
+        Return whether there was an open connection to drop.
+        """
+        if self._transport is None or self._transport.is_closing():
+            return False
+        # Closes at once, also with data not sent
+        cast("asyncio.Transport", self._transport).abort()
+        return True
 
     def add_listener(self, listener_unsubscribe: CALLBACK_TYPE) -> None:
         """Add listener to be removed on unload."""

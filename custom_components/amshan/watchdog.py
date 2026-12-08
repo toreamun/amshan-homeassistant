@@ -54,12 +54,13 @@ class NoDataWatchdog:
         self,
         hass: HomeAssistant,
         availability_changed: Callable[[bool], None],
-        drop_connection: Callable[[], None] | None,
+        drop_connection: Callable[[], bool] | None,
     ) -> None:
         """Initialize the watchdog.
 
         availability_changed is called with whether the sensors are available, when
-        that changes. drop_connection is None for connections not to be dropped.
+        that changes. drop_connection returns whether there was an open connection
+        to drop, and is None for connections not to be dropped.
         """
         self._hass = hass
         self._availability_changed = availability_changed
@@ -169,10 +170,17 @@ class NoDataWatchdog:
                 level = logging.DEBUG
                 self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
             self._last_drop = now
-            _LOGGER.log(
-                level,
-                "Nothing from the meter for %d seconds, connecting again",
-                now - self._last_message,
-            )
-            drop()
+            silent = now - self._last_message
+            if drop():
+                _LOGGER.log(
+                    level,
+                    "Nothing from the meter for %d seconds, connecting again",
+                    silent,
+                )
+            else:
+                _LOGGER.debug(
+                    "Nothing from the meter for %d seconds, and no open connection "
+                    "to drop",
+                    silent,
+                )
         self._schedule()
