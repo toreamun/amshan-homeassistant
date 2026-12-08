@@ -86,9 +86,11 @@ def test_ignored_payloads(payload: bytes) -> None:
         pytest.param(b"0a_b", id="underscore"),
     ],
 )
-def test_text_int_reads_as_hex_is_ignored(payload: bytes) -> None:
-    """Text that int() reads as a hex number, but that is not hex data, is ignored."""
-    assert get_meter_messages(_message(payload)) == []
+def test_text_int_reads_as_hex_is_read_as_binary(payload: bytes) -> None:
+    """Text that int() reads as a hex number, but that is not hex data, is binary."""
+    messages = get_meter_messages(_message(payload))
+
+    assert [message.as_bytes for message in messages] == [payload]
 
 
 def test_a_p1_telegram_gives_one_message() -> None:
