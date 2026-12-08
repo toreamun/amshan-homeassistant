@@ -486,6 +486,14 @@ async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
     )
 
 
+async def test_mqtt_flow_rejects_an_invalid_topic(hass: HomeAssistant) -> None:
+    """A topic MQTT cannot subscribe to is shown as an error on the topic field."""
+    result = await _async_mqtt_flow(hass, "han/meter, han/#/meter")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
+
+
 async def test_mqtt_flow_mqtt_not_set_up(hass: HomeAssistant) -> None:
     """MQTT that is loaded but not set up shows that MQTT is not available."""
     with patch(
