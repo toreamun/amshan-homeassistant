@@ -14,10 +14,14 @@ from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
 
 from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
-from .metercon import async_setup_meter_mqtt_subscriptions, setup_meter_connection
+from .metercon import (
+    async_setup_meter_mqtt_subscriptions,
+    is_network_connection,
+    setup_meter_connection,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     import datetime as dt
 
     from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant
@@ -56,6 +60,9 @@ class AmsHanIntegration:
         self._mqtt_unsubscribe: CALLBACK_TYPE | None = None
         self._listeners: list[CALLBACK_TYPE] = []
         self._tasks: list[asyncio.Task] = []
+        self._transport: asyncio.BaseTransport | None = None
+        # Set for a connection that may die without being closed
+        self.drop_connection: Callable[[], None] | None = None
         self.measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
 
     async def async_setup_receiver(
@@ -70,14 +77,25 @@ class AmsHanIntegration:
                 self.measure_queue,
             )
         else:
+            connection_config = config_data[CONF_CONNECTION_CONFIG]
             manager = setup_meter_connection(
-                config_data[CONF_CONNECTION_CONFIG],
-                self.measure_queue,
+                connection_config, self.measure_queue, self._connected
             )
             hass.loop.create_task(manager.connect_loop())
             self._connection_manager = manager
+            if is_network_connection(connection_config):
+                self.drop_connection = self._drop_connection
 
         _LOGGER.debug("Configured %s receiver", connection_type)
+
+    def _connected(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = transport
+
+    def _drop_connection(self) -> None:
+        """Drop the meter connection, so that the connection manager connects again."""
+        if self._transport is not None and not self._transport.is_closing():
+            # abort(), as a dead peer would never let close() finish
+            cast("asyncio.Transport", self._transport).abort()
 
     def add_listener(self, listener_unsubscribe: CALLBACK_TYPE) -> None:
         """Add listener to be removed on unload."""

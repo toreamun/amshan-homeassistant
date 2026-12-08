@@ -32,9 +32,6 @@ ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
 UNAVAILABLE_LOG = "sensors are unavailable"
 AVAILABLE_LOG = "sensors are available again"
 
-# Behaviour the watchdog adds; the other tests hold before and after it
-NO_WATCHDOG = pytest.mark.xfail(strict=True, reason="No watchdog yet")
-
 
 class UndecodableMessage(han_type.MeterMessageBase):
     """A message from the meter that the decoder does not understand."""
@@ -80,7 +77,6 @@ def _count(caplog: pytest.LogCaptureFixture, text: str) -> int:
     return sum(text in r.getMessage() for r in caplog.records)
 
 
-@NO_WATCHDOG
 async def test_sensors_unavailable_without_data(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -118,7 +114,6 @@ async def test_all_sensors_available_again_on_data(
     assert_no_errors(caplog)
 
 
-@NO_WATCHDOG
 async def test_unavailable_logged_once_each_way(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -141,7 +136,6 @@ async def test_unavailable_logged_once_each_way(
     )
 
 
-@NO_WATCHDOG
 @pytest.mark.parametrize(
     ("interval", "available_after", "unavailable_after"),
     [
@@ -170,7 +164,6 @@ async def test_timeout_learned_from_the_intervals(
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
 
 
-@NO_WATCHDOG
 async def test_outage_is_not_learned_as_an_interval(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -276,7 +269,6 @@ def _aborts(transports: list[MagicMock]) -> int:
     return sum(t.abort.call_count for t in transports)
 
 
-@NO_WATCHDOG
 @pytest.mark.usefixtures("tcp_connection")
 async def test_tcp_connection_dropped_with_growing_pause(
     hass: HomeAssistant,
@@ -309,7 +301,6 @@ async def test_tcp_connection_dropped_with_growing_pause(
     assert_no_errors(caplog)
 
 
-@NO_WATCHDOG
 @pytest.mark.usefixtures("tcp_connection")
 async def test_undecodable_data_keeps_the_connection(
     hass: HomeAssistant,
@@ -335,10 +326,8 @@ async def test_undecodable_data_keeps_the_connection(
     ("port", "aborts"),
     [
         pytest.param("/dev/ttyUSB0", 0, id="local"),
-        pytest.param("socket://192.0.2.10:3001", 1, id="socket-url", marks=NO_WATCHDOG),
-        pytest.param(
-            "rfc2217://192.0.2.10:3001", 1, id="rfc2217-url", marks=NO_WATCHDOG
-        ),
+        pytest.param("socket://192.0.2.10:3001", 1, id="socket-url"),
+        pytest.param("rfc2217://192.0.2.10:3001", 1, id="rfc2217-url"),
     ],
 )
 async def test_serial_connection_dropped_only_for_a_url(
