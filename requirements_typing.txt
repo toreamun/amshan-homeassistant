@@ -1,4 +1,4 @@
 -r requirements_test.txt
-# The version Home Assistant Core uses
+# The versions Home Assistant Core 2026.12.1 uses
 mypy==2.4.1
-types-pyserial==3.5.0.20261206
+types-pyserial==3.5.0.20261104

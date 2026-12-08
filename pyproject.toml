@@ -9,8 +9,10 @@ testpaths = ["tests"]
 filterwarnings = ['error::DeprecationWarning:custom_components\.amshan']
 
 # The settings Home Assistant Core uses for strictly typed integrations
-# (mypy.ini of Core), without the error codes Core turns off for all of its
-# integrations. Settings that are the defaults of mypy are left out.
+# (mypy.ini of Core 2026.12.1), without the error codes Core turns off for all
+# of its integrations. Left out are the settings that are the defaults of mypy
+# and those that only apply to Core's own code: its plugins, stubs, platform,
+# parser and worker settings, and no_implicit_reexport for homeassistant.*.
 [tool.mypy]
 python_version = "3.14"
 files = ["custom_components/amshan"]
