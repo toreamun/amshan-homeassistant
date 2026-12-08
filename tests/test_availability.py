@@ -443,13 +443,11 @@ async def test_undecodable_data_keeps_the_connection(
             "hwgrep://0403:6001",
             0,
             id="hwgrep-url",
-            marks=pytest.mark.xfail(strict=True, reason="Any URL is dropped"),
         ),
         pytest.param(
             "spy:///dev/ttyUSB0",
             0,
             id="spy-url",
-            marks=pytest.mark.xfail(strict=True, reason="Any URL is dropped"),
         ),
     ],
 )
@@ -551,7 +549,6 @@ async def test_drops_of_a_silent_connection_logged_once(
     assert [r.levelname for r in drops] == ["INFO", "DEBUG", "DEBUG", "INFO"]
 
 
-@pytest.mark.xfail(strict=True, reason="Logged as connecting again")
 async def test_no_connection_to_drop_is_not_logged_as_dropped(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
