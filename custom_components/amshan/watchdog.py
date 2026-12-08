@@ -1,11 +1,16 @@
 """Watch for the meter going silent.
 
-Meters send at fixed intervals, from every 2 seconds to every 10 seconds, and a
-Tibber Pulse may batch its messages. The timeout is therefore learned from the
-intervals between decoded messages. When no data comes within it, the sensors
-go unavailable. A network connection that sends nothing is dropped, so that
-the connection manager connects again: a peer that is gone without closing the
-connection, such as a ser2net host that restarted, is otherwise never noticed.
+Meters send every 1 to 10 seconds, not always at an even pace, and a Tibber
+Pulse may send the messages of about ten seconds together. The timeout is
+therefore learned from the intervals between decoded messages. When no data
+comes within it, the sensors go unavailable.
+
+A connection over the network, TCP or a serial port given as a socket:// or
+rfc2217:// URL, is dropped when no message comes within the timeout, decoded or
+not, so that the connection manager connects again: a peer that is gone without
+closing the connection, such as a ser2net host that restarted, is otherwise
+never noticed. A local serial port reports a lost device as an error, and MQTT
+is left to Home Assistant.
 """
 
 from collections import deque
@@ -22,8 +27,10 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
-# Before enough intervals are known; also the timeout of a meter sending every
-# 10 seconds, the longest normal interval known
+# The timeout is TIMEOUT_INTERVALS times the longest of the last KNOWN_INTERVALS
+# intervals, from MIN_TIMEOUT to MAX_TIMEOUT. Until MIN_KNOWN_INTERVALS are known
+# it is DEFAULT_TIMEOUT, the timeout of a meter sending every 10 seconds, such
+# as Kamstrup.
 DEFAULT_TIMEOUT = 60.0
 MIN_TIMEOUT = 30.0
 MAX_TIMEOUT = 600.0
@@ -43,7 +50,9 @@ MAX_DROP_PAUSE = 900.0
 
 
 def _now() -> float:
-    # The wall clock, as for expire_after of MQTT sensors; the tests freeze it
+    # The wall clock, as async_track_point_in_utc_time and the Home Assistant test
+    # tools use it. A jump of the clock ahead may make the sensors unavailable, or
+    # drop the connection, until the next message; such a silence is not learned.
     return dt_util.utcnow().timestamp()
 
 
@@ -134,7 +143,8 @@ class NoDataWatchdog:
         if self._drop_connection is not None:
             deadlines.append(self._drop_at())
         if deadlines:
-            # Checks the wall clock when it runs, and waits again if it is early
+            # Run when the wall clock has reached the time; _async_check compares
+            # again itself
             self._cancel_timer = async_track_point_in_utc_time(
                 self._hass,
                 self._async_check,
