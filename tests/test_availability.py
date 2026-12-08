@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Generator
 import datetime as dt
 from functools import partial
+import logging
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -43,6 +44,7 @@ ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
 PERIOD_START = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.UTC)
 UNAVAILABLE_LOG = "sensors are unavailable"
 AVAILABLE_LOG = "sensors are available again"
+DROP_LOG = "connecting again"
 
 
 class UndecodableMessage(han_type.MeterMessageBase):
@@ -413,3 +415,29 @@ async def test_energy_statistics_unchanged_by_an_outage(
     ]
     assert "Detected new cycle" not in caplog.text
     assert_no_errors(caplog)
+
+
+@pytest.mark.xfail(strict=True, reason="Every drop is logged at info level")
+@pytest.mark.usefixtures("tcp_connection")
+async def test_drops_of_a_silent_connection_logged_once(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Only the first drop while the meter is silent is logged at info level."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan")
+    entry = await async_setup_tcp_entry(hass)
+    await _async_wait_for_connection(hass, transports, 1)
+    for drops, wait in enumerate((61, 121, 241), start=1):
+        await _async_advance(hass, freezer, wait)
+        await _async_wait_for_connection(hass, transports, drops + 1)
+    assert _aborts(transports) == 3
+
+    # Data, and silence again, starts a new silent period
+    await async_receive(hass, entry, KAIFA_LONG)
+    await _async_advance(hass, freezer, 61)
+    assert _aborts(transports) == 4
+
+    drops = [r for r in caplog.records if DROP_LOG in r.getMessage()]
+    assert [r.levelname for r in drops] == ["INFO", "DEBUG", "DEBUG", "INFO"]
