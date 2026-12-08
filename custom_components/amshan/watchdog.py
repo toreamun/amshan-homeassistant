@@ -52,7 +52,8 @@ MAX_DROP_PAUSE = 900.0
 def _now() -> float:
     # The wall clock, as async_track_point_in_utc_time and the Home Assistant test
     # tools use it. A jump of the clock ahead may make the sensors unavailable, or
-    # drop the connection, until the next message; such a silence is not learned.
+    # drop the connection, until the next message, and a jump of less than 100
+    # seconds is learned as an interval. A jump back delays both as much.
     return dt_util.utcnow().timestamp()
 
 
