@@ -25,7 +25,7 @@ The integration uses [local push](https://www.home-assistant.io/blog/2016/02/12/
 
 The integration requires Home Assistant 2026.11 or newer.
 
-A Tibber Pulse with current firmware packs several meter messages into one MQTT message. Such messages are read from version 2026.12.1 for the HAN model and from version 2026.12.2 for the P1 model, whose telegrams are also compressed.
+A Tibber Pulse can pack several meter messages into one MQTT message. Such messages are read from version 2026.12.1 for the HAN model and from version 2026.12.2 for the P1 model, whose telegrams are also compressed.
 
 **See the [wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) (Norwegian) for installation and tips.**
 

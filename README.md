@@ -24,7 +24,7 @@ Integrasjonen benytter [local push](https://www.home-assistant.io/blog/2016/02/1
 
 Integrasjonen krever Home Assistant 2026.11 eller nyere.
 
-Tibber Pulse med nyere fastvare pakker flere målermeldinger i én MQTT-melding. Slike meldinger leses fra versjon 2026.12.1 for HAN-varianten og fra versjon 2026.12.2 for P1-varianten, der telegrammene også er komprimert.
+Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger leses fra versjon 2026.12.1 for HAN-varianten og fra versjon 2026.12.2 for P1-varianten, der telegrammene også er komprimert.
 
 **Se [Wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) for installasjon og tips.**
 
