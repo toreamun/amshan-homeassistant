@@ -295,11 +295,8 @@ def _get_meter_message(
     )
 
     # Try message containing DLMS (binary) message without HDLC framing
-    # Some bridges encode the binary data as hex string, and this must be decoded.
-    # bytes.fromhex takes bytes from Python 3.14.
-    if _is_hex_string(payload):
-        payload = bytes.fromhex(payload)
-    return han_type.DlmsMessage(payload)
+    # Some bridges encode the binary data as hex string, and this must be decoded
+    return han_type.DlmsMessage(_from_hex(payload) or payload)
 
 
 def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
@@ -327,18 +324,19 @@ def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
     if len(frames) > 0:
         return frames[0]
 
-    if not _is_hex_string(payload):
+    binary = _from_hex(payload)
+    if binary is None:
         return None
 
-    return _try_read_meter_message(bytes.fromhex(payload))
+    return _try_read_meter_message(binary)
 
 
-def _is_hex_string(payload: bytes) -> bool:
-    if (len(payload) % 2) == 0:
-        try:
-            int(payload, 16)
-        except ValueError:
-            return False
-        else:
-            return True
-    return False
+def _from_hex(payload: bytes) -> bytes | None:
+    """Return the binary data of a payload of hex text, or None if it is not hex.
+
+    bytes.fromhex takes bytes from Python 3.14.
+    """
+    try:
+        return bytes.fromhex(payload)
+    except ValueError:
+        return None

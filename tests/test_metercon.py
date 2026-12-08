@@ -74,11 +74,6 @@ def test_ignored_payloads(payload: bytes) -> None:
     assert get_meter_messages(_message(payload)) == []
 
 
-@pytest.mark.xfail(
-    reason="The hex check accepts what int() accepts, which bytes.fromhex does not",
-    raises=ValueError,
-    strict=True,
-)
 @pytest.mark.parametrize(
     "payload",
     [
