@@ -7,3 +7,36 @@ pythonpath = ["."]
 testpaths = ["tests"]
 # A DeprecationWarning attributed to the integration's own code fails the tests
 filterwarnings = ['error::DeprecationWarning:custom_components\.amshan']
+
+# The settings Home Assistant Core uses for strictly typed integrations
+# (mypy.ini of Core), without the error codes Core turns off for all of its
+# integrations.
+[tool.mypy]
+python_version = "3.14"
+files = ["custom_components/amshan"]
+show_error_codes = true
+follow_imports = "normal"
+local_partial_types = true
+strict_equality = true
+strict_bytes = true
+no_implicit_optional = true
+warn_incomplete_stub = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+enable_error_code = [
+    "deprecated",
+    "explicit-override",
+    "ignore-without-code",
+    "redundant-self",
+    "truthy-bool",
+    "truthy-iterable",
+]
+extra_checks = false
+check_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_untyped_defs = true
+warn_return_any = true
+warn_unreachable = true
