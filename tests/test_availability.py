@@ -254,7 +254,7 @@ async def _async_assert_timeout(
 @pytest.mark.parametrize(
     ("intervals", "limit"),
     [
-        pytest.param([2, 2, 10, 2, 2], 60, id="longest-counts"),
+        pytest.param([2, 2, 15, 2, 2], 90, id="longest-counts"),
         pytest.param([2, 2, 2, 2], 60, id="four-are-not-enough"),
         pytest.param([10] + [2] * 20, 30, id="last-20-count"),
     ],
@@ -564,6 +564,7 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Without an open connection, nothing is said to connect again."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.watchdog")
     with patch(
         "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
         side_effect=OSError("no route to host"),
@@ -571,11 +572,8 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
         await async_setup_tcp_entry(hass)
         await _async_advance(hass, freezer, 61)
 
-    assert not [
-        r
-        for r in caplog.records
-        if DROP_LOG in r.getMessage() and r.levelname == "INFO"
-    ]
+    assert "no open connection to drop" in caplog.text
+    assert DROP_LOG not in caplog.text
 
 
 @pytest.mark.usefixtures("tcp_connection")
