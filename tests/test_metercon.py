@@ -51,7 +51,8 @@ def _message(payload: str | bytes | bytearray) -> SimpleNamespace:
 def test_payload_formats(payload: str | bytes | bytearray) -> None:
     """HDLC frames and DLMS messages are read, binary or as hex text.
 
-    Also when Home Assistant gives the payload as text or as a bytearray.
+    Also when the payload is given as text or as a bytearray, as the type of
+    ReceiveMessage.payload allows.
     """
     [message] = get_meter_messages(_message(payload))
 
@@ -70,6 +71,23 @@ def test_payload_formats(payload: str | bytes | bytearray) -> None:
 )
 def test_ignored_payloads(payload: bytes) -> None:
     """JSON objects and frames with a bad checksum give no message."""
+    assert get_meter_messages(_message(payload)) == []
+
+
+@pytest.mark.xfail(
+    reason="The hex check accepts what int() accepts, which bytes.fromhex does not",
+    raises=ValueError,
+    strict=True,
+)
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param(b"0x12", id="hex-prefix"),
+        pytest.param(b"0a_b", id="underscore"),
+    ],
+)
+def test_text_int_reads_as_hex_is_ignored(payload: bytes) -> None:
+    """Text that int() reads as a hex number, but that is not hex data, is ignored."""
     assert get_meter_messages(_message(payload)) == []
 
 
