@@ -16,6 +16,15 @@ from custom_components.amshan.const import (
 )
 from homeassistant.core import HomeAssistant
 
+# A long Aidon frame with the hourly list, and the reactive import energy sensor it
+# makes. The fixed config entry id is part of the unique id for this meter.
+AIDON_HOURLY = "issue044_aidon_hdlc_28.hex"
+AIDON_REACTIVE_IMPORT = "sensor.aidon_reactive_power_import_total"
+AIDON_REACTIVE_IMPORT_UNIQUE_ID = (
+    "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total"
+)
+AIDON_REACTIVE_IMPORT_STATE = "11022.84"
+
 
 def tcp_data() -> dict[str, Any]:
     """Return new config entry data for a TCP connection."""
