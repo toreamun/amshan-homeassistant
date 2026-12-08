@@ -188,11 +188,10 @@ def get_meter_messages(
     frames without payload, are left out. Use this both when setting up and when
     running, so that no reader gets the first frame of an envelope only.
     """
-    # payload should always be bytes when encoding is None in async_subscribe
-    payload: bytes = mqtt_message.payload  # type: ignore[attr-defined]
+    payload = _payload_as_bytes(mqtt_message)
     pulse_messages = tibber_pulse.read_mqtt_payload(payload)
     if pulse_messages is None:
-        message = _get_meter_message(mqtt_message)
+        message = _get_meter_message(mqtt_message, payload)
         return [message] if message else []
 
     if pulse_messages:
@@ -201,7 +200,7 @@ def get_meter_messages(
             len(pulse_messages),
             mqtt_message.topic,
         )
-    messages = []
+    messages: list[han_type.MeterMessageBase] = []
     for message in pulse_messages:
         if message.is_valid and message.payload is not None:
             messages.append(message)
@@ -214,14 +213,25 @@ def get_meter_messages(
     return messages
 
 
+def _payload_as_bytes(mqtt_message: mqtt.models.ReceiveMessage) -> bytes:
+    """Return the payload of a message subscribed to with encoding None.
+
+    Home Assistant gives such a payload as bytes. A payload given as text is
+    encoded back to the bytes it was decoded from.
+    """
+    payload = mqtt_message.payload
+    if isinstance(payload, bytes):
+        return payload
+    if isinstance(payload, str):
+        return payload.encode()
+    return bytes(payload)
+
+
 def _get_meter_message(
-    mqtt_message: mqtt.models.ReceiveMessage,
+    mqtt_message: mqtt.models.ReceiveMessage, payload: bytes
 ) -> han_type.MeterMessageBase | None:
     """Get the meter message of a payload other than a Tibber Pulse envelope or text."""
     # Try first to read as HDLC-frame.
-
-    # payload should always be bytes when encoding is None in async_subscribe
-    payload: bytes = mqtt_message.payload  # type: ignore[attr-defined]
     message = _try_read_meter_message(payload)
     if message is not None:
         if message.message_type == han_type.MeterMessageType.P1:
@@ -270,7 +280,7 @@ def _get_meter_message(
         return None
 
     try:
-        json_data = json.loads(mqtt_message.payload)
+        json_data = json.loads(payload)
         if isinstance(json_data, dict):
             _LOGGER.debug(
                 "Ignore JSON in payload without HDLC framing from topic %s: %s",
@@ -336,10 +346,5 @@ def _is_hex_string(payload: bytes) -> bool:
     return False
 
 
-def _hex_payload_to_binary(payload: str | bytes) -> bytes:
-    if isinstance(payload, bytes):
-        return bytes.fromhex(payload.decode("utf8"))
-    if isinstance(payload, str):
-        return bytes.fromhex(payload)
-    msg = f"Unsupported payload type: {type(payload)}"
-    raise ValueError(msg)
+def _hex_payload_to_binary(payload: bytes) -> bytes:
+    return bytes.fromhex(payload.decode("utf8"))

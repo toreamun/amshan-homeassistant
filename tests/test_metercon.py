@@ -59,15 +59,7 @@ def test_payload_formats(payload: bytes) -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        pytest.param(
-            FRAME.hex(),
-            id="hex-as-str",
-            marks=pytest.mark.xfail(
-                raises=TypeError,
-                strict=True,
-                reason="A payload given as text is used as if it were bytes",
-            ),
-        ),
+        pytest.param(FRAME.hex(), id="hex-as-str"),
         pytest.param(bytearray(FRAME), id="bytearray"),
     ],
 )
