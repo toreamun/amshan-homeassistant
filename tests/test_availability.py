@@ -196,6 +196,82 @@ async def test_outage_is_not_learned_as_an_interval(
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
 
 
+async def _async_receive_at_intervals(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    intervals: list[float],
+    frames: int = 1,
+) -> None:
+    """Receive a long frame, then short frames after each interval.
+
+    frames is the number of short frames that come together each time.
+    """
+    await async_receive(hass, entry, KAIFA_LONG)
+    for interval in intervals:
+        await _async_advance(hass, freezer, interval)
+        for _ in range(frames):
+            await async_receive(hass, entry, KAIFA_SHORT)
+
+
+async def _async_assert_timeout(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    limit: float,
+) -> None:
+    """Assert that the sensors go unavailable after limit seconds, not before."""
+    await _async_advance(hass, freezer, limit - 5)
+    assert STATE_UNAVAILABLE not in _amshan_states(hass, entry)
+    await _async_advance(hass, freezer, 10)
+    assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
+
+
+@pytest.mark.parametrize(
+    ("intervals", "limit"),
+    [
+        pytest.param([2, 2, 10, 2, 2], 60, id="longest-counts"),
+        pytest.param([2, 2, 2, 2], 60, id="four-are-not-enough"),
+        pytest.param([10] + [2] * 20, 30, id="last-20-count"),
+    ],
+)
+async def test_timeout_from_the_longest_of_the_last_intervals(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    intervals: list[float],
+    limit: float,
+) -> None:
+    """The timeout follows the longest of the last 20 intervals, from 5 known."""
+    await _async_receive_at_intervals(hass, tcp_entry, freezer, intervals)
+
+    await _async_assert_timeout(hass, tcp_entry, freezer, limit)
+
+
+@pytest.mark.xfail(strict=True, reason="Intervals are learned only while available")
+async def test_timeout_learned_from_a_source_slower_than_the_default(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A source sending every 90 seconds gets a timeout of 9 minutes."""
+    await _async_receive_at_intervals(hass, tcp_entry, freezer, [90] * 5)
+
+    await _async_assert_timeout(hass, tcp_entry, freezer, 540)
+
+
+@pytest.mark.xfail(strict=True, reason="Messages sent together are learned")
+async def test_messages_sent_together_do_not_lower_the_timeout(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Many messages sent together, as by a Tibber Pulse, are not intervals."""
+    await _async_receive_at_intervals(hass, tcp_entry, freezer, [10] * 5, frames=25)
+
+    await _async_assert_timeout(hass, tcp_entry, freezer, 60)
+
+
 async def test_not_unavailable_when_home_assistant_stops(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
