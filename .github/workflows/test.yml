@@ -48,3 +48,23 @@ jobs:
 
       - name: Run pytest
         run: python3 -m pytest
+
+  # One check with a fixed name for the ruleset to require, so that it does
+  # not have to change with the Home Assistant versions in the matrix.
+  # always(), so that a failed pytest job cannot skip this job: a skipped job
+  # satisfies a required check.
+  pytest-result:
+    name: "pytest result"
+    needs: pytest
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check that pytest passed for all Home Assistant versions
+        env:
+          RESULT: ${{ needs.pytest.result }}
+        run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "pytest: $RESULT"
+            exit 1
+          fi
