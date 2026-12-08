@@ -171,7 +171,13 @@ class NoDataWatchdog:
                 self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
             self._last_drop = now
             silent = now - self._last_message
-            if drop():
+            try:
+                dropped = drop()
+            except Exception:
+                # Not raised, so that the timer is set again and dropping retried
+                _LOGGER.exception("Error dropping the meter connection")
+                dropped = False
+            if dropped:
                 _LOGGER.log(
                     level,
                     "Nothing from the meter for %d seconds, connecting again",
