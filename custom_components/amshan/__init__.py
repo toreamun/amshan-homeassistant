@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from enum import Enum
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
@@ -262,21 +262,25 @@ class StopMessage(han_type.MeterMessageBase):
     """Special message top signal stop. No more messages."""
 
     @property
+    @override
     def message_type(self) -> han_type.MeterMessageType:
         """Return MeterMessageType of message."""
         return han_type.MeterMessageType.UNKNOWN
 
     @property
+    @override
     def is_valid(self) -> bool:
         """Return False for stop message."""
         return False
 
     @property
+    @override
     def as_bytes(self) -> bytes | None:
         """Return None for stop message."""
         return None
 
     @property
+    @override
     def payload(self) -> bytes | None:
         """Return None for stop message."""
         return None
