@@ -390,7 +390,7 @@ async def test_tcp_connection_dropped_with_growing_pause(
     """A silent TCP connection is dropped after the timeout, then with growing pauses.
 
     The pauses are 2, 4 and 8 minutes, then 15, so a dead peer never leaves the
-    connection hanging, and a meter without power does not fill the log.
+    connection hanging, and a meter without power is not asked again and again.
     """
     await async_setup_tcp_entry(hass)
     await _async_wait_for_connection(hass, transports, 1)
