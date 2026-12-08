@@ -6,7 +6,7 @@ import logging
 import os
 from pathlib import Path
 import socket
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, assert_never, override
 
 from han import autodecoder, common as han_type, obis_map
 import probatio
@@ -334,6 +334,7 @@ class ConfigFlowValidation:
         # telegram with it is to be expected, and it is used at once.
         without_meter_id: MeterInfo | None = None
         deadline = 0.0
+        wait: float
         loop = asyncio.get_running_loop()
         searched = 0
         while True:
@@ -539,8 +540,7 @@ class ConfigFlowValidation:
                 }
             )
         else:
-            msg = f"Unexpected connection type {connection_type}"
-            raise ValueError(msg)
+            assert_never(connection_type)
 
         try:
             schema(user_input)

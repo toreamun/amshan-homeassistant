@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import datetime as dt
 import logging
 import math
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, override
 
 from han import autodecoder, common as han_type, obis_map
 
@@ -283,12 +283,6 @@ class AmsHanEntity(SensorEntity):
         config_entry_id: str,
     ) -> None:
         """Initialize AmsHanEntity class."""
-        if entity_description is None:
-            msg = "entity_description is required"
-            raise TypeError(msg)
-        if measure_data is None:
-            msg = "measure_data is required"
-            raise TypeError(msg)
         if obis_map.FIELD_METER_ID not in measure_data and (
             obis_map.FIELD_METER_MANUFACTURER not in measure_data
             and obis_map.FIELD_METER_MANUFACTURER_ID not in measure_data
@@ -299,16 +293,11 @@ class AmsHanEntity(SensorEntity):
                 f"{obis_map.FIELD_METER_MANUFACTURER_ID} not in measure_data."
             )
             raise ValueError(msg)
-        if new_measure_signal_name is None:
-            msg = "new_measure_signal_name is required"
-            raise TypeError(msg)
 
         self.entity_description: AmsHanSensorEntityDescription = entity_description
         self._measure_data = measure_data
         self._new_measure_signal_name = new_measure_signal_name
-        self._meter_info: MeterInfo = meter_info or MeterInfo.from_measure_data(
-            measure_data
-        )
+        self._meter_info = meter_info
         self._scale_factor = (
             int(scale_factor)
             if scale_factor == math.floor(scale_factor)
@@ -318,7 +307,7 @@ class AmsHanEntity(SensorEntity):
 
         manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
-        self._unique_id = None
+        self._unique_id: str | None = None
 
     @staticmethod
     def is_measure_id_supported(measure_id: str) -> bool:
@@ -704,7 +693,7 @@ class MeterMeasureProcessor:
                         self._config_entry_id,
                     )
                 )
-                new_enitities.append(cast("AmsHanEntity", new_entity))
+                new_enitities.append(new_entity)
             else:
                 _LOGGER.debug("Ignore unhandled measure_id %s", measure_id)
         return new_enitities
