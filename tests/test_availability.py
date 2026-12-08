@@ -438,6 +438,19 @@ async def test_undecodable_data_keeps_the_connection(
         pytest.param("/dev/ttyUSB0", 0, id="local"),
         pytest.param("socket://192.0.2.10:3001", 1, id="socket-url"),
         pytest.param("rfc2217://192.0.2.10:3001", 1, id="rfc2217-url"),
+        # Local ports found or logged through a URL
+        pytest.param(
+            "hwgrep://0403:6001",
+            0,
+            id="hwgrep-url",
+            marks=pytest.mark.xfail(strict=True, reason="Any URL is dropped"),
+        ),
+        pytest.param(
+            "spy:///dev/ttyUSB0",
+            0,
+            id="spy-url",
+            marks=pytest.mark.xfail(strict=True, reason="Any URL is dropped"),
+        ),
     ],
 )
 async def test_serial_connection_dropped_only_for_a_url(
@@ -536,3 +549,24 @@ async def test_drops_of_a_silent_connection_logged_once(
 
     drops = [r for r in caplog.records if DROP_LOG in r.getMessage()]
     assert [r.levelname for r in drops] == ["INFO", "DEBUG", "DEBUG", "INFO"]
+
+
+@pytest.mark.xfail(strict=True, reason="Logged as connecting again")
+async def test_no_connection_to_drop_is_not_logged_as_dropped(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Without an open connection, nothing is said to connect again."""
+    with patch(
+        "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
+        side_effect=OSError("no route to host"),
+    ):
+        await async_setup_tcp_entry(hass)
+        await _async_advance(hass, freezer, 61)
+
+    assert not [
+        r
+        for r in caplog.records
+        if DROP_LOG in r.getMessage() and r.levelname == "INFO"
+    ]
