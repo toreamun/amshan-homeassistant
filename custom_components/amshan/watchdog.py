@@ -31,6 +31,11 @@ TIMEOUT_INTERVALS = 6
 MIN_KNOWN_INTERVALS = 5
 KNOWN_INTERVALS = 20
 
+# Messages sent together are no interval, and a longer silence than one giving
+# the longest timeout is an outage
+MIN_INTERVAL = 0.5
+MAX_INTERVAL = MAX_TIMEOUT / TIMEOUT_INTERVALS
+
 # Pauses between drops of a connection that stays silent, such as when the meter
 # has no power while ser2net still answers
 FIRST_DROP_PAUSE = 120.0
@@ -96,13 +101,13 @@ class NoDataWatchdog:
         Called before the sensors are updated from the message.
         """
         now = _now()
-        # An outage is not an interval of the meter
+        # Also while unavailable, so that a source slower than the default timeout
+        # is learned
         if (
-            self._available
-            and self._last_data is not None
-            and (interval := now - self._last_data) <= self.timeout
+            self._last_data is not None
+            and MIN_INTERVAL <= now - self._last_data <= MAX_INTERVAL
         ):
-            self._intervals.append(interval)
+            self._intervals.append(now - self._last_data)
         self._last_data = now
         if not self._available:
             self._available = True
