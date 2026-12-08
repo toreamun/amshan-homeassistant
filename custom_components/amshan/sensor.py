@@ -22,6 +22,7 @@ from homeassistant.const import (
     UnitOfElectricPotential,
     UnitOfEnergy,
     UnitOfPower,
+    UnitOfReactiveEnergy,
     UnitOfReactivePower,
 )
 from homeassistant.core import HomeAssistant, State, callback
@@ -38,7 +39,6 @@ from .const import (
     ICON_POWER_EXPORT,
     ICON_POWER_IMPORT,
     ICON_VOLTAGE,
-    UNIT_KILO_VOLT_AMPERE_REACTIVE_HOURS,
 )
 
 if TYPE_CHECKING:
@@ -215,7 +215,8 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL,
-            native_unit_of_measurement=UNIT_KILO_VOLT_AMPERE_REACTIVE_HOURS,
+            device_class=SensorDeviceClass.REACTIVE_ENERGY,
+            native_unit_of_measurement=UnitOfReactiveEnergy.KILO_VOLT_AMPERE_REACTIVE_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
             icon=ICON_COUNTER,
             name="Cumulative hourly reactive import energy (R+) (Q1+Q2)",
@@ -226,7 +227,8 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL,
-            native_unit_of_measurement=UNIT_KILO_VOLT_AMPERE_REACTIVE_HOURS,
+            device_class=SensorDeviceClass.REACTIVE_ENERGY,
+            native_unit_of_measurement=UnitOfReactiveEnergy.KILO_VOLT_AMPERE_REACTIVE_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
             icon=ICON_COUNTER,
             name="Cumulative hourly reactive export energy (R-) (Q3+Q4)",

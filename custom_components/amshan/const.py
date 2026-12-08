@@ -10,8 +10,6 @@ ICON_CURRENT = "mdi:current-ac"
 ICON_VOLTAGE = "mdi:alpha-v-box-outline"
 ICON_COUNTER = "mdi:counter"
 
-UNIT_KILO_VOLT_AMPERE_REACTIVE_HOURS = "kVArh"
-
 IPV4_ADR_REGEX = (
     "(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}"
     "([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"

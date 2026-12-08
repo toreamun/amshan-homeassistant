@@ -122,6 +122,7 @@
       }),
       'sensor.kamstrup_reactive_power_export_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive export energy (R-) (Q3+Q4)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
@@ -145,6 +146,7 @@
       }),
       'sensor.kamstrup_reactive_power_import_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive import energy (R+) (Q1+Q2)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
@@ -290,6 +292,7 @@
       }),
       'sensor.aidon_reactive_power_export_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Aidon None Cumulative hourly reactive export energy (R-) (Q3+Q4)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
@@ -313,6 +316,7 @@
       }),
       'sensor.aidon_reactive_power_import_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Aidon None Cumulative hourly reactive import energy (R+) (Q1+Q2)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
@@ -506,6 +510,7 @@
       }),
       'sensor.kaifa_reactive_power_export_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive export energy (R-) (Q3+Q4)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
@@ -529,6 +534,7 @@
       }),
       'sensor.kaifa_reactive_power_import_total': dict({
         'attributes': dict({
+          'device_class': 'reactive_energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive import energy (R+) (Q1+Q2)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',

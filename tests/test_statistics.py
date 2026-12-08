@@ -46,9 +46,6 @@ async def _async_get_metadata(hass: HomeAssistant) -> StatisticMetaData:
     return metadata[AIDON_REACTIVE_IMPORT][1]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Reactive energy has no device class and a custom unit"
-)
 @pytest.mark.parametrize(
     ("old_unit", "old_unit_class"),
     [
