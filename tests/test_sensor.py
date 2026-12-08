@@ -128,9 +128,6 @@ async def test_short_frame_alone_creates_no_entities(
     assert not er.async_entries_for_config_entry(entity_registry, tcp_entry.entry_id)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Reactive energy has no device class and a custom unit"
-)
 @pytest.mark.parametrize(
     "registered_unit",
     [
@@ -174,9 +171,6 @@ async def test_reactive_energy_registered_before_device_class(
     assert state.state == AIDON_REACTIVE_IMPORT_STATE
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Reactive energy has no device class and a custom unit"
-)
 async def test_reactive_energy_display_unit_can_be_chosen(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -232,6 +226,9 @@ RESTORED_AS_NATIVE = pytest.mark.xfail(
         ("active_power_import_total", "kWh", 1500.25),
         pytest.param(
             "active_power_import_total", "Wh", 1500250, marks=RESTORED_AS_NATIVE
+        ),
+        pytest.param(
+            "reactive_power_import_total", "varh", 1500250, marks=RESTORED_AS_NATIVE
         ),
     ],
 )
