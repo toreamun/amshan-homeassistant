@@ -129,7 +129,6 @@ async def test_all_sensors_available_again_on_data(
     assert_no_errors(caplog)
 
 
-@pytest.mark.xfail(strict=True, reason="The old value is written before the new")
 async def test_new_value_written_once_when_data_comes_again(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,

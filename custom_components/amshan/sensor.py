@@ -334,6 +334,9 @@ class AmsHanEntity(SensorEntity):
         ) -> None:
             if self.measure_id in measure_data:
                 self._measure_data = measure_data
+                if not self.available:
+                    # Written when available again, so no old value comes first
+                    return
                 if _LOGGER.isEnabledFor(logging.DEBUG):
                     _LOGGER.debug(
                         "Update sensor %s with state %s",
@@ -568,6 +571,7 @@ class MeterMeasureProcessor:
 
                 _LOGGER.debug("Received meter measures: %s", message)
                 self._update_entities(message)
+                self._watchdog.data_received()
             except asyncio.CancelledError:
                 _LOGGER.debug("Processing loop cancelled")
                 return
@@ -588,7 +592,6 @@ class MeterMeasureProcessor:
                 decoded_measure = self._decoder.decode_message(message)
                 if decoded_measure:
                     _LOGGER.debug("Decoded meter message: %s", decoded_measure)
-                    self._watchdog.data_received()
                     return decoded_measure
 
                 _LOGGER.warning(

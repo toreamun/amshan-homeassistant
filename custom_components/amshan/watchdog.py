@@ -96,9 +96,10 @@ class NoDataWatchdog:
 
     @callback
     def data_received(self) -> None:
-        """Note a decoded message, after message_received for it.
+        """Note a decoded message, after the sensors are updated from it.
 
-        Called before the sensors are updated from the message.
+        Sensors not available keep the values of the message, and write them
+        when told they are available again.
         """
         now = _now()
         # Also while unavailable, so that a source slower than the default timeout
