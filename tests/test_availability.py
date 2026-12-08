@@ -2,6 +2,8 @@
 
 import asyncio
 from collections.abc import Generator
+import datetime as dt
+from functools import partial
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +11,11 @@ from freezegun.api import FrozenDateTimeFactory
 from han import common as han_type
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.components.recorder.common import (
+    async_wait_recording_done,
+    do_adhoc_statistics,
+    statistics_during_period,
+)
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
@@ -16,19 +23,24 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
+from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
 from .test_metercon import SERIAL_CONFIG
 
+AIDON = "issue044_aidon_hdlc_28.hex"
+AIDON_ENERGY = "sensor.aidon_active_power_import_total"
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 POWER = "sensor.kaifa_active_power_import"
 VOLTAGE = "sensor.kaifa_voltage_l1"
 ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
 
+PERIOD_START = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.UTC)
 UNAVAILABLE_LOG = "sensors are unavailable"
 AVAILABLE_LOG = "sensors are available again"
 
@@ -357,3 +369,47 @@ async def test_serial_connection_dropped_only_for_a_url(
         await _async_advance(hass, freezer, 61)
 
         assert _aborts(transports) == aborts
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_energy_statistics_unchanged_by_an_outage(
+    recorder_mock: Recorder,
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The last energy value written again after an outage is no new cycle."""
+    freezer.move_to(PERIOD_START)
+    assert await async_setup_component(hass, "sensor", {})
+    entry = await async_setup_tcp_entry(hass)
+    await async_receive(hass, entry, AIDON)
+    energy = hass.states.get(AIDON_ENERGY).state
+    await _async_advance(hass, freezer, 61)
+    assert hass.states.get(AIDON_ENERGY).state == STATE_UNAVAILABLE
+
+    # A message without the energy value, so the sensor has its last value again.
+    # The short Kaifa list serves, as only the values matter here.
+    await async_receive(hass, entry, KAIFA_SHORT)
+    assert hass.states.get(AIDON_ENERGY).state == energy
+    await _async_advance(hass, freezer, 60)
+    await async_receive(hass, entry, AIDON)
+    await async_wait_recording_done(hass)
+    freezer.move_to(PERIOD_START + dt.timedelta(minutes=5))
+    do_adhoc_statistics(hass, start=PERIOD_START)
+    await async_wait_recording_done(hass)
+
+    stats = await get_instance(hass).async_add_executor_job(
+        partial(
+            statistics_during_period,
+            hass,
+            PERIOD_START,
+            statistic_ids={AIDON_ENERGY},
+            period="5minute",
+            types={"state", "sum"},
+        )
+    )
+    assert [(row["state"], row["sum"]) for row in stats[AIDON_ENERGY]] == [
+        (pytest.approx(float(energy)), pytest.approx(0))
+    ]
+    assert "Detected new cycle" not in caplog.text
+    assert_no_errors(caplog)
