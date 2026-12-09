@@ -783,7 +783,11 @@ async def test_mqtt_flow_does_not_wait_after_unsubscribing(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert not mqtt_mock.is_active_subscription("han/#")
-    assert all(not call.args or call.args[0] == 0 for call in sleep.call_args_list)
+    delays = [
+        call.args[0] if call.args else call.kwargs.get("delay", 0)
+        for call in sleep.call_args_list
+    ]
+    assert all(delay == 0 for delay in delays)
 
 
 def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:
