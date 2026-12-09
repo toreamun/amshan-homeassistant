@@ -122,7 +122,7 @@ async def async_setup_meter_mqtt_subscriptions(
     """Set up MQTT topic subscriptions."""
 
     @callback
-    def message_received(mqtt_message: mqtt.models.ReceiveMessage) -> None:
+    def message_received(mqtt_message: mqtt.ReceiveMessage) -> None:
         """Handle new MQTT messages."""
         _LOGGER.debug(
             (
@@ -156,7 +156,7 @@ async def async_setup_meter_mqtt_subscriptions(
         # One at a time, so those made before a failure are unsubscribed
         for topic in topics:
             unsubscribers.append(  # noqa: PERF401
-                await mqtt.client.async_subscribe(
+                await mqtt.async_subscribe(
                     hass, topic, message_received, 1, encoding=None
                 )
             )
@@ -178,7 +178,7 @@ async def async_setup_meter_mqtt_subscriptions(
 
 
 def get_meter_messages(
-    mqtt_message: mqtt.models.ReceiveMessage,
+    mqtt_message: mqtt.ReceiveMessage,
 ) -> list[han_type.MeterMessageBase]:
     """Get the meter messages of an MQTT message.
 
@@ -213,7 +213,7 @@ def get_meter_messages(
     return messages
 
 
-def _payload_as_bytes(mqtt_message: mqtt.models.ReceiveMessage) -> bytes:
+def _payload_as_bytes(mqtt_message: mqtt.ReceiveMessage) -> bytes:
     """Return the payload of a message subscribed to with encoding None.
 
     Home Assistant gives such a payload as bytes, but the type of the payload also
@@ -225,7 +225,7 @@ def _payload_as_bytes(mqtt_message: mqtt.models.ReceiveMessage) -> bytes:
 
 
 def _get_meter_message(
-    mqtt_message: mqtt.models.ReceiveMessage, payload: bytes
+    mqtt_message: mqtt.ReceiveMessage, payload: bytes
 ) -> han_type.MeterMessageBase | None:
     """Get the meter message of a payload other than a Tibber Pulse envelope or text."""
     # Try first to read as HDLC-frame.

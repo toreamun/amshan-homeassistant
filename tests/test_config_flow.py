@@ -15,7 +15,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
+from pytest_homeassistant.typing import MqttMockHAClient
 import serial
 
 from custom_components.amshan import ConnectionType
@@ -27,8 +28,7 @@ from custom_components.amshan.const import (
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
-from homeassistant.components.mqtt import client as mqtt_client
-from homeassistant.components.mqtt.models import ReceiveMessage
+from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -607,7 +607,10 @@ def test_host_schema(host: str, errors: dict[str, str]) -> None:
 
 
 async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
-    """Run the config flow for MQTT, with MQTT loaded but not set up."""
+    """Run the config flow for MQTT, with MQTT loaded but not set up.
+
+    With the mqtt_mock fixture, MQTT is set up too.
+    """
     hass.config.components.add("mqtt")
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
@@ -632,8 +635,8 @@ async def test_mqtt_flow_rejects_an_invalid_topic(hass: HomeAssistant) -> None:
 async def test_mqtt_flow_mqtt_not_set_up(hass: HomeAssistant) -> None:
     """MQTT that is loaded but not set up shows that MQTT is not available."""
     with patch(
-        "homeassistant.components.mqtt.client.async_subscribe",
-        wraps=mqtt_client.async_subscribe,
+        "homeassistant.components.mqtt.async_subscribe",
+        wraps=mqtt.async_subscribe,
     ) as subscribe:
         result = await _async_mqtt_flow(hass, "han/meter")
 
@@ -647,7 +650,7 @@ async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -
     """Topics already subscribed are unsubscribed when a later one fails."""
     unsubscribe = MagicMock()
     with patch(
-        "homeassistant.components.mqtt.client.async_subscribe",
+        "homeassistant.components.mqtt.async_subscribe",
         side_effect=[unsubscribe, HomeAssistantError("MQTT is not enabled")],
     ) as subscribe:
         result = await _async_mqtt_flow(hass, "han/a, han/b")
@@ -657,33 +660,25 @@ async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -
     unsubscribe.assert_called_once_with()
 
 
-def _subscribe_delivering(payload: bytes) -> Callable[..., Awaitable[MagicMock]]:
-    """Return an async_subscribe that delivers one message with payload."""
+async def _async_mqtt_flow_receiving(
+    hass: HomeAssistant,
+    mqtt_mock: MqttMockHAClient,
+    subscribe_topic: str,
+    payload: bytes,
+    topic: str | None = None,
+) -> dict:
+    """Run the config flow for MQTT, and send payload once it has subscribed."""
+    flow = asyncio.create_task(_async_mqtt_flow(hass, subscribe_topic))
 
-    async def async_subscribe(
-        hass: HomeAssistant,
-        topic: str,
-        msg_callback: Callable[[ReceiveMessage], None],
-        qos: int,
-        encoding: str | None,
-    ) -> MagicMock:
-        assert encoding is None
-        message = ReceiveMessage(
-            topic=topic,
-            payload=payload,
-            qos=qos,
-            retain=False,
-            subscribed_topic=topic,
-            timestamp=0.0,
-        )
-        hass.loop.call_soon(msg_callback, message)
-        return MagicMock()
-
-    return async_subscribe
+    # Polled, so that a flow that ends without subscribing does not hang the test
+    while not mqtt_mock.is_active_subscription(subscribe_topic) and not flow.done():  # noqa: ASYNC110
+        await asyncio.sleep(0)
+    async_fire_mqtt_message(hass, topic or subscribe_topic, payload)
+    return await flow
 
 
 async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """The meter is found in a frame after the first of a Tibber Pulse envelope."""
     # A Kaifa meter sends its id in the long list only, and the Pulse sends it last
@@ -691,14 +686,10 @@ async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
         frames.han_record(read_fixture_bytes(KAIFA_SHORT)),
         frames.han_record(read_fixture_bytes(KAIFA_LONG)),
     )
-    with (
-        patch(
-            "homeassistant.components.mqtt.client.async_subscribe",
-            _subscribe_delivering(envelope),
-        ),
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
-    ):
-        result = await _async_mqtt_flow(hass, "pulse/publish")
+    with patch("custom_components.amshan.async_setup_entry", return_value=True):
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "pulse/publish", envelope
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (mqtt)"
@@ -706,55 +697,47 @@ async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
 
 
 async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A Tibber Pulse for P1 meters sends its telegrams in a compressed envelope."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
     with (
-        patch(
-            "homeassistant.components.mqtt.client.async_subscribe",
-            _subscribe_delivering(frames.p1_envelope(telegram)),
-        ),
         patch("custom_components.amshan.async_setup_entry", return_value=True),
         patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
     ):
-        result = await _async_mqtt_flow(hass, "pulse/publish")
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "pulse/publish", frames.p1_envelope(telegram)
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "ABC XYZ (mqtt)"
 
 
 async def test_mqtt_flow_skips_an_invalid_p1_telegram_of_a_tibber_pulse_envelope(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A telegram with a wrong checksum is left out, and the next one is used."""
     bad = frames.p1_readout("BAD5XYZ", ["1-0:1.8.0(000001.000*kWh)"])[:-6] + b"0000\r\n"
     good = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
     with (
-        patch(
-            "homeassistant.components.mqtt.client.async_subscribe",
-            _subscribe_delivering(frames.p1_envelope(bad, good)),
-        ),
         patch("custom_components.amshan.async_setup_entry", return_value=True),
         patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
     ):
-        result = await _async_mqtt_flow(hass, "pulse/publish")
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "pulse/publish", frames.p1_envelope(bad, good)
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "ABC XYZ (mqtt)"
 
 
 async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A P1 telegram holds all values each time, so no later one is waited for."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
     try_get_message = ConfigFlowValidation._async_try_get_message  # noqa: SLF001
     with (
-        patch(
-            "homeassistant.components.mqtt.client.async_subscribe",
-            _subscribe_delivering(telegram),
-        ),
         patch("custom_components.amshan.async_setup_entry", return_value=True),
         patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
         patch.object(
@@ -764,7 +747,9 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
             side_effect=try_get_message,
         ) as get_message,
     ):
-        result = await _async_mqtt_flow(hass, "han/meter")
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "han/meter", telegram
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "ABC XYZ (mqtt)"
@@ -772,22 +757,19 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
 
 
 async def test_mqtt_flow_does_not_wait_after_unsubscribing(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """Setup can subscribe to the topic again at once, as MQTT handles that."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    with (
-        patch(
-            "homeassistant.components.mqtt.client.async_subscribe",
-            _subscribe_delivering(telegram),
-        ),
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
-    ):
+    with patch("custom_components.amshan.async_setup_entry", return_value=True):
         started = time.monotonic()
-        result = await _async_mqtt_flow(hass, "han/#")
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "han/#", telegram, "han/meter"
+        )
         elapsed = time.monotonic() - started
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert not mqtt_mock.is_active_subscription("han/#")
     assert elapsed < 0.5
 
 
@@ -964,27 +946,23 @@ async def test_device_connection_cancelled_while_waiting_closes_transport() -> N
 
 
 async def test_mqtt_validation_cancelled_while_waiting_unsubscribes(
-    hass: HomeAssistant,
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A flow cancelled while waiting for an MQTT message unsubscribes."""
-    unsubscribe = MagicMock()
     validation = ConfigFlowValidation()
-    with patch(
-        "homeassistant.components.mqtt.client.async_subscribe",
-        return_value=unsubscribe,
-    ):
-        task = asyncio.create_task(
-            validation._async_validate_mqtt_connection(  # noqa: SLF001
-                hass, {CONF_MQTT_TOPICS: "han/meter"}
-            )
+    task = asyncio.create_task(
+        validation._async_validate_mqtt_connection(  # noqa: SLF001
+            hass, {CONF_MQTT_TOPICS: "han/meter"}
         )
-        await asyncio.sleep(0.01)
-        task.cancel()
+    )
+    await asyncio.sleep(0.01)
+    assert mqtt_mock.is_active_subscription("han/meter")
+    task.cancel()
 
-        with pytest.raises(asyncio.CancelledError):
-            await task
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
-    unsubscribe.assert_called_once_with()
+    assert not mqtt_mock.is_active_subscription("han/meter")
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:

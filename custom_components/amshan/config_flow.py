@@ -282,7 +282,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return None
 
     def _is_mqtt_available(self) -> bool:
-        return mqtt.const.DOMAIN in self.hass.config.components
+        return mqtt.DOMAIN in self.hass.config.components
 
     @staticmethod
     def _try_get_first_available_serial() -> str | None:
@@ -473,7 +473,7 @@ class ConfigFlowValidation:
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
 
         @callback
-        def message_received(mqtt_message: mqtt.models.ReceiveMessage) -> None:
+        def message_received(mqtt_message: mqtt.ReceiveMessage) -> None:
             """Handle new MQTT messages."""
             for meter_message in get_meter_messages(mqtt_message):
                 measure_queue.put_nowait(meter_message)
@@ -485,7 +485,7 @@ class ConfigFlowValidation:
                 # One at a time, so those made before a failure are unsubscribed
                 for topic in topics:
                     unsubscribers.append(  # noqa: PERF401
-                        await mqtt.client.async_subscribe(
+                        await mqtt.async_subscribe(
                             hass, topic, message_received, 1, encoding=None
                         )
                     )
@@ -534,7 +534,7 @@ class ConfigFlowValidation:
 
         for topic in topics:
             try:
-                mqtt.util.valid_subscribe_topic(topic)
+                mqtt.valid_subscribe_topic(topic)
             except probatio.Invalid:
                 self.errors[CONF_MQTT_TOPICS] = (
                     VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
