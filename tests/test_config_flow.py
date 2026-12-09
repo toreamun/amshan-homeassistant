@@ -20,6 +20,7 @@ from custom_components.amshan import ConnectionType
 from custom_components.amshan.config_flow import AmsHanConfigFlow, ConfigFlowValidation
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
+    CONF_MQTT_TOPICS,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
@@ -844,6 +845,84 @@ async def test_device_connection_unexpected_error_shows_unknown(
     assert validation.errors == {"base": "unknown"}
     [record] = [r for r in caplog.records if r.exc_info]
     assert isinstance(record.exc_info[1], RuntimeError)
+
+
+async def test_device_connection_cancelled_while_connecting_is_passed_on() -> None:
+    """A flow cancelled while connecting is cancelled, not a connect timeout."""
+
+    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            await asyncio.Event().wait()
+            raise AssertionError
+
+        return connect
+
+    validation = ConfigFlowValidation()
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        get_connection_factory,
+    ):
+        task = asyncio.create_task(
+            validation._async_validate_device_connection({})  # noqa: SLF001
+        )
+        await asyncio.sleep(0)
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert validation.errors == {}
+
+
+async def test_device_connection_cancelled_while_waiting_closes_transport() -> None:
+    """A flow cancelled while waiting for a frame closes the connection."""
+    transport = MagicMock()
+
+    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            return transport, MagicMock()
+
+        return connect
+
+    validation = ConfigFlowValidation()
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        get_connection_factory,
+    ):
+        task = asyncio.create_task(
+            validation._async_validate_device_connection({})  # noqa: SLF001
+        )
+        await asyncio.sleep(0.01)
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    transport.close.assert_called_once_with()
+
+
+async def test_mqtt_validation_cancelled_while_waiting_unsubscribes(
+    hass: HomeAssistant,
+) -> None:
+    """A flow cancelled while waiting for an MQTT message unsubscribes."""
+    unsubscribe = MagicMock()
+    validation = ConfigFlowValidation()
+    with patch(
+        "homeassistant.components.mqtt.client.async_subscribe",
+        return_value=unsubscribe,
+    ):
+        task = asyncio.create_task(
+            validation._async_validate_mqtt_connection(  # noqa: SLF001
+                hass, {CONF_MQTT_TOPICS: "han/meter"}
+            )
+        )
+        await asyncio.sleep(0.01)
+        task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    unsubscribe.assert_called_once_with()
 
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:

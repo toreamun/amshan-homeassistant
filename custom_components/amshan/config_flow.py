@@ -54,7 +54,8 @@ MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends data frame every 10 sec. Aidon every 2.5 sec. Kaifa evry 2 sec.
 MAX_FRAME_WAIT_TIME = 12.0
-# Opening the TCP connection or serial port, before waiting for frames
+# Opening the TCP connection, before waiting for frames. A serial port is opened
+# without awaiting, so this cannot stop it.
 MAX_CONNECT_WAIT_TIME = 10.0
 
 # Error codes
@@ -385,8 +386,9 @@ class ConfigFlowValidation:
         # Read here, not as the default value, so that tests can patch it
         if wait is None:
             wait = MAX_FRAME_WAIT_TIME
-        # The timeout is caught outside, where it is a TimeoutError. Inside it is a
-        # cancellation, which is only to be caught when the flow is cancelled.
+        # Catch the TimeoutError outside the timeout block: inside it the timeout is
+        # still a CancelledError, and catching that would also swallow a real
+        # cancellation of the flow.
         try:
             async with asyncio.timeout(wait):
                 return await measure_queue.get()
@@ -407,7 +409,11 @@ class ConfigFlowValidation:
                 async with asyncio.timeout(MAX_CONNECT_WAIT_TIME):
                     transport, _ = await connection_factory()
             except TimeoutError as ex:
-                _LOGGER.debug("Timeout when connecting to HAN-port: %s", ex)
+                _LOGGER.debug(
+                    "Timeout when connecting to HAN-port (limit %.1f s): %s",
+                    MAX_CONNECT_WAIT_TIME,
+                    ex,
+                )
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_CONNECT)
                 return None
             except serial.SerialException as ex:
