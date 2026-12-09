@@ -633,19 +633,24 @@ class MeterMeasureProcessor:
     def _is_from_another_meter(self, measure_data: MeasureData) -> bool:
         """Return whether a list has another meter id than the stored one.
 
-        Such a list comes from another meter on the same connection or topic. A list
-        without a meter id cannot tell, so it is used.
+        Such a list comes from another meter on the same connection or topic, or from
+        a meter that has replaced it. A list without a meter id cannot tell, so it is
+        used.
         """
         meter_id = measure_data.get(obis_map.FIELD_METER_ID)
-        if self._stored_meter_id is None or meter_id in (None, self._stored_meter_id):
+        if not self._stored_meter_id or not meter_id:
+            return False
+        if meter_id == self._stored_meter_id:
             return False
         if not self._warned_about_another_meter:
             self._warned_about_another_meter = True
             # Without the meter ids, which are serial numbers
             _LOGGER.warning(
-                "Lists from another meter than the one set up for %s are ignored. "
-                "Several meters on one connection or MQTT topic are not supported. "
-                "If the meter has been replaced, remove the entry and set it up again",
+                "Data from a meter with another meter ID than the one set up for %s "
+                "is ignored. Data without a meter ID is still used, so some values "
+                "may come from the other meter. Several meters on one connection or "
+                "MQTT topic are not supported. If the meter has been replaced, "
+                "remove the entry and set it up again",
                 self._config_entry.title,
             )
         return True
@@ -697,7 +702,8 @@ class MeterMeasureProcessor:
         """Store the meter info in an entry from a version that did not store it.
 
         This is the meter info the unique ids come from. Changing the data does not
-        reload the entry, only the options flow does.
+        reload the entry, only the options flow does. From now on, lists with another
+        meter id are ignored.
         """
         entry = self._config_entry
         if CONF_METER_INFO not in entry.data:

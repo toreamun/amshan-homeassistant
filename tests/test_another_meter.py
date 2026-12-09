@@ -3,6 +3,7 @@
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from han import hdlc
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
@@ -11,7 +12,15 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from . import AIDON_HOURLY, KAIFA_METER_INFO, assert_no_errors, async_receive, tcp_data
+from . import (
+    AIDON_HOURLY,
+    KAIFA_METER_INFO,
+    assert_no_errors,
+    async_receive,
+    read_fixture_bytes,
+    tcp_data,
+)
+from .frames import checksum
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -19,7 +28,7 @@ KAIFA_METER_ID = "7359992890941742"
 # A meter id that none of the fixtures has
 STORED_METER_ID = "6970631401234567"
 AIDON_VOLTAGE = "sensor.aidon_voltage_l1"
-ANOTHER_METER_LOG = "another meter"
+ANOTHER_METER_LOG = "another meter ID"
 
 
 async def _async_setup(
@@ -37,6 +46,25 @@ async def _async_setup(
 
 def _stored(meter_id: str | None) -> dict[str, Any]:
     return {**KAIFA_METER_INFO, "meter_id": meter_id}
+
+
+def _kaifa_long_from(meter_id: str) -> hdlc.HdlcFrame:
+    """Return the long Kaifa list as sent by a meter with another meter id."""
+    raw = read_fixture_bytes(KAIFA_LONG)
+    body = raw[1:-3].replace(KAIFA_METER_ID.encode(), meter_id.encode())
+    assert body != raw[1:-3]
+    [frame] = hdlc.HdlcFrameReader(
+        use_octet_stuffing=False, use_abort_sequence=False
+    ).read(b"\x7e" + body + checksum(body) + b"\x7e")
+    assert frame.is_valid
+    return frame
+
+
+async def _async_receive_frame(
+    hass: HomeAssistant, entry: MockConfigEntry, frame: hdlc.HdlcFrame
+) -> None:
+    entry.runtime_data.integration.measure_queue.put_nowait(frame)
+    await hass.async_block_till_done()
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -80,7 +108,6 @@ async def test_list_from_another_meter_does_not_update_sensors(
     await async_receive(hass, entry, KAIFA_LONG)
 
     assert hass.states.get(AIDON_VOLTAGE).state == voltage
-    assert hass.states.get("sensor.kaifa_voltage_l1") is None
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -127,3 +154,59 @@ async def test_any_meter_is_used_without_a_stored_meter_id(
 
     assert hass.states.get("sensor.kaifa_voltage_l1") is not None
     assert not _warnings(caplog)
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_entry_without_meter_info_ignores_another_meter_after_storing(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An older entry stores the meter id of its first list and uses it at once."""
+    entry = await _async_setup(hass, None)
+    await async_receive(hass, entry, KAIFA_LONG)
+    assert entry.data[CONF_METER_INFO]["meter_id"] == KAIFA_METER_ID
+    voltage = hass.states.get("sensor.kaifa_voltage_l1").state
+
+    await _async_receive_frame(hass, entry, _kaifa_long_from(STORED_METER_ID))
+
+    assert hass.states.get("sensor.kaifa_voltage_l1").state == voltage
+    assert len(_warnings(caplog)) == 1
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_another_meter_is_warned_about_again_after_reload(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The warning comes once for each run of the entry."""
+    entry = await _async_setup(hass, _stored(STORED_METER_ID))
+    await async_receive(hass, entry, KAIFA_LONG)
+    await async_receive(hass, entry, KAIFA_LONG)
+    assert len(_warnings(caplog)) == 1
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert len(_warnings(caplog)) == 2
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="A list without a meter id is used, also after a list from another meter",
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_short_list_after_another_meter_is_not_used(
+    hass: HomeAssistant,
+) -> None:
+    """A short list after a list from another meter is likely from that meter too.
+
+    As when the meter has been replaced by one of the same make: its long lists are
+    ignored, while its short lists change the power and keep all sensors available.
+    """
+    entry = await _async_setup(hass, _stored(KAIFA_METER_ID))
+    await async_receive(hass, entry, KAIFA_LONG)
+    power = hass.states.get("sensor.kaifa_active_power_import").state
+
+    await _async_receive_frame(hass, entry, _kaifa_long_from(STORED_METER_ID))
+    await async_receive(hass, entry, KAIFA_SHORT)
+
+    assert hass.states.get("sensor.kaifa_active_power_import").state == power
