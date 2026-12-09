@@ -15,9 +15,11 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Home Assistant follows hacs.json, and pytest-homeassistant and ruff follow
-      # Home Assistant. amshan must match the requirement in manifest.json.
+      # Home Assistant follows hacs.json, and pytest-homeassistant, aiohasupervisor
+      # and ruff follow Home Assistant. amshan must match the requirement in
+      # manifest.json.
       - dependency-name: "homeassistant"
       - dependency-name: "pytest-homeassistant"
+      - dependency-name: "aiohasupervisor"
       - dependency-name: "ruff"
       - dependency-name: "amshan"
