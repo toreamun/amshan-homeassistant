@@ -789,6 +789,70 @@ async def test_device_connection_too_large_baud_rate(
         os.close(controller)
 
 
+@pytest.mark.xfail(strict=True, reason="The wait for a frame swallows cancellation")
+async def test_wait_for_frame_passes_cancellation_on() -> None:
+    """A cancelled flow, as at shutdown, is not taken for a timeout."""
+    validation = ConfigFlowValidation()
+    task = asyncio.create_task(
+        validation._async_try_get_message(asyncio.Queue(), 10)  # noqa: SLF001
+    )
+    await asyncio.sleep(0)
+
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.xfail(strict=True, reason="Connecting has no time limit")
+async def test_device_connection_that_hangs_times_out() -> None:
+    """A connection that never opens gives the connect timeout error."""
+
+    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            await asyncio.Event().wait()
+            raise AssertionError
+
+        return connect
+
+    validation = ConfigFlowValidation()
+    with (
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            get_connection_factory,
+        ),
+        patch(
+            "custom_components.amshan.config_flow.MAX_CONNECT_WAIT_TIME",
+            0.01,
+            create=True,
+        ),
+    ):
+        # Fails here if there is no time limit
+        async with asyncio.timeout(1):
+            result = await validation._async_validate_device_connection({})  # noqa: SLF001
+
+    assert result is None
+    assert validation.errors == {"base": "timeout_connect"}
+
+
+@pytest.mark.xfail(strict=True, reason="An unexpected error is raised from the flow")
+async def test_device_connection_unexpected_error_shows_unknown(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unexpected error shows the unknown error and logs what happened."""
+    validation = ConfigFlowValidation()
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(None, error=RuntimeError("unexpected")),
+    ):
+        result = await validation._async_validate_device_connection({})  # noqa: SLF001
+
+    assert result is None
+    assert validation.errors == {"base": "unknown"}
+    [record] = [r for r in caplog.records if r.exc_info]
+    assert isinstance(record.exc_info[1], RuntimeError)
+
+
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
     """A wait that times out gives None and leaves no pending cancellation."""
     validation = ConfigFlowValidation()
