@@ -607,9 +607,9 @@ def test_host_schema(host: str, errors: dict[str, str]) -> None:
 
 
 async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
-    """Run the config flow for MQTT, with MQTT loaded but not set up.
+    """Run the config flow for MQTT.
 
-    With the mqtt_mock fixture, MQTT is set up too.
+    MQTT is marked as loaded. It is set up only with the mqtt_mock fixture.
     """
     hass.config.components.add("mqtt")
     result = await hass.config_entries.flow.async_init(
