@@ -503,15 +503,11 @@ class ConfigFlowValidation:
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
                 return None
         finally:
+            # Setup can subscribe to the same topic again at once (amshan #32), as
+            # Home Assistant handles that since 2023.6, and for wildcard topics since
+            # 2026.10
             for unsubscribe in unsubscribers:
                 unsubscribe()
-
-            if unsubscribers:
-                # Let the unsubscribe reach the broker before setup subscribes to the
-                # same topic again (amshan #32). Home Assistant fixed this in 2023.6,
-                # and for wildcard topics in 2026.10, so it can go when the oldest
-                # supported version is 2026.10.
-                await asyncio.sleep(1)
 
     async def _async_validate_host_address(
         self, loop: asyncio.AbstractEventLoop, user_input: dict[str, Any]
