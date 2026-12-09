@@ -450,3 +450,23 @@ async def test_device_card(
     assert device.name == name
     assert device.serial_number == serial_number
     assert device.sw_version is None
+
+
+@pytest.mark.xfail(reason="An existing device keeps the list version", strict=True)
+async def test_device_no_longer_shows_the_list_version_as_firmware(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    """A device from an earlier version loses the list version it showed as firmware."""
+    device_registry.async_get_or_create(
+        config_entry_id=tcp_entry.entry_id,
+        identifiers={("amshan", "kaifa-ma304h3e-7359992890941742")},
+        name="Kaifa MA304H3E",
+        sw_version="KFM_001",
+    )
+
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    [device] = dr.async_entries_for_config_entry(device_registry, tcp_entry.entry_id)
+    assert device.sw_version is None
