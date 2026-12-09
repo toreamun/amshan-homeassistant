@@ -203,8 +203,9 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             name="Phase L3 voltage",
             decimals=1,
         ),
-        # Energy keeps whole Wh, as the meter sends it, and is shown in kWh with two
-        # decimals, which users can change
+        # Energy is rounded to whole Wh and shown with two decimals, which users can
+        # change. The other sensors are shown as Home Assistant shows their device
+        # class, with fewer decimals than they keep
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
             device_class=SensorDeviceClass.ENERGY,

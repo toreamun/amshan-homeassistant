@@ -338,7 +338,7 @@ async def test_energy_keeps_whole_watt_hours(
     entity_registry: er.EntityRegistry,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Energy keeps whole Wh, so the statistics do not lose up to 5 Wh a reading."""
+    """Energy keeps whole Wh (here varh), so a reading is not up to 5 Wh off."""
     await async_receive(hass, tcp_entry, AIDON_HOURLY)
 
     assert_no_errors(caplog)
@@ -351,8 +351,9 @@ async def test_energy_keeps_whole_watt_hours(
     assert state.state == AIDON_REACTIVE_IMPORT_STATE == "11022.844"
 
 
-# Decimals shown by default, by unit, as Home Assistant shows them for the device
-# class; users can choose other in the entity settings
+# Decimals shown by default, by unit: energy as the integration suggests, the others
+# as Home Assistant shows their device class. Users can choose other in the entity
+# settings
 DISPLAY_PRECISION = {"W": 0, "var": 0, "A": 2, "V": 0, "kWh": 2, "kvarh": 2}
 
 
@@ -364,7 +365,7 @@ async def test_suggested_display_precision(
     caplog: pytest.LogCaptureFixture,
     fixture: str,
 ) -> None:
-    """Numbers are shown with as many decimals as before, whatever is stored."""
+    """Numbers in the default units are shown with as many decimals as before."""
     await async_receive(hass, tcp_entry, fixture)
 
     assert_no_errors(caplog)
@@ -380,3 +381,47 @@ async def test_suggested_display_precision(
     assert shown
     for unit, precision in shown:
         assert precision == DISPLAY_PRECISION.get(unit), unit
+
+
+async def test_chosen_display_precision_is_kept(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Decimals a user has chosen for energy go before the suggested ones."""
+    registered = entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        AIDON_REACTIVE_IMPORT_UNIQUE_ID,
+        config_entry=tcp_entry,
+        suggested_object_id="aidon_reactive_power_import_total",
+    )
+    entity_registry.async_update_entity_options(
+        registered.entity_id, "sensor", {"display_precision": 1}
+    )
+
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert_no_errors(caplog)
+    entry = entity_registry.async_get(registered.entity_id)
+    assert entry is not None
+    assert entry.options["sensor"] == {
+        "display_precision": 1,
+        "suggested_display_precision": 2,
+    }
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_scaled_energy_is_rounded_to_whole_watt_hours(
+    hass: HomeAssistant,
+) -> None:
+    """Energy is rounded to whole Wh after the scale factor."""
+    entry = await async_setup_tcp_entry(hass, {CONF_OPTIONS_SCALE_FACTOR: 0.3})
+
+    await async_receive(hass, entry, AIDON_HOURLY)
+
+    # 44547043 Wh * 0.3 = 13364112.9 Wh
+    assert hass.states.get("sensor.aidon_active_power_import_total").state == (
+        "13364.113"
+    )
