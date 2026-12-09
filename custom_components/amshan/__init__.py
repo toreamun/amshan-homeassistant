@@ -236,7 +236,11 @@ class MeterInfo:
 
     @property
     def name(self) -> str:
-        """Return manufacturer and type, as far as the meter sends them."""
+        """Return the manufacturer and type the meter sends.
+
+        The names are used, else the ids. A meter that sends neither gets
+        DEFAULT_METER_NAME.
+        """
         parts = [
             self.manufacturer or self.manufacturer_id,
             self.type or self.type_id,
