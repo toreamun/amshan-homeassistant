@@ -25,8 +25,9 @@ from custom_components.amshan.const import (
 )
 from homeassistant.components.mqtt import client as mqtt_client
 from homeassistant.components.mqtt.models import ReceiveMessage
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import HomeAssistantError
 
 from . import async_receive, frames, read_fixture_bytes, read_hdlc_fixture, tcp_data
@@ -103,10 +104,7 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    [field] = result["data_schema"].schema
-    assert field.description == {"suggested_value": 2.0}
-    # An emptied field gives the default
-    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 1.0}
+    assert _suggested_scale_factor(result) == 2.0
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 0.5}
@@ -116,11 +114,74 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
 
 
-@pytest.mark.parametrize("scale_factor", [0.0, math.inf, math.nan])
-async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
-    hass: HomeAssistant, scale_factor: float
+def _suggested_scale_factor(result: ConfigFlowResult) -> Any:
+    [field] = result["data_schema"].schema
+    return (field.description or {}).get("suggested_value")
+
+
+@pytest.mark.xfail(strict=True, reason="An omitted scale factor stores the default")
+async def test_options_flow_keeps_scale_factor_when_field_is_omitted(
+    hass: HomeAssistant,
 ) -> None:
-    """A scale factor must be a finite number above 0, as it is a ratio."""
+    """A submitted form without the field does not reset the stored scale factor."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={CONF_OPTIONS_SCALE_FACTOR: 40.0},
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(result["flow_id"], {})
+
+    assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 40.0}
+
+
+async def test_options_flow_rejects_text_as_scale_factor(hass: HomeAssistant) -> None:
+    """Text that is not a number fails the form schema."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_OPTIONS_SCALE_FACTOR: "abc"}
+        )
+
+    assert entry.options == {}
+
+
+@pytest.mark.parametrize(
+    ("scale_factor", "suggested"),
+    [
+        (0.0, 0.0),
+        (-1.0, -1.0),
+        pytest.param(
+            math.inf,
+            1.0,
+            marks=pytest.mark.xfail(
+                strict=True, reason="A value that is not finite is suggested again"
+            ),
+        ),
+        pytest.param(
+            math.nan,
+            1.0,
+            marks=pytest.mark.xfail(
+                strict=True, reason="A value that is not finite is suggested again"
+            ),
+        ),
+    ],
+)
+async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
+    hass: HomeAssistant, scale_factor: float, suggested: float
+) -> None:
+    """A scale factor must be a finite number above 0, as it is a ratio.
+
+    The form shows the rejected value again, unless it is not finite, as JSON
+    cannot hold it.
+    """
     entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
     entry.add_to_hass(hass)
 
@@ -131,7 +192,45 @@ async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {CONF_OPTIONS_SCALE_FACTOR: "invalid_scale_factor"}
+    assert _suggested_scale_factor(result) == suggested
     assert entry.options == {}
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param(
+            None,
+            marks=pytest.mark.xfail(
+                strict=True, reason="No value is suggested for a new entry"
+            ),
+        ),
+        pytest.param(
+            0.0,
+            marks=pytest.mark.xfail(
+                strict=True, reason="A stored invalid value is suggested"
+            ),
+        ),
+    ],
+)
+async def test_options_flow_suggests_1_without_a_valid_stored_scale_factor(
+    hass: HomeAssistant, stored: float | None
+) -> None:
+    """The form suggests 1 when no valid scale factor is stored.
+
+    Infinity was stored as null, as JSON cannot hold it.
+    """
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={CONF_OPTIONS_SCALE_FACTOR: stored},
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    assert _suggested_scale_factor(result) == 1.0
 
 
 type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]

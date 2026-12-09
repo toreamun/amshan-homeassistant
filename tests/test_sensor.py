@@ -7,6 +7,7 @@ entities or device data.
 """
 
 from enum import Enum
+import math
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
@@ -312,3 +313,23 @@ async def test_hourly_value_restored_in_the_shown_unit(
     assert state is not None
     assert state.attributes.get("unit_of_measurement") == shown_unit
     assert float(state.state) == pytest.approx(shown_value, abs=0.001)
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.xfail(
+    strict=True, reason="A stored scale factor that is not a ratio is used as it is"
+)
+@pytest.mark.parametrize("stored", [None, math.inf, 0.0])
+async def test_scale_factor_that_cannot_be_a_ratio_is_not_used(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, stored: float | None
+) -> None:
+    """A stored scale factor that is not finite and above 0 is not used.
+
+    Older versions stored 0 and infinity, which JSON gives back as null.
+    """
+    entry = await async_setup_tcp_entry(hass, {CONF_OPTIONS_SCALE_FACTOR: stored})
+
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
+    assert_no_errors(caplog)
