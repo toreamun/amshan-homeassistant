@@ -65,5 +65,66 @@
         "error": {
             "invalid_scale_factor": "Måste vara ett tal större än 0"
         }
+    },
+    "entity": {
+        "sensor": {
+            "meter_id": {
+                "name": "Mätar-ID"
+            },
+            "meter_manufacturer": {
+                "name": "Mätartillverkare"
+            },
+            "meter_manufacturer_id": {
+                "name": "Mätartillverkar-ID"
+            },
+            "meter_type": {
+                "name": "Mätartyp"
+            },
+            "list_ver_id": {
+                "name": "OBIS-listversion"
+            },
+            "active_power_import": {
+                "name": "Aktiv effekt uttag (Q1+Q4)"
+            },
+            "active_power_export": {
+                "name": "Aktiv effekt inmatning (Q2+Q3)"
+            },
+            "reactive_power_import": {
+                "name": "Reaktiv effekt uttag (Q1+Q2)"
+            },
+            "reactive_power_export": {
+                "name": "Reaktiv effekt inmatning (Q3+Q4)"
+            },
+            "current_l1": {
+                "name": "Fasström L1"
+            },
+            "current_l2": {
+                "name": "Fasström L2"
+            },
+            "current_l3": {
+                "name": "Fasström L3"
+            },
+            "voltage_l1": {
+                "name": "Fasspänning L1"
+            },
+            "voltage_l2": {
+                "name": "Fasspänning L2"
+            },
+            "voltage_l3": {
+                "name": "Fasspänning L3"
+            },
+            "active_power_import_total": {
+                "name": "Mätarställning aktiv energi uttag (A+) (Q1+Q4)"
+            },
+            "active_power_export_total": {
+                "name": "Mätarställning aktiv energi inmatning (A-) (Q2+Q3)"
+            },
+            "reactive_power_import_total": {
+                "name": "Mätarställning reaktiv energi uttag (R+) (Q1+Q2)"
+            },
+            "reactive_power_export_total": {
+                "name": "Mätarställning reaktiv energi inmatning (R-) (Q3+Q4)"
+            }
+        }
     }
 }

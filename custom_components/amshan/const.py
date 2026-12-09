@@ -7,12 +7,6 @@ DOMAIN = "amshan"
 # For a meter that sends neither manufacturer nor type
 DEFAULT_METER_NAME = "AMS HAN meter"
 
-ICON_POWER_IMPORT = "mdi:flash"
-ICON_POWER_EXPORT = "mdi:flash-outline"
-ICON_CURRENT = "mdi:current-ac"
-ICON_VOLTAGE = "mdi:alpha-v-box-outline"
-ICON_COUNTER = "mdi:counter"
-
 # Configuration and options
 
 CONF_CONNECTION_TYPE = "connection_type"

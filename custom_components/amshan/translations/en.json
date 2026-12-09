@@ -65,5 +65,66 @@
     "error": {
       "invalid_scale_factor": "Must be a number above 0"
     }
+  },
+  "entity": {
+    "sensor": {
+      "meter_id": {
+        "name": "Meter ID"
+      },
+      "meter_manufacturer": {
+        "name": "Meter manufacturer"
+      },
+      "meter_manufacturer_id": {
+        "name": "Meter manufacturer ID"
+      },
+      "meter_type": {
+        "name": "Meter type"
+      },
+      "list_ver_id": {
+        "name": "OBIS List version identifier"
+      },
+      "active_power_import": {
+        "name": "Active power import (Q1+Q4)"
+      },
+      "active_power_export": {
+        "name": "Active power export (Q2+Q3)"
+      },
+      "reactive_power_import": {
+        "name": "Reactive power import (Q1+Q2)"
+      },
+      "reactive_power_export": {
+        "name": "Reactive power export (Q3+Q4)"
+      },
+      "current_l1": {
+        "name": "Current phase L1"
+      },
+      "current_l2": {
+        "name": "Current phase L2"
+      },
+      "current_l3": {
+        "name": "Current phase L3"
+      },
+      "voltage_l1": {
+        "name": "Phase L1 voltage"
+      },
+      "voltage_l2": {
+        "name": "Phase L2 voltage"
+      },
+      "voltage_l3": {
+        "name": "Phase L3 voltage"
+      },
+      "active_power_import_total": {
+        "name": "Cumulative hourly active import energy (A+) (Q1+Q4)"
+      },
+      "active_power_export_total": {
+        "name": "Cumulative hourly active export energy (A-) (Q2+Q3)"
+      },
+      "reactive_power_import_total": {
+        "name": "Cumulative hourly reactive import energy (R+) (Q1+Q2)"
+      },
+      "reactive_power_export_total": {
+        "name": "Cumulative hourly reactive export energy (R-) (Q3+Q4)"
+      }
+    }
   }
 }

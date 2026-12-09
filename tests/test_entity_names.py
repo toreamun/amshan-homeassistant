@@ -13,6 +13,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.typing import UNDEFINED
 
 from . import AIDON_HOURLY, async_receive, async_setup_tcp_entry
 
@@ -27,18 +28,16 @@ def _translations(language: str) -> dict:
     )
 
 
-@pytest.mark.xfail(reason="Sensors are named in code", strict=True)
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_sensor_has_a_translated_name(language: str) -> None:
     """Each sensor is named by its translation key, in every language."""
     names = _translations(language).get("entity", {}).get("sensor", {})
     for key, description in SENSOR_TYPES.items():
         assert description.translation_key == key
-        assert description.name is None
+        assert description.name is UNDEFINED
         assert names[key]["name"]
 
 
-@pytest.mark.xfail(reason="Icons are set in code", strict=True)
 def test_icons_are_in_icons_json() -> None:
     """Icons other than the default of the device class are in icons.json."""
     icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
@@ -77,11 +76,7 @@ async def test_existing_entity_keeps_its_entity_id(
     ("language", "name"),
     [
         ("en", "Kaifa MA304H3E Active power import (Q1+Q4)"),
-        pytest.param(
-            "nb",
-            "Kaifa MA304H3E Aktiv effekt import (Q1+Q4)",
-            marks=pytest.mark.xfail(reason="Sensors are named in code", strict=True),
-        ),
+        ("nb", "Kaifa MA304H3E Aktiv effekt import (Q1+Q4)"),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")

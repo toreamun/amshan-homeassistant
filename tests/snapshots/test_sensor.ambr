@@ -21,7 +21,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Kamstrup 6861111BN242101040 Active power export (Q2+Q3)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -33,7 +32,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly active export energy (A-) (Q2+Q3)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -45,7 +43,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Kamstrup 6861111BN242101040 Active power import (Q1+Q4)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -57,7 +54,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly active import energy (A+) (Q1+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -69,7 +65,6 @@
         'attributes': dict({
           'device_class': 'current',
           'friendly_name': 'Kamstrup 6861111BN242101040 Current phase L1',
-          'icon': 'mdi:current-ac',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
         }),
@@ -113,7 +108,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Kamstrup 6861111BN242101040 Reactive power export (Q3+Q4)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -125,7 +119,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive export energy (R-) (Q3+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -137,7 +130,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Kamstrup 6861111BN242101040 Reactive power import (Q1+Q2)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -149,7 +141,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative hourly reactive import energy (R+) (Q1+Q2)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -161,7 +152,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Kamstrup 6861111BN242101040 Phase L1 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -194,7 +184,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Aidon Active power export (Q2+Q3)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -206,7 +195,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Aidon Cumulative hourly active export energy (A-) (Q2+Q3)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -218,7 +206,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Aidon Active power import (Q1+Q4)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -230,7 +217,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Aidon Cumulative hourly active import energy (A+) (Q1+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -242,7 +228,6 @@
         'attributes': dict({
           'device_class': 'current',
           'friendly_name': 'Aidon Current phase L1',
-          'icon': 'mdi:current-ac',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
         }),
@@ -284,7 +269,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Aidon Reactive power export (Q3+Q4)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -296,7 +280,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Aidon Cumulative hourly reactive export energy (R-) (Q3+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -308,7 +291,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Aidon Reactive power import (Q1+Q2)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -320,7 +302,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Aidon Cumulative hourly reactive import energy (R+) (Q1+Q2)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -332,7 +313,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Aidon Phase L1 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -344,7 +324,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Aidon Phase L2 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -356,7 +335,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Aidon Phase L3 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -389,7 +367,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Kaifa MA304H3E Active power export (Q2+Q3)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -401,7 +378,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly active export energy (A-) (Q2+Q3)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -413,7 +389,6 @@
         'attributes': dict({
           'device_class': 'power',
           'friendly_name': 'Kaifa MA304H3E Active power import (Q1+Q4)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
         }),
@@ -425,7 +400,6 @@
         'attributes': dict({
           'device_class': 'energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly active import energy (A+) (Q1+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
         }),
@@ -437,7 +411,6 @@
         'attributes': dict({
           'device_class': 'current',
           'friendly_name': 'Kaifa MA304H3E Current phase L1',
-          'icon': 'mdi:current-ac',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
         }),
@@ -503,7 +476,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Kaifa MA304H3E Reactive power export (Q3+Q4)',
-          'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -515,7 +487,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive export energy (R-) (Q3+Q4)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -527,7 +498,6 @@
         'attributes': dict({
           'device_class': 'reactive_power',
           'friendly_name': 'Kaifa MA304H3E Reactive power import (Q1+Q2)',
-          'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
         }),
@@ -539,7 +509,6 @@
         'attributes': dict({
           'device_class': 'reactive_energy',
           'friendly_name': 'Kaifa MA304H3E Cumulative hourly reactive import energy (R+) (Q1+Q2)',
-          'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
         }),
@@ -551,7 +520,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Kaifa MA304H3E Phase L1 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -563,7 +531,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Kaifa MA304H3E Phase L2 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
@@ -575,7 +542,6 @@
         'attributes': dict({
           'device_class': 'voltage',
           'friendly_name': 'Kaifa MA304H3E Phase L3 voltage',
-          'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
         }),
