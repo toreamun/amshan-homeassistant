@@ -41,6 +41,7 @@ from . import (
     tcp_data,
 )
 
+ACCEPTS_INVALID_HOST = "The regex accepts what is no host name"
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 
@@ -552,8 +553,11 @@ async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
         ("2001:db8::10", {}),
         ("fe80::1%eth0", {}),
         ("FE80:0:0:0:0:0:0:1", {}),
+        ("xn--mler-roa.lan", {}),
         ("", {"host": "voluptuous_host"}),
         (" 192.0.2.10", {"host": "voluptuous_host"}),
+        ("-meter.lan", {"host": "voluptuous_host"}),
+        ("[2001:db8::1]", {"host": "voluptuous_host"}),
         pytest.param(
             "::1",
             {},
@@ -561,10 +565,58 @@ async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
                 reason="The regex needs a letter or digit first", strict=True
             ),
         ),
+        pytest.param(
+            "meter-.lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "meter..lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "a" * 64 + ".lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "999.1.1.1",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "192.0.2",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "meter lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "meter/lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "http://meter.lan",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
+        pytest.param(
+            "meter.lan:3001",
+            {"host": "voluptuous_host"},
+            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
+        ),
     ],
 )
 def test_host_schema(host: str, errors: dict[str, str]) -> None:
-    """The host field accepts what it accepts today, before the address lookup."""
+    """The host field takes an IP address or a host name, before the address lookup.
+
+    An underscore is accepted in a host name, as some local names have one.
+    """
     validation = ConfigFlowValidation()
 
     validation._validate_schema(  # noqa: SLF001
