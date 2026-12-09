@@ -32,7 +32,7 @@ AIDON_REACTIVE_IMPORT = "sensor.aidon_reactive_power_import_total"
 AIDON_REACTIVE_IMPORT_UNIQUE_ID = (
     "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total"
 )
-AIDON_REACTIVE_IMPORT_STATE = "11022.84"
+AIDON_REACTIVE_IMPORT_STATE = "11022.844"
 
 
 def tcp_data() -> dict[str, Any]:
