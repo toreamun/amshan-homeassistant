@@ -39,8 +39,8 @@ from .test_metercon import SERIAL_CONFIG
 AIDON = "issue044_aidon_hdlc_28.hex"
 AIDON_ENERGY = "sensor.aidon_active_power_import_total"
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
+KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 POWER = "sensor.kaifa_active_power_import"
 VOLTAGE = "sensor.kaifa_voltage_l1"
 ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
@@ -114,17 +114,23 @@ async def test_sensors_unavailable_without_data(
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entry_without_data_leaves_other_entries_available(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """An entry without data does not make the sensors of another entry unavailable.
 
-    The two fixtures have the same fake meter id, as two meters without a meter
-    id both have none.
+    The two fixtures have the same fake meter id, like two meters without a meter
+    id, which both have none.
     """
     kaifa = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAIFA000")
     kamstrup = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAMSTRUP")
     await async_receive(hass, kaifa, KAIFA_LONG)
     await async_receive(hass, kamstrup, KAMSTRUP_LONG)
+    assert (
+        hass.states.get("sensor.kaifa_meter_id").state
+        == hass.states.get("sensor.kamstrup_meter_id").state
+    )
 
     await _async_advance(hass, freezer, 58)
     await async_receive(hass, kamstrup, KAMSTRUP_LONG)
@@ -132,6 +138,7 @@ async def test_entry_without_data_leaves_other_entries_available(
 
     assert _amshan_states(hass, kaifa) == {STATE_UNAVAILABLE}
     assert STATE_UNAVAILABLE not in _amshan_states(hass, kamstrup)
+    assert_no_errors(caplog)
 
 
 async def test_all_sensors_available_again_on_data(

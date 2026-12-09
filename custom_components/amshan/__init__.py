@@ -34,6 +34,7 @@ CONNECTION_CLOSE_TIMEOUT = 5
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 type AmsHanConfigEntry = ConfigEntry[AmsHanData]
+type MeasureData = dict[str, str | int | float | dt.datetime]
 
 
 @dataclass
@@ -239,9 +240,7 @@ class MeterInfo:
         return None
 
     @classmethod
-    def from_measure_data(
-        cls, measure_data: dict[str, str | int | float | dt.datetime]
-    ) -> MeterInfo:
+    def from_measure_data(cls, measure_data: MeasureData) -> MeterInfo:
         """Create MeterInfo from measure_data dictionary."""
         return cls(
             *[
