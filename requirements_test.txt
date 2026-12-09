@@ -2,8 +2,8 @@
 # Pins homeassistant to the same version
 pytest-homeassistant==2026.12.0
 pytest-cov
-# The mqtt_mock fixture sets up MQTT, whose config flow imports this. The version
-# Home Assistant 2026.12.0 uses.
+# The mqtt_mock fixture sets up MQTT, whose config flow imports hassio, which
+# needs this. The version Home Assistant 2026.12.0 uses.
 aiohasupervisor==0.11.0
 # Property tests of the Tibber Pulse envelope reader
 hypothesis
