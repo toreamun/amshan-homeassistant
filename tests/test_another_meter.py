@@ -189,10 +189,6 @@ async def test_another_meter_is_warned_about_again_after_reload(
     assert len(_warnings(caplog)) == 2
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="A list without a meter id is used, also after a list from another meter",
-)
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_short_list_after_another_meter_is_not_used(
     hass: HomeAssistant,
@@ -210,3 +206,20 @@ async def test_short_list_after_another_meter_is_not_used(
     await async_receive(hass, entry, KAIFA_SHORT)
 
     assert hass.states.get("sensor.kaifa_active_power_import").state == power
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_short_list_is_used_again_after_the_stored_meter(
+    hass: HomeAssistant,
+) -> None:
+    """A short list is used again once a list with the stored meter id has come."""
+    entry = await _async_setup(hass, _stored(KAIFA_METER_ID))
+    await async_receive(hass, entry, KAIFA_LONG)
+    await _async_receive_frame(hass, entry, _kaifa_long_from(STORED_METER_ID))
+    await async_receive(hass, entry, KAIFA_SHORT)
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
+
+    await async_receive(hass, entry, KAIFA_LONG)
+    await async_receive(hass, entry, KAIFA_SHORT)
+
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "4417"

@@ -569,6 +569,7 @@ class MeterMeasureProcessor:
             else None
         )
         self._warned_about_another_meter = False
+        self._last_meter_id_was_another = False
         self._meter_info: MeterInfo | None = None
         self._watchdog = NoDataWatchdog(
             hass,
@@ -634,26 +635,26 @@ class MeterMeasureProcessor:
         """Return whether a list has another meter id than the stored one.
 
         Such a list comes from another meter on the same connection or topic, or from
-        a meter that has replaced it. A list without a meter id cannot tell, so it is
-        used.
+        a meter that has replaced it. A list without a meter id, such as the short
+        list with the power, goes with the last list that had one.
         """
+        if not self._stored_meter_id:
+            return False
         meter_id = measure_data.get(obis_map.FIELD_METER_ID)
-        if not self._stored_meter_id or not meter_id:
-            return False
-        if meter_id == self._stored_meter_id:
-            return False
-        if not self._warned_about_another_meter:
+        if not meter_id:
+            return self._last_meter_id_was_another
+        self._last_meter_id_was_another = meter_id != self._stored_meter_id
+        if self._last_meter_id_was_another and not self._warned_about_another_meter:
             self._warned_about_another_meter = True
             # Without the meter ids, which are serial numbers
             _LOGGER.warning(
                 "Data from a meter with another meter ID than the one set up for %s "
-                "is ignored. Data without a meter ID is still used, so some values "
-                "may come from the other meter. Several meters on one connection or "
-                "MQTT topic are not supported. If the meter has been replaced, "
-                "remove the entry and set it up again",
+                "is ignored, and so is data without a meter ID that comes after it. "
+                "Several meters on one connection or MQTT topic are not supported. If "
+                "the meter has been replaced, remove the entry and set it up again",
                 self._config_entry.title,
             )
-        return True
+        return self._last_meter_id_was_another
 
     def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
         dispatcher.async_dispatcher_send(
