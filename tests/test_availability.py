@@ -33,7 +33,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from . import assert_no_errors, async_receive, async_setup_tcp_entry
-from .test_init import _async_setup_mqtt_entry, mqtt_client_available  # noqa: F401 - mqtt_client_available is a fixture
+from .test_init import _async_setup_mqtt_entry
 from .test_metercon import SERIAL_CONFIG
 
 AIDON = "issue044_aidon_hdlc_28.hex"
@@ -625,16 +625,12 @@ async def test_error_dropping_the_connection_keeps_the_watchdog(
     assert "cannot abort" in caplog.text
 
 
-@pytest.mark.usefixtures("mqtt_client_available")
+@pytest.mark.usefixtures("mqtt_mock")
 async def test_mqtt_sensors_unavailable_without_data(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
     """MQTT sensors go unavailable too; there is no connection to drop."""
-    with patch(
-        "homeassistant.components.mqtt.client.async_subscribe",
-        side_effect=[MagicMock()],
-    ):
-        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+    entry = await _async_setup_mqtt_entry(hass, "han/meter")
     assert entry.runtime_data.integration.drop_connection is None
     await async_receive(hass, entry, KAIFA_LONG)
 
