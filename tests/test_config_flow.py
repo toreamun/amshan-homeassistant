@@ -789,7 +789,6 @@ async def test_device_connection_too_large_baud_rate(
         os.close(controller)
 
 
-@pytest.mark.xfail(strict=True, reason="The wait for a frame swallows cancellation")
 async def test_wait_for_frame_passes_cancellation_on() -> None:
     """A cancelled flow, as at shutdown, is not taken for a timeout."""
     validation = ConfigFlowValidation()
@@ -804,7 +803,6 @@ async def test_wait_for_frame_passes_cancellation_on() -> None:
         await task
 
 
-@pytest.mark.xfail(strict=True, reason="Connecting has no time limit")
 async def test_device_connection_that_hangs_times_out() -> None:
     """A connection that never opens gives the connect timeout error."""
 
@@ -821,11 +819,7 @@ async def test_device_connection_that_hangs_times_out() -> None:
             "custom_components.amshan.config_flow.get_connection_factory",
             get_connection_factory,
         ),
-        patch(
-            "custom_components.amshan.config_flow.MAX_CONNECT_WAIT_TIME",
-            0.01,
-            create=True,
-        ),
+        patch("custom_components.amshan.config_flow.MAX_CONNECT_WAIT_TIME", 0.01),
     ):
         # Fails here if there is no time limit
         async with asyncio.timeout(1):
@@ -835,7 +829,6 @@ async def test_device_connection_that_hangs_times_out() -> None:
     assert validation.errors == {"base": "timeout_connect"}
 
 
-@pytest.mark.xfail(strict=True, reason="An unexpected error is raised from the flow")
 async def test_device_connection_unexpected_error_shows_unknown(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
