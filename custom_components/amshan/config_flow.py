@@ -18,7 +18,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.util.network import is_host_valid
+from homeassistant.util.network import is_host_valid, is_ip_address
 
 from . import CONFIG_VERSION, ConnectionType, MeterInfo, is_scale_factor
 from .const import (
@@ -316,16 +316,17 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 def _host(value: Any) -> str:
     """Validate an IP address or host name, before the address lookup.
 
-    An underscore is accepted, as some local names have one, and a name with other
-    letters than a to z is checked in its ASCII form.
+    A host name is checked in the ASCII form the lookup uses (idna). An underscore
+    is accepted inside a label, as some local names have one.
     """
     host = cv.string(value)
+    if is_ip_address(host):
+        return host
     try:
-        ascii_host = host.replace("_", "-").encode("idna").decode("ascii")
-    except UnicodeError as ex:
-        msg = "Invalid host name"
-        raise probatio.Invalid(msg) from ex
-    if not is_host_valid(ascii_host):
+        valid = is_host_valid(host.encode("idna").decode("ascii").replace("_", "-"))
+    except UnicodeError:
+        valid = False
+    if not valid:
         msg = "Invalid IP address or host name"
         raise probatio.Invalid(msg)
     return host
