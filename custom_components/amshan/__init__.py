@@ -219,7 +219,7 @@ async def async_unload_entry(
     await hass.config_entries.async_unload_platforms_or_raise(
         config_entry, [Platform.SENSOR]
     )
-    _LOGGER.info("Integration is unloading")
+    _LOGGER.debug("Integration is unloading")
     await config_entry.runtime_data.integration.async_close_all()
 
 
