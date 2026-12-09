@@ -562,6 +562,13 @@ class MeterMeasureProcessor:
         self._scale_factor = float(scale_factor)
         self._config_entry = config_entry
         self._config_entry_id: str = config_entry.entry_id
+        stored = config_entry.data.get(CONF_METER_INFO)
+        self._stored_meter_id = (
+            MeterInfo.from_dict(stored).meter_id
+            if isinstance(stored, Mapping)
+            else None
+        )
+        self._warned_about_another_meter = False
         self._meter_info: MeterInfo | None = None
         self._watchdog = NoDataWatchdog(
             hass,
@@ -587,6 +594,8 @@ class MeterMeasureProcessor:
                     return
 
                 _LOGGER.debug("Received meter measures: %s", message)
+                if self._is_from_another_meter(message):
+                    continue
                 self._update_entities(message)
                 self._watchdog.data_received()
             except asyncio.CancelledError:
@@ -620,6 +629,26 @@ class MeterMeasureProcessor:
                     "Exception when decoding meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
+
+    def _is_from_another_meter(self, measure_data: MeasureData) -> bool:
+        """Return whether a list has another meter id than the stored one.
+
+        Such a list comes from another meter on the same connection or topic. A list
+        without a meter id cannot tell, so it is used.
+        """
+        meter_id = measure_data.get(obis_map.FIELD_METER_ID)
+        if self._stored_meter_id is None or meter_id in (None, self._stored_meter_id):
+            return False
+        if not self._warned_about_another_meter:
+            self._warned_about_another_meter = True
+            # Without the meter ids, which are serial numbers
+            _LOGGER.warning(
+                "Lists from another meter than the one set up for %s are ignored. "
+                "Several meters on one connection or MQTT topic are not supported. "
+                "If the meter has been replaced, remove the entry and set it up again",
+                self._config_entry.title,
+            )
+        return True
 
     def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
         dispatcher.async_dispatcher_send(
@@ -675,6 +704,7 @@ class MeterMeasureProcessor:
             self._hass.config_entries.async_update_entry(
                 entry, data={**entry.data, CONF_METER_INFO: meter_info.as_dict()}
             )
+            self._stored_meter_id = meter_info.meter_id
 
     def _create_entities(
         self,
