@@ -18,6 +18,7 @@ from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util.network import is_host_valid
 
 from . import CONFIG_VERSION, ConnectionType, MeterInfo, is_scale_factor
 from .const import (
@@ -37,7 +38,6 @@ from .const import (
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
-    HOSTNAME_IP4_IP6_REGEX,
 )
 from .metercon import get_connection_factory, get_meter_messages
 
@@ -313,6 +313,24 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return None
 
 
+def _host(value: Any) -> str:
+    """Validate an IP address or host name, before the address lookup.
+
+    An underscore is accepted, as some local names have one, and a name with other
+    letters than a to z is checked in its ASCII form.
+    """
+    host = cv.string(value)
+    try:
+        ascii_host = host.replace("_", "-").encode("idna").decode("ascii")
+    except UnicodeError as ex:
+        msg = "Invalid host name"
+        raise probatio.Invalid(msg) from ex
+    if not is_host_valid(ascii_host):
+        msg = "Invalid IP address or host name"
+        raise probatio.Invalid(msg)
+    return host
+
+
 class ConfigFlowValidation:
     """ConfigFlow input validation."""
 
@@ -506,8 +524,8 @@ class ConfigFlowValidation:
                 proto=0,
                 flags=0,
             )
-        # UnicodeError for a name idna cannot encode, such as one with an empty label
-        except (OSError, UnicodeError) as ex:
+        # A name idna cannot encode is stopped by the schema, before the lookup
+        except OSError as ex:
             _LOGGER.debug(
                 "Could not resolve host '%s': %s", user_input[CONF_TCP_HOST], ex
             )
@@ -542,9 +560,7 @@ class ConfigFlowValidation:
         elif connection_type == ConnectionType.NETWORK:
             schema = probatio.Schema(
                 {
-                    probatio.Required(CONF_TCP_HOST): cv.matches_regex(
-                        HOSTNAME_IP4_IP6_REGEX
-                    ),
+                    probatio.Required(CONF_TCP_HOST): _host,
                     probatio.Required(CONF_TCP_PORT): cv.port,
                 }
             )

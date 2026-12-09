@@ -41,7 +41,6 @@ from . import (
     tcp_data,
 )
 
-ACCEPTS_INVALID_HOST = "The regex accepts what is no host name"
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 
@@ -514,7 +513,7 @@ async def _async_network_flow_with_host(hass: HomeAssistant, host: str) -> dict:
     ids=["empty-label", "label-too-long", "non-ascii-too-long"],
 )
 async def test_network_flow_invalid_host_name(hass: HomeAssistant, host: str) -> None:
-    """A host name that cannot be looked up shows the host error."""
+    """A host name that idna cannot encode is rejected before the address lookup."""
     looked_up = []
 
     async def getaddrinfo(name: str, *_args: object, **_kwargs: object) -> list:
@@ -527,10 +526,10 @@ async def test_network_flow_invalid_host_name(hass: HomeAssistant, host: str) ->
     with patch.object(hass.loop, "getaddrinfo", getaddrinfo):
         result = await _async_network_flow_with_host(hass, host)
 
-    assert looked_up == [host]
+    assert looked_up == []
 
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"host": "host_check"}
+    assert result["errors"] == {"host": "voluptuous_host"}
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -558,58 +557,16 @@ async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
         (" 192.0.2.10", {"host": "voluptuous_host"}),
         ("-meter.lan", {"host": "voluptuous_host"}),
         ("[2001:db8::1]", {"host": "voluptuous_host"}),
-        pytest.param(
-            "::1",
-            {},
-            marks=pytest.mark.xfail(
-                reason="The regex needs a letter or digit first", strict=True
-            ),
-        ),
-        pytest.param(
-            "meter-.lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "meter..lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "a" * 64 + ".lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "999.1.1.1",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "192.0.2",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "meter lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "meter/lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "http://meter.lan",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
-        pytest.param(
-            "meter.lan:3001",
-            {"host": "voluptuous_host"},
-            marks=pytest.mark.xfail(reason=ACCEPTS_INVALID_HOST, strict=True),
-        ),
+        ("::1", {}),
+        ("meter-.lan", {"host": "voluptuous_host"}),
+        ("meter..lan", {"host": "voluptuous_host"}),
+        ("a" * 64 + ".lan", {"host": "voluptuous_host"}),
+        ("999.1.1.1", {"host": "voluptuous_host"}),
+        ("192.0.2", {"host": "voluptuous_host"}),
+        ("meter lan", {"host": "voluptuous_host"}),
+        ("meter/lan", {"host": "voluptuous_host"}),
+        ("http://meter.lan", {"host": "voluptuous_host"}),
+        ("meter.lan:3001", {"host": "voluptuous_host"}),
     ],
 )
 def test_host_schema(host: str, errors: dict[str, str]) -> None:
