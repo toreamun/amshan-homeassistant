@@ -10,6 +10,7 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -768,6 +769,27 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "ABC XYZ (mqtt)"
     assert get_message.await_count == 1
+
+
+@pytest.mark.xfail(reason="The flow waits 1 s after unsubscribing", strict=True)
+async def test_mqtt_flow_does_not_wait_after_unsubscribing(
+    hass: HomeAssistant,
+) -> None:
+    """Setup can subscribe to the topic again at once, as MQTT handles that."""
+    telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
+    with (
+        patch(
+            "homeassistant.components.mqtt.client.async_subscribe",
+            _subscribe_delivering(telegram),
+        ),
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+    ):
+        started = time.monotonic()
+        result = await _async_mqtt_flow(hass, "han/#")
+        elapsed = time.monotonic() - started
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert elapsed < 0.5
 
 
 def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:
