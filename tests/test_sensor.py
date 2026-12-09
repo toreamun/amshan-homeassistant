@@ -452,7 +452,6 @@ async def test_device_card(
     assert device.sw_version is None
 
 
-@pytest.mark.xfail(reason="An existing device keeps the list version", strict=True)
 async def test_device_no_longer_shows_the_list_version_as_firmware(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,

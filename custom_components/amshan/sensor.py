@@ -349,6 +349,8 @@ class AmsHanEntity(SensorEntity):
             manufacturer=info.manufacturer or info.manufacturer_id,
             model=info.type or info.type_id,
             serial_number=info.meter_id,
+            # Clears the list version that earlier versions showed as firmware
+            sw_version=None,
         )
 
     @staticmethod
