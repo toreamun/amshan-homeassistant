@@ -203,26 +203,32 @@ async def test_reload_keeps_entities(
     assert_no_errors(caplog)
 
 
+def _manifest() -> dict[str, Any]:
+    """Return the manifest of the integration."""
+    path = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
+    manifest: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return manifest
+
+
 def test_manifest_requirement_is_installed() -> None:
     """Tests run with the amshan version the manifest requires."""
-    manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
-    requirements = json.loads(manifest.read_text(encoding="utf-8"))["requirements"]
+    requirements = _manifest()["requirements"]
     assert requirements == [f"amshan[serial]=={metadata.version('amshan')}"]
 
 
 def test_manifest_names_the_han_logger() -> None:
     """The manifest names the logger of the amshan library, han."""
-    manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
-    assert json.loads(manifest.read_text(encoding="utf-8"))["loggers"] == ["han"]
+    assert _manifest()["loggers"] == ["han"]
+
+
+def test_manifest_integration_type_is_device() -> None:
+    """Each entry is one meter, so the integration is a device integration."""
+    assert _manifest()["integration_type"] == "device"
 
 
 def test_manifest_categories_and_connectivity_are_known() -> None:
     """The manifest uses categories and connectivity Home Assistant knows."""
-    manifest = json.loads(
-        (
-            Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
-        ).read_text(encoding="utf-8")
-    )
+    manifest = _manifest()
     generated = Path(homeassistant.__file__).parent / "generated"
     categories = {
         f"{category['slug']}.{subcategory['slug']}"
@@ -502,10 +508,3 @@ async def test_reload_opens_the_locked_serial_port_again(hass: HomeAssistant) ->
         os.close(controller)
 
     assert outcomes == ["opened", "opened"]
-
-
-def test_manifest_integration_type_is_device() -> None:
-    """Each entry is one meter, so the integration is a device integration."""
-    manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
-    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    assert manifest_data["integration_type"] == "device"
