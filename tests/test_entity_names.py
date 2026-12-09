@@ -32,19 +32,32 @@ def _translations(language: str) -> dict:
 def test_every_sensor_has_a_translated_name(language: str) -> None:
     """Each sensor is named by its translation key, in every language."""
     names = _translations(language).get("entity", {}).get("sensor", {})
+    assert names.keys() == SENSOR_TYPES.keys()
     for key, description in SENSOR_TYPES.items():
         assert description.translation_key == key
         assert description.name is UNDEFINED
         assert names[key]["name"]
+    # Two equal names could not be told apart
+    assert len({name["name"] for name in names.values()}) == len(names)
 
 
 def test_icons_are_in_icons_json() -> None:
     """Icons other than the default of the device class are in icons.json."""
     icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
-    for key, description in SENSOR_TYPES.items():
-        assert description.icon is None
-        default = icons["entity"]["sensor"].get(key, {}).get("default")
-        assert default is None or default.startswith("mdi:")
+    assert all(description.icon is None for description in SENSOR_TYPES.values())
+    assert {
+        key: icon["default"] for key, icon in icons["entity"]["sensor"].items()
+    } == {
+        "active_power_export": "mdi:flash-outline",
+        "reactive_power_export": "mdi:flash-outline",
+        "voltage_l1": "mdi:alpha-v-box-outline",
+        "voltage_l2": "mdi:alpha-v-box-outline",
+        "voltage_l3": "mdi:alpha-v-box-outline",
+        "active_power_import_total": "mdi:counter",
+        "active_power_export_total": "mdi:counter",
+        "reactive_power_import_total": "mdi:counter",
+        "reactive_power_export_total": "mdi:counter",
+    }
 
 
 async def test_existing_entity_keeps_its_entity_id(
@@ -52,31 +65,75 @@ async def test_existing_entity_keeps_its_entity_id(
     tcp_entry: MockConfigEntry,
     entity_registry: er.EntityRegistry,
 ) -> None:
-    """An entity from an earlier version keeps its entity id."""
-    entity_registry.async_get_or_create(
+    """An entity from an earlier version keeps its entity id, name and icon."""
+    registered = entity_registry.async_get_or_create(
         "sensor",
         "amshan",
         "Kaifa-7359992890941742-voltage_l1",
         config_entry=tcp_entry,
         suggested_object_id="kaifa_voltage_l1",
+        has_entity_name=False,
+        original_name="Phase L1 voltage",
+        original_icon="mdi:alpha-v-box-outline",
+    )
+    entity_registry.async_update_entity(
+        registered.entity_id, name="My voltage", icon="mdi:home"
     )
 
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
-    entity_id = entity_registry.async_get_entity_id(
-        "sensor", "amshan", "Kaifa-7359992890941742-voltage_l1"
-    )
-    assert entity_id == "sensor.kaifa_voltage_l1"
-    state = hass.states.get(entity_id)
+    entry = entity_registry.async_get("sensor.kaifa_voltage_l1")
+    assert entry is not None
+    assert entry.unique_id == "Kaifa-7359992890941742-voltage_l1"
+    assert entry.has_entity_name
+    assert entry.translation_key == "voltage_l1"
+    assert entry.original_icon is None
+    assert (entry.name, entry.icon) == ("My voltage", "mdi:home")
+    state = hass.states.get("sensor.kaifa_voltage_l1")
     assert state is not None
     assert state.state == "234.2"
+    assert state.attributes["friendly_name"] == "Kaifa MA304H3E My voltage"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_existing_entity_with_another_entity_id_is_named_in_the_language(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """An entity id the user changed is kept, and the old English name goes."""
+    # Translations are loaded when the entry is set up
+    hass.config.language = "nb"
+    entry = await async_setup_tcp_entry(hass)
+    registered = entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        "Kaifa-7359992890941742-voltage_l1",
+        config_entry=entry,
+        suggested_object_id="kaifa_voltage_l1",
+        has_entity_name=False,
+        original_name="Phase L1 voltage",
+    )
+    entity_registry.async_update_entity(
+        registered.entity_id, new_entity_id="sensor.my_voltage"
+    )
+
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert hass.states.get("sensor.kaifa_voltage_l1") is None
+    state = hass.states.get("sensor.my_voltage")
+    assert state is not None
+    assert state.state == "234.2"
+    assert state.attributes["friendly_name"] == "Kaifa MA304H3E Spenning fase L1"
 
 
 @pytest.mark.parametrize(
     ("language", "name"),
     [
-        ("en", "Kaifa MA304H3E Active power import (Q1+Q4)"),
-        ("nb", "Kaifa MA304H3E Aktiv effekt import (Q1+Q4)"),
+        ("en", "Current phase L1"),
+        ("nb", "Strøm fase L1"),
+        ("nn", "Straum fase L1"),
+        ("sv", "Fasström L1"),
+        # No German translation, so English
+        ("de", "Current phase L1"),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -89,19 +146,43 @@ async def test_new_entity_is_named_in_the_language_of_home_assistant(
 
     await async_receive(hass, entry, KAIFA_LONG)
 
-    state = hass.states.get("sensor.kaifa_active_power_import")
+    state = hass.states.get("sensor.kaifa_current_l1")
     assert state is not None
-    assert state.attributes["friendly_name"] == name
+    assert state.attributes["friendly_name"] == f"Kaifa MA304H3E {name}"
+
+
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [
+        ("nb", "Akkumulert aktiv importenergi (timesavlesning) (A+) (Q1+Q4)"),
+        # The name of the Swedish recommendation for the local interface
+        ("sv", "Mätarställning aktiv energi uttag (A+) (Q1+Q4)"),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_entity_is_named_in_the_language(
+    hass: HomeAssistant, language: str, name: str
+) -> None:
+    """An hourly reading is named in the language too."""
+    hass.config.language = language
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, AIDON_HOURLY)
+
+    state = hass.states.get("sensor.aidon_active_power_import_total")
+    assert state is not None
+    assert state.attributes["friendly_name"] == f"Aidon {name}"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entry_added_again_gives_the_same_entity_ids(
     hass: HomeAssistant, entity_registry: er.EntityRegistry
 ) -> None:
-    """History and statistics go on when an entry is removed and added again.
+    """An entry removed and added again gives the same entity ids.
 
-    They are kept by entity id. A meter without a meter id gets new unique ids in
-    a new entry, so only the entity ids the integration sets can match.
+    History and statistics are kept by entity id. A meter without a meter id gets
+    new unique ids in a new entry, so only the entity ids the integration sets
+    can match.
     """
     entity_id = "sensor.aidon_active_power_import_total"
     first = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRY00000001")
