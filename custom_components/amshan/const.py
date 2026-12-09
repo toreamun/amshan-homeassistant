@@ -4,6 +4,9 @@ from homeassistant import const as ha_const
 
 DOMAIN = "amshan"
 
+# For a meter that sends neither manufacturer nor type
+DEFAULT_METER_NAME = "AMS HAN meter"
+
 ICON_POWER_IMPORT = "mdi:flash"
 ICON_POWER_EXPORT = "mdi:flash-outline"
 ICON_CURRENT = "mdi:current-ac"

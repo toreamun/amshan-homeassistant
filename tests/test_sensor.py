@@ -66,6 +66,7 @@ def _user_visible(
             "manufacturer": device.manufacturer,
             "model": device.model,
             "name": device.name,
+            "serial_number": device.serial_number,
             "sw_version": device.sw_version,
         }
         for device in dr.async_entries_for_config_entry(device_registry, entry_id)
@@ -427,9 +428,6 @@ async def test_scaled_energy_is_rounded_to_whole_watt_hours(
     )
 
 
-@pytest.mark.xfail(
-    reason="No serial number, and the list version as firmware", strict=True
-)
 @pytest.mark.parametrize(
     ("fixture", "name", "serial_number"),
     [

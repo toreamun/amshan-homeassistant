@@ -185,7 +185,6 @@ async def test_options_change_loads_an_entry_that_was_not_loaded(
     assert mock_meter_connection.connect_loop.await_count == 1
 
 
-@pytest.mark.xfail(reason="MeterInfo has no name", strict=True)
 @pytest.mark.parametrize(
     ("info", "name"),
     [

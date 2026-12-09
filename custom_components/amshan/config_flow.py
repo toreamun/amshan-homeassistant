@@ -270,11 +270,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
 
-            manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
-            meter_type = meter_info.type or meter_info.type_id or ""
-
             return self.async_create_entry(
-                title=f"{manufacturer} {meter_type} ({connection_type.name.lower()})",
+                title=f"{meter_info.name} ({connection_type.name.lower()})",
                 data={
                     CONF_CONNECTION_TYPE: connection_type.value,
                     CONF_CONNECTION_CONFIG: config,

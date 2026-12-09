@@ -445,20 +445,17 @@ class AmsHanEntity(SensorEntity):
     def device_info(self) -> DeviceInfo:
         """Return device specific attributes."""
         info = self._device_meter_info
-        manufacturer = info.manufacturer or info.manufacturer_id
-        meter_type = info.type or info.type_id
-
         return DeviceInfo(
-            name=f"{manufacturer} {meter_type}",
+            name=info.name,
             identifiers={
                 (
                     DOMAIN,
                     self._meter_info.unique_id or self._config_entry_id,
                 )
             },
-            manufacturer=manufacturer,
-            model=meter_type,
-            sw_version=info.list_version_id,
+            manufacturer=info.manufacturer or info.manufacturer_id,
+            model=info.type or info.type_id,
+            serial_number=info.meter_id,
         )
 
 
