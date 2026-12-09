@@ -1,7 +1,7 @@
 """Tests for the config flow and options flow."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 import errno
 import logging
 import math
@@ -679,6 +679,23 @@ async def _async_mqtt_flow_receiving(
     return await flow
 
 
+@pytest.fixture
+async def skip_entry_setup(hass: HomeAssistant) -> AsyncGenerator[None]:
+    """Neither set up nor unload the entry the flow creates.
+
+    The entry is unloaded here, while unloading is still patched, as Home Assistant
+    unloads entries left loaded only after this fixture ends.
+    """
+    with (
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+        patch("custom_components.amshan.async_unload_entry", return_value=True),
+    ):
+        yield
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.usefixtures("skip_entry_setup")
 async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
@@ -688,25 +705,22 @@ async def test_mqtt_flow_reads_every_frame_of_a_tibber_pulse_envelope(
         frames.han_record(read_fixture_bytes(KAIFA_SHORT)),
         frames.han_record(read_fixture_bytes(KAIFA_LONG)),
     )
-    with patch("custom_components.amshan.async_setup_entry", return_value=True):
-        result = await _async_mqtt_flow_receiving(
-            hass, mqtt_mock, "pulse/publish", envelope
-        )
+    result = await _async_mqtt_flow_receiving(
+        hass, mqtt_mock, "pulse/publish", envelope
+    )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (mqtt)"
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
+@pytest.mark.usefixtures("skip_entry_setup")
 async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A Tibber Pulse for P1 meters sends its telegrams in a compressed envelope."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    with (
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
-        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
-    ):
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
         result = await _async_mqtt_flow_receiving(
             hass, mqtt_mock, "pulse/publish", frames.p1_envelope(telegram)
         )
@@ -715,16 +729,14 @@ async def test_mqtt_flow_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     assert result["title"] == "ABC XYZ (mqtt)"
 
 
+@pytest.mark.usefixtures("skip_entry_setup")
 async def test_mqtt_flow_skips_an_invalid_p1_telegram_of_a_tibber_pulse_envelope(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """A telegram with a wrong checksum is left out, and the next one is used."""
     bad = frames.p1_readout("BAD5XYZ", ["1-0:1.8.0(000001.000*kWh)"])[:-6] + b"0000\r\n"
     good = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    with (
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
-        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
-    ):
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
         result = await _async_mqtt_flow_receiving(
             hass, mqtt_mock, "pulse/publish", frames.p1_envelope(bad, good)
         )
@@ -733,6 +745,7 @@ async def test_mqtt_flow_skips_an_invalid_p1_telegram_of_a_tibber_pulse_envelope
     assert result["title"] == "ABC XYZ (mqtt)"
 
 
+@pytest.mark.usefixtures("skip_entry_setup")
 async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
@@ -740,7 +753,6 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
     try_get_message = ConfigFlowValidation._async_try_get_message  # noqa: SLF001
     with (
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
         patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
         patch.object(
             ConfigFlowValidation,
@@ -758,15 +770,13 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
     assert get_message.await_count == 1
 
 
+@pytest.mark.usefixtures("skip_entry_setup")
 async def test_mqtt_flow_does_not_wait_after_unsubscribing(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """The flow ends at once after unsubscribing, as setup can subscribe again."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    with (
-        patch("custom_components.amshan.async_setup_entry", return_value=True),
-        patch.object(asyncio, "sleep", wraps=asyncio.sleep) as sleep,
-    ):
+    with patch.object(asyncio, "sleep", wraps=asyncio.sleep) as sleep:
         result = await _async_mqtt_flow_receiving(
             hass, mqtt_mock, "han/#", telegram, "han/meter"
         )
