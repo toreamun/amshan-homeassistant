@@ -503,9 +503,9 @@ class ConfigFlowValidation:
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
                 return None
         finally:
-            # Setup can subscribe to the same topic again at once (amshan #32), as
-            # Home Assistant handles that since 2023.6, and for wildcard topics since
-            # 2026.10
+            # No wait after unsubscribing: setup can subscribe to the same topic
+            # again at once (amshan #32), as Home Assistant handles that since
+            # 2023.6, and for wildcard topics since 2026.10
             for unsubscribe in unsubscribers:
                 unsubscribe()
 
