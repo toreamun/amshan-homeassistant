@@ -33,6 +33,7 @@ from homeassistant.util.signal_type import SignalTypeFormat
 
 from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage, is_scale_factor
 from .const import (
+    CONF_METER_INFO,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
     ICON_COUNTER,
@@ -285,9 +286,13 @@ class AmsHanEntity(SensorEntity):
         measure_data: MeasureData,
         scale_factor: float,
         meter_info: MeterInfo,
-        config_entry_id: str,
+        config_entry: AmsHanConfigEntry,
     ) -> None:
-        """Initialize AmsHanEntity class."""
+        """Initialize AmsHanEntity class.
+
+        The unique id comes from the meter info of the list, as it always has. The
+        device is named from the meter info stored in the config entry, if any.
+        """
         if obis_map.FIELD_METER_ID not in measure_data and (
             obis_map.FIELD_METER_MANUFACTURER not in measure_data
             and obis_map.FIELD_METER_MANUFACTURER_ID not in measure_data
@@ -307,7 +312,11 @@ class AmsHanEntity(SensorEntity):
             if scale_factor == math.floor(scale_factor)
             else scale_factor
         )
-        self._config_entry_id = config_entry_id
+        self._config_entry_id = config_entry.entry_id
+        stored = config_entry.data.get(CONF_METER_INFO)
+        self._device_meter_info = (
+            MeterInfo.from_dict(stored) if stored is not None else meter_info
+        )
 
         manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
@@ -427,9 +436,9 @@ class AmsHanEntity(SensorEntity):
     @override
     def device_info(self) -> DeviceInfo:
         """Return device specific attributes."""
-        manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
-
-        meter_type = self._meter_info.type or self._meter_info.type_id
+        info = self._device_meter_info
+        manufacturer = info.manufacturer or info.manufacturer_id
+        meter_type = info.type or info.type_id
 
         return DeviceInfo(
             name=f"{manufacturer} {meter_type}",
@@ -441,7 +450,7 @@ class AmsHanEntity(SensorEntity):
             },
             manufacturer=manufacturer,
             model=meter_type,
-            sw_version=self._meter_info.list_version_id,
+            sw_version=info.list_version_id,
         )
 
 
@@ -454,7 +463,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         measure_data: MeasureData,
         scale_factor: float,
         meter_info: MeterInfo,
-        config_entry_id: str,
+        config_entry: AmsHanConfigEntry,
     ) -> None:
         """Initialize AmsHanHourlyEntity class."""
         super().__init__(
@@ -462,7 +471,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
             measure_data,
             scale_factor,
             meter_info,
-            config_entry_id,
+            config_entry,
         )
         self._restored_last_state: State | None = None
 
@@ -550,6 +559,7 @@ class MeterMeasureProcessor:
             )
             scale_factor = 1.0
         self._scale_factor = float(scale_factor)
+        self._config_entry = config_entry
         self._config_entry_id: str = config_entry.entry_id
         self._meter_info: MeterInfo | None = None
         self._watchdog = NoDataWatchdog(
@@ -653,6 +663,18 @@ class MeterMeasureProcessor:
         )
         self._async_add_entities(list(entities), update_before_add=True)
 
+    def _store_meter_info(self, meter_info: MeterInfo) -> None:
+        """Store the meter info in an entry from a version that did not store it.
+
+        This is the meter info the unique ids come from. Changing the data does not
+        reload the entry, only the options flow does.
+        """
+        entry = self._config_entry
+        if CONF_METER_INFO not in entry.data:
+            self._hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_METER_INFO: meter_info.as_dict()}
+            )
+
     def _create_entities(
         self,
         new_measures: Iterable[str],
@@ -663,6 +685,7 @@ class MeterMeasureProcessor:
             if AmsHanEntity.is_measure_id_supported(measure_id):
                 if not self._meter_info:
                     self._meter_info = MeterInfo.from_measure_data(measure_data)
+                    self._store_meter_info(self._meter_info)
 
                 entity_description = SENSOR_TYPES[measure_id]
                 new_entity = (
@@ -671,7 +694,7 @@ class MeterMeasureProcessor:
                         measure_data,
                         self._scale_factor,
                         self._meter_info,
-                        self._config_entry_id,
+                        self._config_entry,
                     )
                     if entity_description.is_hour_sensor
                     else AmsHanEntity(
@@ -679,7 +702,7 @@ class MeterMeasureProcessor:
                         measure_data,
                         self._scale_factor,
                         self._meter_info,
-                        self._config_entry_id,
+                        self._config_entry,
                     )
                 )
                 new_enitities.append(new_entity)

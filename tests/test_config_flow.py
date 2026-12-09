@@ -20,6 +20,7 @@ from custom_components.amshan import ConnectionType
 from custom_components.amshan.config_flow import AmsHanConfigFlow, ConfigFlowValidation
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
+    CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
@@ -94,6 +95,7 @@ async def test_options_flow_changes_scale_factor(
     assert hass.states.get("sensor.kaifa_active_power_import").state == "10838"
 
 
+@pytest.mark.usefixtures("mock_meter_connection")
 async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> None:
     """The form shows the stored scale factor, and a new value replaces it."""
     entry = MockConfigEntry(
@@ -261,7 +263,17 @@ async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> 
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (network)"
-    assert result["data"] == tcp_data()
+    assert result["data"] == {
+        **tcp_data(),
+        CONF_METER_INFO: {
+            "manufacturer": "Kaifa",
+            "manufacturer_id": None,
+            "type": "MA304H3E",
+            "type_id": None,
+            "list_version_id": "KFM_001",
+            "meter_id": "7359992890941742",
+        },
+    }
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 

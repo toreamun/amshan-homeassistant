@@ -36,7 +36,6 @@ async def _async_setup(hass: HomeAssistant, data: dict[str, Any]) -> MockConfigE
     return entry
 
 
-@pytest.mark.xfail(strict=True, reason="The meter info is not stored")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_flow_stores_the_meter_info(hass: HomeAssistant) -> None:
     """The setup flow stores the meter info it read in the config entry."""
@@ -48,7 +47,6 @@ async def test_flow_stores_the_meter_info(hass: HomeAssistant) -> None:
     assert result["result"].data == {**tcp_data(), METER_INFO: KAIFA_METER_INFO}
 
 
-@pytest.mark.xfail(strict=True, reason="The meter info is not stored")
 async def test_entry_without_meter_info_stores_it_once(
     hass: HomeAssistant, mock_meter_connection: MagicMock
 ) -> None:
@@ -79,7 +77,6 @@ async def test_stored_meter_info_is_not_replaced(hass: HomeAssistant) -> None:
     assert entry.data[METER_INFO] == stored
 
 
-@pytest.mark.xfail(strict=True, reason="The device is named from the first list")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_device_is_named_from_stored_meter_info(hass: HomeAssistant) -> None:
     """The device has the type of the stored meter info, if a list lacks it.

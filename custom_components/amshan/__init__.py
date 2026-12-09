@@ -1,11 +1,12 @@
 """The AMS HAN meter integration."""
 
 import asyncio
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, fields
 from enum import Enum
 import logging
 import math
-from typing import TYPE_CHECKING, TypeIs, cast, override
+from typing import TYPE_CHECKING, Any, TypeIs, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
@@ -185,11 +186,6 @@ async def async_setup_entry(
         hass.bus.async_listen_once(ha_const.EVENT_HOMEASSISTANT_STOP, on_hass_stop)
     )
 
-    # Listen for config entry changes and reload when changed.
-    integration.add_listener(
-        config_entry.add_update_listener(async_config_entry_changed)
-    )
-
     config_entry.runtime_data = AmsHanData(integration)
 
     await hass.config_entries.async_forward_entry_setups(
@@ -227,14 +223,6 @@ async def async_unload_entry(
     await config_entry.runtime_data.integration.async_close_all()
 
 
-async def async_config_entry_changed(
-    hass: HomeAssistant, config_entry: AmsHanConfigEntry
-) -> None:
-    """Handle config entry changed callback."""
-    _LOGGER.info("Config entry has changed. Reload integration")
-    await hass.config_entries.async_reload(config_entry.entry_id)
-
-
 @dataclass
 class MeterInfo:
     """Info about meter."""
@@ -243,7 +231,7 @@ class MeterInfo:
     manufacturer_id: str | None
     type: str | None
     type_id: str | None
-    list_version_id: str
+    list_version_id: str | None
     meter_id: str | None
 
     @property
@@ -258,7 +246,7 @@ class MeterInfo:
         """Create MeterInfo from measure_data dictionary."""
         return cls(
             *[
-                cast("str", measure_data.get(key))
+                _text(measure_data.get(key))
                 for key in [
                     obis_map.FIELD_METER_MANUFACTURER,
                     obis_map.FIELD_METER_MANUFACTURER_ID,
@@ -269,6 +257,20 @@ class MeterInfo:
                 ]
             ]
         )
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> MeterInfo:
+        """Create MeterInfo from what as_dict gave, as stored in a config entry."""
+        return cls(**{field.name: _text(data.get(field.name)) for field in fields(cls)})
+
+    def as_dict(self) -> dict[str, str | None]:
+        """Return the meter info as a dictionary to store in a config entry."""
+        return asdict(self)
+
+
+def _text(value: object) -> str | None:
+    """Return a value that is text, and None for any other value."""
+    return value if isinstance(value, str) else None
 
 
 class StopMessage(han_type.MeterMessageBase):

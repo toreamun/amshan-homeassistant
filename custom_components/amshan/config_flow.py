@@ -23,6 +23,7 @@ from . import CONFIG_VERSION, ConnectionType, MeterInfo, is_scale_factor
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_SCALE_FACTOR,
     CONF_SERIAL_BAUDRATE,
@@ -277,6 +278,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data={
                     CONF_CONNECTION_TYPE: connection_type.value,
                     CONF_CONNECTION_CONFIG: config,
+                    CONF_METER_INFO: meter_info.as_dict(),
                 },
             )
 
@@ -599,7 +601,7 @@ class ConfigFlowValidation:
         return None
 
 
-class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
+class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Config flow options handler."""
 
     async def async_step_init(
