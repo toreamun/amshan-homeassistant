@@ -53,11 +53,17 @@
     },
     "options": {
         "step": {
-            "user": {
+            "init": {
                 "data": {
-                    "scale_factor": "Ström, styrka och energi- skalningsfaktor. Standard, och vanligast, är 1."
+                    "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)"
+                },
+                "data_description": {
+                    "scale_factor": "Endast för mätare som är anslutna via strömtransformator, vilket är vanligt i större anläggningar. Ange omsättningen som står på transformatorn, till exempel 40 för 200/5. Mätaren känner inte till omsättningen; nätägaren använder den i sina system. Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Ändras den efter att energistatistik finns får statistiken ett hopp som måste rättas under Utvecklarverktyg → Statistik."
                 }
             }
+        },
+        "error": {
+            "invalid_scale_factor": "Måste vara ett tal större än 0"
         }
     }
 }
