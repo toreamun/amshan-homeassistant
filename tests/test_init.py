@@ -356,6 +356,8 @@ async def test_mqtt_entry_subscribes_and_unsubscribes(
         if c.args[0].startswith("han/")
     ]
     assert len(calls) == 2
+
+    # The only test of QoS 1, and of a payload that is not decoded
     mqtt_mock.async_subscribe.assert_has_calls(
         [
             call("han/a", ANY, 1, None, ANY),
