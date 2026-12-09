@@ -12,7 +12,8 @@
         'manufacturer': 'Kamstrup',
         'model': '6861111BN242101040',
         'name': 'Kamstrup 6861111BN242101040',
-        'sw_version': 'Kamstrup_V0001',
+        'serial_number': '7359992890941742',
+        'sw_version': None,
       }),
     ]),
     'entities': dict({
@@ -183,7 +184,8 @@
         ]),
         'manufacturer': 'Aidon',
         'model': None,
-        'name': 'Aidon None',
+        'name': 'Aidon',
+        'serial_number': None,
         'sw_version': None,
       }),
     ]),
@@ -191,7 +193,7 @@
       'sensor.aidon_active_power_export': dict({
         'attributes': dict({
           'device_class': 'power',
-          'friendly_name': 'Aidon None Active power export (Q2+Q3)',
+          'friendly_name': 'Aidon Active power export (Q2+Q3)',
           'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
@@ -203,7 +205,7 @@
       'sensor.aidon_active_power_export_total': dict({
         'attributes': dict({
           'device_class': 'energy',
-          'friendly_name': 'Aidon None Cumulative hourly active export energy (A-) (Q2+Q3)',
+          'friendly_name': 'Aidon Cumulative hourly active export energy (A-) (Q2+Q3)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
@@ -215,7 +217,7 @@
       'sensor.aidon_active_power_import': dict({
         'attributes': dict({
           'device_class': 'power',
-          'friendly_name': 'Aidon None Active power import (Q1+Q4)',
+          'friendly_name': 'Aidon Active power import (Q1+Q4)',
           'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'W',
@@ -227,7 +229,7 @@
       'sensor.aidon_active_power_import_total': dict({
         'attributes': dict({
           'device_class': 'energy',
-          'friendly_name': 'Aidon None Cumulative hourly active import energy (A+) (Q1+Q4)',
+          'friendly_name': 'Aidon Cumulative hourly active import energy (A+) (Q1+Q4)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kWh',
@@ -239,7 +241,7 @@
       'sensor.aidon_current_l1': dict({
         'attributes': dict({
           'device_class': 'current',
-          'friendly_name': 'Aidon None Current phase L1',
+          'friendly_name': 'Aidon Current phase L1',
           'icon': 'mdi:current-ac',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
@@ -251,7 +253,7 @@
       'sensor.aidon_current_l2': dict({
         'attributes': dict({
           'device_class': 'current',
-          'friendly_name': 'Aidon None Current phase L2',
+          'friendly_name': 'Aidon Current phase L2',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
         }),
@@ -262,7 +264,7 @@
       'sensor.aidon_current_l3': dict({
         'attributes': dict({
           'device_class': 'current',
-          'friendly_name': 'Aidon None Current phase L3',
+          'friendly_name': 'Aidon Current phase L3',
           'state_class': 'measurement',
           'unit_of_measurement': 'A',
         }),
@@ -272,7 +274,7 @@
       }),
       'sensor.aidon_meter_manufacturer': dict({
         'attributes': dict({
-          'friendly_name': 'Aidon None Meter manufacturer',
+          'friendly_name': 'Aidon Meter manufacturer',
         }),
         'entity_category': 'diagnostic',
         'state': 'Aidon',
@@ -281,7 +283,7 @@
       'sensor.aidon_reactive_power_export': dict({
         'attributes': dict({
           'device_class': 'reactive_power',
-          'friendly_name': 'Aidon None Reactive power export (Q3+Q4)',
+          'friendly_name': 'Aidon Reactive power export (Q3+Q4)',
           'icon': 'mdi:flash-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
@@ -293,7 +295,7 @@
       'sensor.aidon_reactive_power_export_total': dict({
         'attributes': dict({
           'device_class': 'reactive_energy',
-          'friendly_name': 'Aidon None Cumulative hourly reactive export energy (R-) (Q3+Q4)',
+          'friendly_name': 'Aidon Cumulative hourly reactive export energy (R-) (Q3+Q4)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
@@ -305,7 +307,7 @@
       'sensor.aidon_reactive_power_import': dict({
         'attributes': dict({
           'device_class': 'reactive_power',
-          'friendly_name': 'Aidon None Reactive power import (Q1+Q2)',
+          'friendly_name': 'Aidon Reactive power import (Q1+Q2)',
           'icon': 'mdi:flash',
           'state_class': 'measurement',
           'unit_of_measurement': 'var',
@@ -317,7 +319,7 @@
       'sensor.aidon_reactive_power_import_total': dict({
         'attributes': dict({
           'device_class': 'reactive_energy',
-          'friendly_name': 'Aidon None Cumulative hourly reactive import energy (R+) (Q1+Q2)',
+          'friendly_name': 'Aidon Cumulative hourly reactive import energy (R+) (Q1+Q2)',
           'icon': 'mdi:counter',
           'state_class': 'total_increasing',
           'unit_of_measurement': 'kvarh',
@@ -329,7 +331,7 @@
       'sensor.aidon_voltage_l1': dict({
         'attributes': dict({
           'device_class': 'voltage',
-          'friendly_name': 'Aidon None Phase L1 voltage',
+          'friendly_name': 'Aidon Phase L1 voltage',
           'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
@@ -341,7 +343,7 @@
       'sensor.aidon_voltage_l2': dict({
         'attributes': dict({
           'device_class': 'voltage',
-          'friendly_name': 'Aidon None Phase L2 voltage',
+          'friendly_name': 'Aidon Phase L2 voltage',
           'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
@@ -353,7 +355,7 @@
       'sensor.aidon_voltage_l3': dict({
         'attributes': dict({
           'device_class': 'voltage',
-          'friendly_name': 'Aidon None Phase L3 voltage',
+          'friendly_name': 'Aidon Phase L3 voltage',
           'icon': 'mdi:alpha-v-box-outline',
           'state_class': 'measurement',
           'unit_of_measurement': 'V',
@@ -378,7 +380,8 @@
         'manufacturer': 'Kaifa',
         'model': 'MA304H3E',
         'name': 'Kaifa MA304H3E',
-        'sw_version': 'KFM_001',
+        'serial_number': '7359992890941742',
+        'sw_version': None,
       }),
     ]),
     'entities': dict({

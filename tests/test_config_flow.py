@@ -299,7 +299,6 @@ async def test_network_flow_waits_for_the_meter_id_past_many_short_lists(
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
-@pytest.mark.xfail(reason="The title has an empty type", strict=True)
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_without_meter_id_uses_the_manufacturer(
     hass: HomeAssistant,

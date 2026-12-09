@@ -15,7 +15,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
 
-from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE
+from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE, DEFAULT_METER_NAME
 from .metercon import (
     async_setup_meter_mqtt_subscriptions,
     is_network_connection,
@@ -233,6 +233,15 @@ class MeterInfo:
     type_id: str | None
     list_version_id: str | None
     meter_id: str | None
+
+    @property
+    def name(self) -> str:
+        """Return manufacturer and type, as far as the meter sends them."""
+        parts = [
+            self.manufacturer or self.manufacturer_id,
+            self.type or self.type_id,
+        ]
+        return " ".join(part for part in parts if part) or DEFAULT_METER_NAME
 
     @property
     def unique_id(self) -> str | None:
