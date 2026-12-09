@@ -183,3 +183,19 @@ async def test_options_change_loads_an_entry_that_was_not_loaded(
 
     assert entry.state is ConfigEntryState.LOADED
     assert mock_meter_connection.connect_loop.await_count == 1
+
+
+@pytest.mark.xfail(reason="MeterInfo has no name", strict=True)
+@pytest.mark.parametrize(
+    ("info", "name"),
+    [
+        ({"manufacturer": "Kaifa", "type": "MA304H3E"}, "Kaifa MA304H3E"),
+        ({"manufacturer": "Aidon"}, "Aidon"),
+        ({"manufacturer_id": "ELL", "type_id": "5"}, "ELL 5"),
+        ({"type": "MA304H3E"}, "MA304H3E"),
+        ({}, "AMS HAN meter"),
+    ],
+)
+def test_meter_name(info: dict[str, str], name: str) -> None:
+    """The name is made of what the meter sends, or a general name."""
+    assert MeterInfo.from_dict(info).name == name

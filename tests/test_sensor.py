@@ -425,3 +425,30 @@ async def test_scaled_energy_is_rounded_to_whole_watt_hours(
     assert hass.states.get("sensor.aidon_active_power_import_total").state == (
         "13364.113"
     )
+
+
+@pytest.mark.xfail(
+    reason="No serial number, and the list version as firmware", strict=True
+)
+@pytest.mark.parametrize(
+    ("fixture", "name", "serial_number"),
+    [
+        (KAIFA_LONG, "Kaifa MA304H3E", "7359992890941742"),
+        (AIDON_HOURLY, "Aidon", None),
+    ],
+)
+async def test_device_card(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    device_registry: dr.DeviceRegistry,
+    fixture: str,
+    name: str,
+    serial_number: str | None,
+) -> None:
+    """The device shows the meter id as serial number, and no list version."""
+    await async_receive(hass, tcp_entry, fixture)
+
+    [device] = dr.async_entries_for_config_entry(device_registry, tcp_entry.entry_id)
+    assert device.name == name
+    assert device.serial_number == serial_number
+    assert device.sw_version is None
