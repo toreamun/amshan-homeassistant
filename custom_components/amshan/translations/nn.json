@@ -81,7 +81,7 @@
         "name": "Målartype"
       },
       "list_ver_id": {
-        "name": "OBIS-listeversjon"
+        "name": "Versjons-ID for OBIS-lista"
       },
       "active_power_import": {
         "name": "Aktiv effekt import (Q1+Q4)"
@@ -114,16 +114,16 @@
         "name": "Spenning fase L3"
       },
       "active_power_import_total": {
-        "name": "Akkumulert aktiv energi import per time (A+) (Q1+Q4)"
+        "name": "Akkumulert aktiv importenergi (timeavlesing) (A+) (Q1+Q4)"
       },
       "active_power_export_total": {
-        "name": "Akkumulert aktiv energi eksport per time (A-) (Q2+Q3)"
+        "name": "Akkumulert aktiv eksportenergi (timeavlesing) (A-) (Q2+Q3)"
       },
       "reactive_power_import_total": {
-        "name": "Akkumulert reaktiv energi import per time (R+) (Q1+Q2)"
+        "name": "Akkumulert reaktiv importenergi (timeavlesing) (R+) (Q1+Q2)"
       },
       "reactive_power_export_total": {
-        "name": "Akkumulert reaktiv energi eksport per time (R-) (Q3+Q4)"
+        "name": "Akkumulert reaktiv eksportenergi (timeavlesing) (R-) (Q3+Q4)"
       }
     }
   }

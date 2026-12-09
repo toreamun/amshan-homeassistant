@@ -81,7 +81,7 @@
                 "name": "Mätartyp"
             },
             "list_ver_id": {
-                "name": "OBIS-listversion"
+                "name": "Versions-ID för OBIS-listan"
             },
             "active_power_import": {
                 "name": "Aktiv effekt uttag (Q1+Q4)"
