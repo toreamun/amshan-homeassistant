@@ -21,9 +21,11 @@ def warn_again_about_tibber_pulse_envelopes() -> None:
 
 @pytest.fixture
 def expected_lingering_timers(request: pytest.FixtureRequest) -> bool:
-    """Let MQTT leave its periodic timer, as the mocked client never closes.
+    """Only warn about timers left behind in tests with MQTT.
 
-    Timers of amshan itself are checked by the tests without MQTT.
+    The mocked MQTT client never closes, so it leaves its periodic timer. Any other
+    timer left behind in these tests is only warned about too, so timers of amshan
+    are checked by the tests without MQTT.
     """
     return "mqtt_mock" in request.fixturenames
 
