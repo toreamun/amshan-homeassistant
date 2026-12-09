@@ -58,7 +58,7 @@
           "scale_factor": "Current transformer ratio (scale factor)"
         },
         "data_description": {
-          "scale_factor": "Only for meters connected through current transformers, which is common in larger installations. Many such meters send values without the ratio; then enter the ratio on the transformer, for example 40 (not 200/5). Applies to current, power and energy. If it is 1 and the values are right, do not change it. If it is changed after energy statistics exist, the statistics can get a jump that must be fixed under Developer tools → Statistics."
+          "scale_factor": "Only for meters connected through current transformers, which is common in larger installations. Many such meters send values without the ratio; then enter the ratio on the transformer, for example 40 (not 200/5). Applies to current, power and energy. If it is 1 and the values are right, do not change it. If it is changed after energy statistics exist, the statistics can get a jump that must be fixed under Settings → Tools → Statistics."
         }
       }
     },
