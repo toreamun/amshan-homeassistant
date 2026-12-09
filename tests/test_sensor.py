@@ -316,9 +316,6 @@ async def test_hourly_value_restored_in_the_shown_unit(
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
-@pytest.mark.xfail(
-    strict=True, reason="A stored scale factor that is not a ratio is used as it is"
-)
 @pytest.mark.parametrize("stored", [None, math.inf, 0.0])
 async def test_scale_factor_that_cannot_be_a_ratio_is_not_used(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture, stored: float | None

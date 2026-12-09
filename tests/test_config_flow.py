@@ -79,7 +79,7 @@ async def test_options_flow_changes_scale_factor(
     result = await hass.config_entries.options.async_init(tcp_entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
-    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 1.0}
+    assert _suggested_scale_factor(result) == 1.0
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 2.0}
@@ -119,7 +119,6 @@ def _suggested_scale_factor(result: ConfigFlowResult) -> Any:
     return (field.description or {}).get("suggested_value")
 
 
-@pytest.mark.xfail(strict=True, reason="An omitted scale factor stores the default")
 async def test_options_flow_keeps_scale_factor_when_field_is_omitted(
     hass: HomeAssistant,
 ) -> None:
@@ -158,20 +157,8 @@ async def test_options_flow_rejects_text_as_scale_factor(hass: HomeAssistant) ->
     [
         (0.0, 0.0),
         (-1.0, -1.0),
-        pytest.param(
-            math.inf,
-            1.0,
-            marks=pytest.mark.xfail(
-                strict=True, reason="A value that is not finite is suggested again"
-            ),
-        ),
-        pytest.param(
-            math.nan,
-            1.0,
-            marks=pytest.mark.xfail(
-                strict=True, reason="A value that is not finite is suggested again"
-            ),
-        ),
+        (math.inf, 1.0),
+        (math.nan, 1.0),
     ],
 )
 async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
@@ -196,23 +183,7 @@ async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
     assert entry.options == {}
 
 
-@pytest.mark.parametrize(
-    "stored",
-    [
-        pytest.param(
-            None,
-            marks=pytest.mark.xfail(
-                strict=True, reason="No value is suggested for a new entry"
-            ),
-        ),
-        pytest.param(
-            0.0,
-            marks=pytest.mark.xfail(
-                strict=True, reason="A stored invalid value is suggested"
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("stored", [None, 0.0, math.inf])
 async def test_options_flow_suggests_1_without_a_valid_stored_scale_factor(
     hass: HomeAssistant, stored: float | None
 ) -> None:

@@ -19,7 +19,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
-from . import CONFIG_VERSION, ConnectionType, MeterInfo
+from . import CONFIG_VERSION, ConnectionType, MeterInfo, is_scale_factor
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -594,26 +594,27 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
     ) -> ConfigFlowResult:
         """Manage the options."""
         errors: dict[str, str] = {}
+        stored = self.config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR)
+        suggested = stored if is_scale_factor(stored) else 1.0
         if user_input is not None:
             scale_factor = user_input[CONF_OPTIONS_SCALE_FACTOR]
-            # The ratio of a current transformer
-            if math.isfinite(scale_factor) and scale_factor > 0:
+            if is_scale_factor(scale_factor):
                 return self.async_create_entry(
                     data={**self.config_entry.options, **user_input}
                 )
             errors[CONF_OPTIONS_SCALE_FACTOR] = "invalid_scale_factor"
+            # Show the rejected value again, unless JSON cannot hold it
+            if math.isfinite(scale_factor):
+                suggested = scale_factor
 
+        # Without a default, an omitted value fails instead of replacing the stored
         schema = probatio.Schema(
-            {
-                probatio.Required(
-                    CONF_OPTIONS_SCALE_FACTOR, default=1.0
-                ): probatio.Coerce(float),
-            }
+            {probatio.Required(CONF_OPTIONS_SCALE_FACTOR): probatio.Coerce(float)}
         )
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                schema, user_input or self.config_entry.options
+                schema, {CONF_OPTIONS_SCALE_FACTOR: suggested}
             ),
             errors=errors,
         )

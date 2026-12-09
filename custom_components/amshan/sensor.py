@@ -31,7 +31,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 from homeassistant.util.signal_type import SignalTypeFormat
 
-from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage
+from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage, is_scale_factor
 from .const import (
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
@@ -540,9 +540,16 @@ class MeterMeasureProcessor:
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
         self._known_measures: set[str] = set()
-        self._scale_factor = float(
-            config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1)
-        )
+        scale_factor = config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0)
+        if not is_scale_factor(scale_factor):
+            # Older versions stored 0 and infinity, which is read back as None
+            _LOGGER.warning(
+                "The scale factor %s is not a number above 0, so 1 is used. "
+                "Set it in the options of the integration",
+                scale_factor,
+            )
+            scale_factor = 1.0
+        self._scale_factor = float(scale_factor)
         self._config_entry_id: str = config_entry.entry_id
         self._meter_info: MeterInfo | None = None
         self._watchdog = NoDataWatchdog(
