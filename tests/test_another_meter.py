@@ -45,7 +45,6 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="Lists from another meter are used")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_list_from_another_meter_creates_no_sensors(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
@@ -66,7 +65,6 @@ async def test_list_from_another_meter_creates_no_sensors(
     assert_no_errors(caplog)
 
 
-@pytest.mark.xfail(strict=True, reason="Lists from another meter are used")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_list_from_another_meter_does_not_update_sensors(
     hass: HomeAssistant,
@@ -85,7 +83,6 @@ async def test_list_from_another_meter_does_not_update_sensors(
     assert hass.states.get("sensor.kaifa_voltage_l1") is None
 
 
-@pytest.mark.xfail(strict=True, reason="Lists from another meter are used")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_lists_from_another_meter_do_not_keep_sensors_available(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
