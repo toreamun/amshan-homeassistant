@@ -502,3 +502,10 @@ async def test_reload_opens_the_locked_serial_port_again(hass: HomeAssistant) ->
         os.close(controller)
 
     assert outcomes == ["opened", "opened"]
+
+
+def test_manifest_integration_type_is_device() -> None:
+    """Each entry is one meter, so the integration is a device integration."""
+    manifest = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    assert manifest_data["integration_type"] == "device"
