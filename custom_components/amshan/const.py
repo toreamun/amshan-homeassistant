@@ -10,19 +10,6 @@ ICON_CURRENT = "mdi:current-ac"
 ICON_VOLTAGE = "mdi:alpha-v-box-outline"
 ICON_COUNTER = "mdi:counter"
 
-IPV4_ADR_REGEX = (
-    "(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}"
-    "([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
-)
-IPV6_ADR_REGEX = "(?:[A-F0-9]{1,4}:){7}[A-F0-9]{1,4}"
-HOSTNAME_REGEX = (
-    "(([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9\\-]*[a-zA-Z0-9])\\.)*"
-    "([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9\\-]*[A-Za-z0-9])"
-)
-HOSTNAME_IP4_IP6_REGEX = (
-    "^(" + IPV4_ADR_REGEX + ")|(" + HOSTNAME_REGEX + ")|(" + IPV6_ADR_REGEX + ")$"
-)
-
 # Configuration and options
 
 CONF_CONNECTION_TYPE = "connection_type"
