@@ -7,6 +7,7 @@ import logging
 import math
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 from typing import Any
@@ -507,6 +508,25 @@ async def _async_network_flow_with_host(hass: HomeAssistant, host: str) -> dict:
         return await hass.config_entries.flow.async_configure(result["flow_id"], config)
 
 
+async def test_network_flow_host_name_that_is_not_found(hass: HomeAssistant) -> None:
+    """A valid host name that the lookup does not find shows the host error.
+
+    The name is looked up as it was entered, with its underscore and letters.
+    """
+    looked_up = []
+
+    async def getaddrinfo(name: str, *_args: object, **_kwargs: object) -> list:
+        looked_up.append(name)
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    with patch.object(hass.loop, "getaddrinfo", getaddrinfo):
+        result = await _async_network_flow_with_host(hass, "Måler_1.lan.")
+
+    assert looked_up == ["Måler_1.lan."]
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "host_check"}
+
+
 @pytest.mark.parametrize(
     "host",
     ["meter..lan", "a" * 64 + ".lan", "m" + "æ" * 70 + ".lan"],
@@ -517,10 +537,7 @@ async def test_network_flow_invalid_host_name(hass: HomeAssistant, host: str) ->
     looked_up = []
 
     async def getaddrinfo(name: str, *_args: object, **_kwargs: object) -> list:
-        # Python encodes the name with idna before the lookup. Tests block every
-        # lookup of a name with RuntimeError, so do that encoding here.
         looked_up.append(name)
-        name.encode("idna")
         return []
 
     with patch.object(hass.loop, "getaddrinfo", getaddrinfo):
@@ -553,6 +570,10 @@ async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
         ("fe80::1%eth0", {}),
         ("FE80:0:0:0:0:0:0:1", {}),
         ("xn--mler-roa.lan", {}),
+        ("METER.LAN", {}),
+        ("::ffff:192.0.2.10", {}),
+        ("fe80::1%eth..0", {}),
+        ("_meter.lan", {"host": "voluptuous_host"}),
         ("", {"host": "voluptuous_host"}),
         (" 192.0.2.10", {"host": "voluptuous_host"}),
         ("-meter.lan", {"host": "voluptuous_host"}),
@@ -572,7 +593,8 @@ async def test_network_flow_short_ipv6_address(hass: HomeAssistant) -> None:
 def test_host_schema(host: str, errors: dict[str, str]) -> None:
     """The host field takes an IP address or a host name, before the address lookup.
 
-    An underscore is accepted in a host name, as some local names have one.
+    An underscore is accepted inside a label of a host name, as some local names
+    have one.
     """
     validation = ConfigFlowValidation()
 
