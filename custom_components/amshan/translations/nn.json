@@ -58,7 +58,7 @@
           "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)"
         },
         "data_description": {
-          "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Mange slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Utviklarverktøy → Statistikk."
+          "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Mange slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Konfigurasjon → Tools → Statistics."
         }
       }
     },
