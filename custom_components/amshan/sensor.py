@@ -31,7 +31,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 from homeassistant.util.signal_type import SignalTypeFormat
 
-from . import AmsHanConfigEntry, MeterInfo, StopMessage
+from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage
 from .const import (
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
@@ -50,8 +50,6 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
-
-type MeasureData = dict[str, str | int | float | dt.datetime]
 
 # Signals per config entry, formatted with the entry id. A meter id cannot tell the
 # meters apart, as meters that do not send one would share the signal.
@@ -347,7 +345,7 @@ class AmsHanEntity(SensorEntity):
             self._attr_available = available
             self.async_write_ha_state()
 
-        # subscribe to update events for this meter
+        # subscribe to update events for this config entry
         self.async_on_remove(
             dispatcher.async_dispatcher_connect(
                 self.hass,
