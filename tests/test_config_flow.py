@@ -10,7 +10,6 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
-import time
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -671,8 +670,11 @@ async def _async_mqtt_flow_receiving(
     flow = asyncio.create_task(_async_mqtt_flow(hass, subscribe_topic))
 
     # Polled, so that a flow that ends without subscribing does not hang the test
-    while not mqtt_mock.is_active_subscription(subscribe_topic) and not flow.done():  # noqa: ASYNC110
-        await asyncio.sleep(0)
+    async with asyncio.timeout(5):
+        while not mqtt_mock.is_active_subscription(subscribe_topic):
+            if flow.done():
+                return flow.result()
+            await asyncio.sleep(0)
     async_fire_mqtt_message(hass, topic or subscribe_topic, payload)
     return await flow
 
@@ -759,18 +761,19 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
 async def test_mqtt_flow_does_not_wait_after_unsubscribing(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
-    """Setup can subscribe to the topic again at once, as MQTT handles that."""
+    """The flow ends at once after unsubscribing, as setup can subscribe again."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    with patch("custom_components.amshan.async_setup_entry", return_value=True):
-        started = time.monotonic()
+    with (
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+        patch.object(asyncio, "sleep", wraps=asyncio.sleep) as sleep,
+    ):
         result = await _async_mqtt_flow_receiving(
             hass, mqtt_mock, "han/#", telegram, "han/meter"
         )
-        elapsed = time.monotonic() - started
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert not mqtt_mock.is_active_subscription("han/#")
-    assert elapsed < 0.5
+    assert all(not call.args or call.args[0] == 0 for call in sleep.call_args_list)
 
 
 def _serial_config(port: str, baudrate: int = 2400) -> dict[str, Any]:

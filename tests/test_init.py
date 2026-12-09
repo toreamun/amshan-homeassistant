@@ -260,7 +260,7 @@ def mqtt_client_available() -> Generator[None]:
 
 
 async def _async_setup_mqtt_entry(hass: HomeAssistant, topics: str) -> MockConfigEntry:
-    """Set up an MQTT config entry, without setting up MQTT itself."""
+    """Set up an MQTT config entry; MQTT is set up only if the test sets it up."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=3,

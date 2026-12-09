@@ -15,7 +15,9 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 from syrupy.assertion import SnapshotAssertion
 
+from custom_components.amshan import MeterInfo
 from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR
+from custom_components.amshan.sensor import SENSOR_TYPES, AmsHanEntity
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -469,3 +471,39 @@ async def test_device_no_longer_shows_the_list_version_as_firmware(
 
     [device] = dr.async_entries_for_config_entry(device_registry, tcp_entry.entry_id)
     assert device.sw_version is None
+
+
+@pytest.mark.parametrize(
+    ("meter_info", "unique_id"),
+    [
+        (
+            MeterInfo(None, "ABC", None, "XYZ", None, "5"),
+            "None-5-active_power_import",
+        ),
+        (
+            MeterInfo(None, "ABC", None, "XYZ", None, None),
+            "CEID-01JAMSHANTESTENTRY00000000-{'ABC'}XYZ-active_power_import",
+        ),
+        (
+            MeterInfo("Aidon", None, None, None, None, None),
+            "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_import",
+        ),
+    ],
+    ids=["manufacturer-id-and-meter-id", "manufacturer-id-only", "manufacturer-only"],
+)
+async def test_unique_id_is_kept(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    meter_info: MeterInfo,
+    unique_id: str,
+) -> None:
+    """Unique ids keep the form earlier versions gave them, odd as it is."""
+    entity = AmsHanEntity(
+        SENSOR_TYPES["active_power_import"],
+        {"meter_manufacturer_id": "ABC"},
+        1.0,
+        meter_info,
+        tcp_entry,
+    )
+
+    assert entity.unique_id == unique_id
