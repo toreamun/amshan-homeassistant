@@ -4,7 +4,8 @@ import asyncio
 from dataclasses import dataclass
 from enum import Enum
 import logging
-from typing import TYPE_CHECKING, cast, override
+import math
+from typing import TYPE_CHECKING, TypeIs, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
@@ -35,6 +36,19 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 type AmsHanConfigEntry = ConfigEntry[AmsHanData]
 type MeasureData = dict[str, str | int | float | dt.datetime]
+
+
+def is_scale_factor(value: object) -> TypeIs[float]:
+    """Return whether a value can be a scale factor: a finite number above 0.
+
+    The scale factor is the ratio of a current transformer.
+    """
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value > 0
+    )
 
 
 @dataclass
