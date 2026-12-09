@@ -53,11 +53,17 @@
   },
   "options": {
     "step": {
-      "user": {
+      "init": {
         "data": {
-          "scale_factor": "Skaleringsfaktor for straumtrekk, effekt og energi. Normalt sett til 1."
+          "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)"
+        },
+        "data_description": {
+          "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Bruk forholdet som står på transformatoren, til dømes 40 for 200/5. Målaren kjenner ikkje forholdet; nettselskapet brukar det i sine system. Gjeld straum, effekt og energi. Står han på 1 og verdiane er rette, skal han ikkje endrast. Vert han endra etter at energistatistikk finst, får statistikken eit sprang som må rettast under Utviklarverktøy → Statistikk."
         }
       }
+    },
+    "error": {
+      "invalid_scale_factor": "Må vere eit tal over 0"
     }
   }
 }

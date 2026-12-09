@@ -77,7 +77,7 @@ async def test_options_flow_changes_scale_factor(
 
     result = await hass.config_entries.options.async_init(tcp_entry.entry_id)
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "init"
     assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 1.0}
 
     result = await hass.config_entries.options.async_configure(
@@ -103,7 +103,10 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 2.0}
+    [field] = result["data_schema"].schema
+    assert field.description == {"suggested_value": 2.0}
+    # An emptied field gives the default
+    assert result["data_schema"]({}) == {CONF_OPTIONS_SCALE_FACTOR: 1.0}
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 0.5}
@@ -113,9 +116,6 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The scale factor accepts 0 and values that are not finite"
-)
 @pytest.mark.parametrize("scale_factor", [0.0, math.inf, math.nan])
 async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
     hass: HomeAssistant, scale_factor: float

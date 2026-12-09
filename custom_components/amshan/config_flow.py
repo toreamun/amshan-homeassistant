@@ -3,6 +3,7 @@
 import asyncio
 import errno
 import logging
+import math
 import os
 from pathlib import Path
 import socket
@@ -589,29 +590,30 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlow):
     """Config flow options handler."""
 
     async def async_step_init(
-        self,
-        user_input: dict[str, Any] | None = None,  # noqa: ARG002
-    ) -> ConfigFlowResult:
-        """Manage the options."""
-        return await self.async_step_user()
-
-    async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle a flow initialized by the user."""
+        """Manage the options."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                title="", data={**self.config_entry.options, **user_input}
-            )
+            scale_factor = user_input[CONF_OPTIONS_SCALE_FACTOR]
+            # The ratio of a current transformer
+            if math.isfinite(scale_factor) and scale_factor > 0:
+                return self.async_create_entry(
+                    data={**self.config_entry.options, **user_input}
+                )
+            errors[CONF_OPTIONS_SCALE_FACTOR] = "invalid_scale_factor"
 
-        options = {
-            probatio.Optional(
-                CONF_OPTIONS_SCALE_FACTOR,
-                default=self.config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0),
-            ): cv.positive_float,
-        }
-
+        schema = probatio.Schema(
+            {
+                probatio.Required(
+                    CONF_OPTIONS_SCALE_FACTOR, default=1.0
+                ): probatio.Coerce(float),
+            }
+        )
         return self.async_show_form(
-            step_id="user",
-            data_schema=probatio.Schema(options),
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or self.config_entry.options
+            ),
+            errors=errors,
         )
