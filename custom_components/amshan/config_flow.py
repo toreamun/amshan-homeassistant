@@ -54,6 +54,8 @@ MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends data frame every 10 sec. Aidon every 2.5 sec. Kaifa evry 2 sec.
 MAX_FRAME_WAIT_TIME = 12.0
+# Opening the TCP connection or serial port, before waiting for frames
+MAX_CONNECT_WAIT_TIME = 10.0
 
 # Error codes
 # Use the key base if you want to show an error unrelated to a specific field.
@@ -61,6 +63,7 @@ MAX_FRAME_WAIT_TIME = 12.0
 VALIDATION_ERROR_BASE = "base"
 VALIDATION_ERROR_CONNECT = "cannot_connect"
 VALIDATION_ERROR_TIMEOUT_CONNECT = "timeout_connect"
+VALIDATION_ERROR_UNKNOWN = "unknown"
 VALIDATION_ERROR_TIMEOUT_READ_MESSAGE = "timeout_read_messages"
 VALIDATION_ERROR_HOST_CHECK = "host_check"
 VALIDATION_ERROR_VOLUPTUOUS_BASE = "voluptuous_"
@@ -382,12 +385,14 @@ class ConfigFlowValidation:
         # Read here, not as the default value, so that tests can patch it
         if wait is None:
             wait = MAX_FRAME_WAIT_TIME
-        async with asyncio.timeout(wait):
-            try:
+        # The timeout is caught outside, where it is a TimeoutError. Inside it is a
+        # cancellation, which is only to be caught when the flow is cancelled.
+        try:
+            async with asyncio.timeout(wait):
                 return await measure_queue.get()
-            except TimeoutError, asyncio.CancelledError:
-                _LOGGER.debug("Timeout waiting %.1f seconds for meter measure", wait)
-                return None
+        except TimeoutError:
+            _LOGGER.debug("Timeout waiting %.1f seconds for meter measure", wait)
+            return None
 
     async def _async_validate_device_connection(
         self, user_input: dict[str, Any]
@@ -399,7 +404,8 @@ class ConfigFlowValidation:
         transport = None
         try:
             try:
-                transport, _ = await connection_factory()
+                async with asyncio.timeout(MAX_CONNECT_WAIT_TIME):
+                    transport, _ = await connection_factory()
             except TimeoutError as ex:
                 _LOGGER.debug("Timeout when connecting to HAN-port: %s", ex)
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_CONNECT)
@@ -425,7 +431,8 @@ class ConfigFlowValidation:
                 return None
             except Exception:
                 _LOGGER.exception("Unexpected error connecting to HAN-port")
-                raise
+                self._set_base_error(VALIDATION_ERROR_UNKNOWN)
+                return None
 
             try:
                 return await self._async_get_meter_info(measure_queue)
