@@ -10,8 +10,9 @@ if TYPE_CHECKING:
 
     from . import AmsHanConfigEntry
 
-# The unique id ends with the meter serial number (MeterInfo.unique_id)
-TO_REDACT = {CONF_UNIQUE_ID}
+# The unique id ends with the meter serial number (MeterInfo.unique_id), which is
+# also the meter id of the stored meter info
+TO_REDACT = {CONF_UNIQUE_ID, "meter_id"}
 
 
 async def async_get_config_entry_diagnostics(

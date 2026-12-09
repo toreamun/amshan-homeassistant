@@ -62,3 +62,32 @@ async def test_diagnostics_of_an_entry_without_unique_id(
 
     assert diagnostics["config_entry"]["unique_id"] is None
     assert diagnostics["config_entry"]["data"] == tcp_data()
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_diagnostics_hide_the_stored_meter_id(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator
+) -> None:
+    """The meter id in the stored meter info is hidden, the rest is shown."""
+    meter_info = {
+        "manufacturer": "Kaifa",
+        "manufacturer_id": None,
+        "type": "MA304H3E",
+        "type_id": None,
+        "list_version_id": "KFM_001",
+        "meter_id": "7359992890941742",
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=3, data={**tcp_data(), "meter_info": meter_info}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    assert "7359992890941742" not in json.dumps(diagnostics)
+    assert diagnostics["config_entry"]["data"]["meter_info"] == {
+        **meter_info,
+        "meter_id": "**REDACTED**",
+    }

@@ -27,6 +27,8 @@ HOSTNAME_IP4_IP6_REGEX = (
 
 CONF_CONNECTION_TYPE = "connection_type"
 CONF_CONNECTION_CONFIG = "connection"
+# The meter info read when the entry was set up (MeterInfo.as_dict)
+CONF_METER_INFO = "meter_info"
 
 CONF_SERIAL_PORT = ha_const.CONF_PORT
 CONF_SERIAL_BAUDRATE = "baudrate"
