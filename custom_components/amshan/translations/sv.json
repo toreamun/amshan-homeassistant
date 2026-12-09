@@ -58,7 +58,7 @@
                     "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)"
                 },
                 "data_description": {
-                    "scale_factor": "Endast för mätare som är anslutna via strömtransformatorer, vilket är vanligt i större anläggningar. Många sådana mätare skickar värdena utan omsättningen; ange då omsättningen som står på transformatorn, till exempel 40 (inte 200/5). Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Om den ändras när det redan finns energistatistik kan statistiken få ett hopp som måste rättas under Inställningar → Verktyg → Statistik."
+                    "scale_factor": "Endast för mätare som är anslutna via strömtransformatorer, vilket är vanligt i större anläggningar. Vissa sådana mätare skickar värdena utan omsättningen; ange då omsättningen som står på transformatorn, till exempel 40 (inte 200/5). Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Om den ändras när det redan finns energistatistik kan statistiken få ett hopp som måste rättas under Inställningar → Verktyg → Statistik."
                 }
             }
         },
