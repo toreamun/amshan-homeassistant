@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import errno
 import logging
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -110,6 +111,27 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # Other stored options are kept
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
+
+
+@pytest.mark.xfail(
+    strict=True, reason="The scale factor accepts 0 and values that are not finite"
+)
+@pytest.mark.parametrize("scale_factor", [0.0, math.inf, math.nan])
+async def test_options_flow_rejects_scale_factor_that_cannot_be_a_ratio(
+    hass: HomeAssistant, scale_factor: float
+) -> None:
+    """A scale factor must be a finite number above 0, as it is a ratio."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: scale_factor}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_OPTIONS_SCALE_FACTOR: "invalid_scale_factor"}
+    assert entry.options == {}
 
 
 type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
