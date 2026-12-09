@@ -125,6 +125,45 @@ async def test_existing_entity_with_another_entity_id_is_named_in_the_language(
     assert state.attributes["friendly_name"] == "Kaifa MA304H3E Spenning fase L1"
 
 
+async def test_existing_entity_with_a_compat_name_gets_the_device_name_first(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """A name kept from before entity names loses that, as Home Assistant decides.
+
+    Home Assistant kept a name given before it moved to entity names, and that did
+    not start with the device name, as the compat name, shown as it is. It clears
+    the compat name when an entity gets an entity name, without logging.
+    """
+    registered = entity_registry.async_get_or_create(
+        "sensor",
+        "amshan",
+        "Kaifa-7359992890941742-voltage_l1",
+        config_entry=tcp_entry,
+        suggested_object_id="kaifa_voltage_l1",
+        has_entity_name=False,
+        original_name="Phase L1 voltage",
+    )
+    # Only the private update sets a compat name
+    entity_registry._async_update_entity(  # noqa: SLF001
+        registered.entity_id, name="My voltage", compat_name="My voltage"
+    )
+    before = entity_registry.async_get(registered.entity_id)
+    assert before is not None
+    assert before.compat_name == "My voltage"
+
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    entry = entity_registry.async_get("sensor.kaifa_voltage_l1")
+    assert entry is not None
+    assert entry.compat_name is None
+    assert entry.name == "My voltage"
+    state = hass.states.get("sensor.kaifa_voltage_l1")
+    assert state is not None
+    assert state.attributes["friendly_name"] == "Kaifa MA304H3E My voltage"
+
+
 @pytest.mark.parametrize(
     ("language", "name"),
     [
