@@ -19,6 +19,15 @@ from homeassistant.core import HomeAssistant
 # A long Aidon frame with the hourly list, and the reactive import energy sensor it
 # makes. The fixed config entry id is part of the unique id for this meter.
 AIDON_HOURLY = "issue044_aidon_hdlc_28.hex"
+# The meter info of the Kaifa fixtures, as the config entry stores it
+KAIFA_METER_INFO = {
+    "manufacturer": "Kaifa",
+    "manufacturer_id": None,
+    "type": "MA304H3E",
+    "type_id": None,
+    "list_version_id": "KFM_001",
+    "meter_id": "7359992890941742",
+}
 AIDON_REACTIVE_IMPORT = "sensor.aidon_reactive_power_import_total"
 AIDON_REACTIVE_IMPORT_UNIQUE_ID = (
     "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total"
