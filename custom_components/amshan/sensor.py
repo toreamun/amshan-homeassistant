@@ -1,6 +1,7 @@
 """amshan platform."""
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass
 import datetime as dt
 import logging
@@ -315,7 +316,7 @@ class AmsHanEntity(SensorEntity):
         self._config_entry_id = config_entry.entry_id
         stored = config_entry.data.get(CONF_METER_INFO)
         self._device_meter_info = (
-            MeterInfo.from_dict(stored) if stored is not None else meter_info
+            MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else meter_info
         )
 
         manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id

@@ -32,7 +32,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import HomeAssistantError
 
-from . import async_receive, frames, read_fixture_bytes, read_hdlc_fixture, tcp_data
+from . import (
+    KAIFA_METER_INFO,
+    async_receive,
+    frames,
+    read_fixture_bytes,
+    read_hdlc_fixture,
+    tcp_data,
+)
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -95,6 +102,7 @@ async def test_options_flow_changes_scale_factor(
     assert hass.states.get("sensor.kaifa_active_power_import").state == "10838"
 
 
+# The options flow loads the entry with the new options, also when it was not loaded
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> None:
     """The form shows the stored scale factor, and a new value replaces it."""
@@ -263,17 +271,7 @@ async def test_network_flow_creates_entry(hass: HomeAssistant, delay: float) -> 
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (network)"
-    assert result["data"] == {
-        **tcp_data(),
-        CONF_METER_INFO: {
-            "manufacturer": "Kaifa",
-            "manufacturer_id": None,
-            "type": "MA304H3E",
-            "type_id": None,
-            "list_version_id": "KFM_001",
-            "meter_id": "7359992890941742",
-        },
-    }
+    assert result["data"] == {**tcp_data(), CONF_METER_INFO: KAIFA_METER_INFO}
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 

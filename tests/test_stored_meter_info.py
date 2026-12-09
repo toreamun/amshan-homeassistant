@@ -6,26 +6,26 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.const import DOMAIN
+from custom_components.amshan import MeterInfo
+from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from . import AIDON_HOURLY, async_receive, tcp_data
+from . import AIDON_HOURLY, KAIFA_METER_INFO, async_receive, tcp_data
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
-KAIFA_METER_INFO = {
-    "manufacturer": "Kaifa",
-    "manufacturer_id": None,
-    "type": "MA304H3E",
-    "type_id": None,
-    "list_version_id": "KFM_001",
-    "meter_id": "7359992890941742",
-}
-# The key is part of what is stored, so the tests spell it out
-METER_INFO = "meter_info"
+KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 ENTRY_ID = "01JAMSHANTESTENTRY00000000"
+AIDON_METER_INFO = {
+    "manufacturer": "Aidon",
+    "manufacturer_id": None,
+    "type": None,
+    "type_id": None,
+    "list_version_id": None,
+    "meter_id": None,
+}
 
 
 async def _async_setup(hass: HomeAssistant, data: dict[str, Any]) -> MockConfigEntry:
@@ -36,15 +36,9 @@ async def _async_setup(hass: HomeAssistant, data: dict[str, Any]) -> MockConfigE
     return entry
 
 
-@pytest.mark.usefixtures("mock_meter_connection")
-async def test_flow_stores_the_meter_info(hass: HomeAssistant) -> None:
-    """The setup flow stores the meter info it read in the config entry."""
-    from .test_config_flow import _async_network_flow  # noqa: PLC0415
-
-    result = await _async_network_flow(hass, KAIFA_LONG)
-
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["result"].data == {**tcp_data(), METER_INFO: KAIFA_METER_INFO}
+def _device(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    [device] = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
 
 
 async def test_entry_without_meter_info_stores_it_once(
@@ -52,61 +46,117 @@ async def test_entry_without_meter_info_stores_it_once(
 ) -> None:
     """An entry from an older version stores the meter info of its first list.
 
-    Storing it does not reload the entry, and a short list without the meter id
-    is not used.
+    Storing it does not reload the entry. A short list without voltage creates no
+    sensors, so it is not used.
     """
     entry = await _async_setup(hass, tcp_data())
     await async_receive(hass, entry, KAIFA_SHORT)
-    assert METER_INFO not in entry.data
+    assert CONF_METER_INFO not in entry.data
 
     await async_receive(hass, entry, KAIFA_LONG)
     await hass.async_block_till_done()
 
-    assert entry.data == {**tcp_data(), METER_INFO: KAIFA_METER_INFO}
+    assert entry.data == {**tcp_data(), CONF_METER_INFO: KAIFA_METER_INFO}
     assert mock_meter_connection.connect_loop.await_count == 1
+    assert _device(hass, entry).name == "Kaifa MA304H3E"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_entry_without_meter_info_stores_a_list_without_meter_id(
+    hass: HomeAssistant,
+) -> None:
+    """The first list is stored as it is, also without a meter id.
+
+    It is the list the unique ids come from, so the stored meter info matches them.
+    """
+    entry = await _async_setup(hass, tcp_data())
+
+    await async_receive(hass, entry, AIDON_HOURLY)
+
+    assert entry.data[CONF_METER_INFO] == AIDON_METER_INFO
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_stored_meter_info_is_not_replaced(hass: HomeAssistant) -> None:
     """A list from the meter does not replace the stored meter info."""
     stored = {**KAIFA_METER_INFO, "list_version_id": "KFM_000"}
-    entry = await _async_setup(hass, {**tcp_data(), METER_INFO: stored})
+    entry = await _async_setup(hass, {**tcp_data(), CONF_METER_INFO: stored})
 
     await async_receive(hass, entry, KAIFA_LONG)
 
-    assert entry.data[METER_INFO] == stored
+    assert entry.data[CONF_METER_INFO] == stored
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_device_is_named_from_stored_meter_info(hass: HomeAssistant) -> None:
     """The device has the type of the stored meter info, if a list lacks it.
 
-    The unique ids still come from the lists, so they do not change.
+    The unique ids and the device identifier still come from the lists, so they
+    do not change.
     """
-    stored = {
-        "manufacturer": "Aidon",
-        "manufacturer_id": None,
-        "type": "6525",
-        "type_id": None,
-        "list_version_id": None,
-        "meter_id": None,
-    }
-    entry = await _async_setup(hass, {**tcp_data(), METER_INFO: stored})
+    stored = {**AIDON_METER_INFO, "type": "6525"}
+    entry = await _async_setup(hass, {**tcp_data(), CONF_METER_INFO: stored})
 
     await async_receive(hass, entry, AIDON_HOURLY)
 
-    [device] = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    device = _device(hass, entry)
     assert device.name == "Aidon 6525"
     assert device.model == "6525"
+    assert device.identifiers == {(DOMAIN, ENTRY_ID)}
     entity = er.async_get(hass).async_get("sensor.aidon_voltage_l1")
     assert entity is not None
     assert entity.unique_id == f"CEID-{ENTRY_ID}-{{'Aidon'}}None-voltage_l1"
 
 
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_another_meter_keeps_its_identity(hass: HomeAssistant) -> None:
+    """A list from another meter than the stored one gives that meter's identity.
+
+    The device is still named from the stored meter info. Telling the user about
+    the other meter is left to a warning.
+    """
+    entry = await _async_setup(hass, {**tcp_data(), CONF_METER_INFO: KAIFA_METER_INFO})
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    device = _device(hass, entry)
+    [(_, identifier)] = device.identifiers
+    assert identifier.startswith("kamstrup-")
+    assert device.name == "Kaifa MA304H3E"
+    assert hass.states.get("sensor.kamstrup_voltage_l1") is not None
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_meter_info_that_is_not_a_mapping_is_not_used(
+    hass: HomeAssistant,
+) -> None:
+    """Stored meter info that is not a mapping is ignored, so the list names it."""
+    entry = await _async_setup(hass, {**tcp_data(), CONF_METER_INFO: "Kaifa"})
+
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert _device(hass, entry).name == "Kaifa MA304H3E"
+
+
+def test_meter_info_from_dict_keeps_only_known_text() -> None:
+    """Unknown keys are left out, and missing values or values not text are None."""
+    info = MeterInfo.from_dict({"manufacturer": "Kaifa", "type": 304, "other": "x"})
+
+    assert info == MeterInfo(
+        manufacturer="Kaifa",
+        manufacturer_id=None,
+        type=None,
+        type_id=None,
+        list_version_id=None,
+        meter_id=None,
+    )
+    assert MeterInfo.from_dict(info.as_dict()) == info
+
+
 async def test_options_change_reloads_the_entry(
     hass: HomeAssistant, mock_meter_connection: MagicMock
 ) -> None:
-    """Changing the options still reloads the entry, so the new options apply."""
+    """Changing the options reloads the entry, so the new options apply."""
     entry = await _async_setup(hass, tcp_data())
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
@@ -116,3 +166,20 @@ async def test_options_change_reloads_the_entry(
     await hass.async_block_till_done()
 
     assert mock_meter_connection.connect_loop.await_count == 2
+
+
+async def test_options_change_loads_an_entry_that_was_not_loaded(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """Changing the options of an entry that is not loaded loads it."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scale_factor": 2.0}
+    )
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert mock_meter_connection.connect_loop.await_count == 1

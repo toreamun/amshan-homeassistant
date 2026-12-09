@@ -7,10 +7,10 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.amshan.const import DOMAIN
+from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
 from homeassistant.core import HomeAssistant
 
-from . import tcp_data
+from . import KAIFA_METER_INFO, tcp_data
 
 
 async def async_setup_entry_with_unique_id(
@@ -69,16 +69,8 @@ async def test_diagnostics_hide_the_stored_meter_id(
     hass: HomeAssistant, hass_client: ClientSessionGenerator
 ) -> None:
     """The meter id in the stored meter info is hidden, the rest is shown."""
-    meter_info = {
-        "manufacturer": "Kaifa",
-        "manufacturer_id": None,
-        "type": "MA304H3E",
-        "type_id": None,
-        "list_version_id": "KFM_001",
-        "meter_id": "7359992890941742",
-    }
     entry = MockConfigEntry(
-        domain=DOMAIN, version=3, data={**tcp_data(), "meter_info": meter_info}
+        domain=DOMAIN, version=3, data={**tcp_data(), CONF_METER_INFO: KAIFA_METER_INFO}
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -87,7 +79,7 @@ async def test_diagnostics_hide_the_stored_meter_id(
     diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
 
     assert "7359992890941742" not in json.dumps(diagnostics)
-    assert diagnostics["config_entry"]["data"]["meter_info"] == {
-        **meter_info,
+    assert diagnostics["config_entry"]["data"][CONF_METER_INFO] == {
+        **KAIFA_METER_INFO,
         "meter_id": "**REDACTED**",
     }
