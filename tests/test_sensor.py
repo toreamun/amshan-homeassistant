@@ -507,3 +507,5 @@ async def test_unique_id_is_kept(
     )
 
     assert entity.unique_id == unique_id
+    # The meter pushes its data, so Home Assistant must not poll the sensor
+    assert not entity.should_poll
