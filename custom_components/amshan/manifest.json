@@ -17,6 +17,7 @@
     "mqtt"
   ],
   "documentation": "https://github.com/toreamun/amshan-homeassistant",
+  "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/toreamun/amshan-homeassistant/issues",
   "loggers": [
