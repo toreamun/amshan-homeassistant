@@ -330,3 +330,55 @@ async def test_scale_factor_that_cannot_be_a_ratio_is_not_used(
 
     assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
     assert_no_errors(caplog)
+
+
+@pytest.mark.xfail(reason="Energy is rounded to 0.01 kWh", strict=True)
+async def test_energy_keeps_whole_watt_hours(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Energy keeps whole Wh, so the statistics do not lose up to 5 Wh a reading."""
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert_no_errors(caplog)
+    entity_id = entity_registry.async_get_entity_id(
+        "sensor", "amshan", AIDON_REACTIVE_IMPORT_UNIQUE_ID
+    )
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == "11022.844"
+
+
+# Decimals shown by default, by unit, as Home Assistant shows them for the device
+# class; users can choose other in the entity settings
+DISPLAY_PRECISION = {"W": 0, "var": 0, "A": 2, "V": 0, "kWh": 2, "kvarh": 2}
+
+
+@pytest.mark.xfail(reason="Reactive energy has no display precision", strict=True)
+@pytest.mark.parametrize("fixture", [AIDON_HOURLY, KAIFA_LONG])
+async def test_suggested_display_precision(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+    fixture: str,
+) -> None:
+    """Numbers are shown with as many decimals as before, whatever is stored."""
+    await async_receive(hass, tcp_entry, fixture)
+
+    assert_no_errors(caplog)
+    shown = [
+        (
+            entry.unit_of_measurement,
+            entry.options.get("sensor", {}).get("suggested_display_precision"),
+        )
+        for entry in er.async_entries_for_config_entry(
+            entity_registry, tcp_entry.entry_id
+        )
+    ]
+    assert shown
+    for unit, precision in shown:
+        assert precision == DISPLAY_PRECISION.get(unit), unit
