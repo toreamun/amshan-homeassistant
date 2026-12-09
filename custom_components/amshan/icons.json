@@ -1,0 +1,33 @@
+{
+  "entity": {
+    "sensor": {
+      "active_power_export": {
+        "default": "mdi:flash-outline"
+      },
+      "reactive_power_export": {
+        "default": "mdi:flash-outline"
+      },
+      "voltage_l1": {
+        "default": "mdi:alpha-v-box-outline"
+      },
+      "voltage_l2": {
+        "default": "mdi:alpha-v-box-outline"
+      },
+      "voltage_l3": {
+        "default": "mdi:alpha-v-box-outline"
+      },
+      "active_power_import_total": {
+        "default": "mdi:counter"
+      },
+      "active_power_export_total": {
+        "default": "mdi:counter"
+      },
+      "reactive_power_import_total": {
+        "default": "mdi:counter"
+      },
+      "reactive_power_export_total": {
+        "default": "mdi:counter"
+      }
+    }
+  }
+}

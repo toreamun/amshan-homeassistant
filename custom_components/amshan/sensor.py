@@ -33,16 +33,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.signal_type import SignalTypeFormat
 
 from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage, is_scale_factor
-from .const import (
-    CONF_METER_INFO,
-    CONF_OPTIONS_SCALE_FACTOR,
-    DOMAIN,
-    ICON_COUNTER,
-    ICON_CURRENT,
-    ICON_POWER_EXPORT,
-    ICON_POWER_IMPORT,
-    ICON_VOLTAGE,
-)
+from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
 from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
@@ -85,122 +76,114 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
     for sensor in [
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_ID,
+            translation_key=obis_map.FIELD_METER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
-            name="Meter ID",
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER,
+            translation_key=obis_map.FIELD_METER_MANUFACTURER,
             entity_category=EntityCategory.DIAGNOSTIC,
-            name="Meter manufacturer",
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER_ID,
+            translation_key=obis_map.FIELD_METER_MANUFACTURER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
-            name="Meter manufacturer ID",
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_TYPE,
+            translation_key=obis_map.FIELD_METER_TYPE,
             entity_category=EntityCategory.DIAGNOSTIC,
-            name="Meter type",
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_OBIS_LIST_VER_ID,
+            translation_key=obis_map.FIELD_OBIS_LIST_VER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
-            name="OBIS List version identifier",
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
             device_class=SensorDeviceClass.POWER,
             native_unit_of_measurement=UnitOfPower.WATT,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_POWER_IMPORT,
-            name="Active power import (Q1+Q4)",
             decimals=0,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_EXPORT,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_EXPORT,
             device_class=SensorDeviceClass.POWER,
             native_unit_of_measurement=UnitOfPower.WATT,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_POWER_EXPORT,
-            name="Active power export (Q2+Q3)",
             decimals=0,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT,
+            translation_key=obis_map.FIELD_REACTIVE_POWER_IMPORT,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_POWER_IMPORT,
-            name="Reactive power import (Q1+Q2)",
             decimals=0,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT,
+            translation_key=obis_map.FIELD_REACTIVE_POWER_EXPORT,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_POWER_EXPORT,
-            name="Reactive power export (Q3+Q4)",
             decimals=0,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_CURRENT_L1,
+            translation_key=obis_map.FIELD_CURRENT_L1,
             device_class=SensorDeviceClass.CURRENT,
             native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_CURRENT,
-            name="Current phase L1",
             decimals=3,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_CURRENT_L2,
+            translation_key=obis_map.FIELD_CURRENT_L2,
             device_class=SensorDeviceClass.CURRENT,
             native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
             state_class=SensorStateClass.MEASUREMENT,
-            name="Current phase L2",
             decimals=3,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_CURRENT_L3,
+            translation_key=obis_map.FIELD_CURRENT_L3,
             device_class=SensorDeviceClass.CURRENT,
             native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
             state_class=SensorStateClass.MEASUREMENT,
-            name="Current phase L3",
             decimals=3,
             use_configured_scaling=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_VOLTAGE_L1,
+            translation_key=obis_map.FIELD_VOLTAGE_L1,
             device_class=SensorDeviceClass.VOLTAGE,
             native_unit_of_measurement=UnitOfElectricPotential.VOLT,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_VOLTAGE,
-            name="Phase L1 voltage",
             decimals=1,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_VOLTAGE_L2,
+            translation_key=obis_map.FIELD_VOLTAGE_L2,
             device_class=SensorDeviceClass.VOLTAGE,
             native_unit_of_measurement=UnitOfElectricPotential.VOLT,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_VOLTAGE,
-            name="Phase L2 voltage",
             decimals=1,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_VOLTAGE_L3,
+            translation_key=obis_map.FIELD_VOLTAGE_L3,
             device_class=SensorDeviceClass.VOLTAGE,
             native_unit_of_measurement=UnitOfElectricPotential.VOLT,
             state_class=SensorStateClass.MEASUREMENT,
-            icon=ICON_VOLTAGE,
-            name="Phase L3 voltage",
             decimals=1,
         ),
         # Energy is rounded to whole Wh and shown with two decimals, which users can
@@ -208,11 +191,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         # class, with fewer decimals than they keep
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
             device_class=SensorDeviceClass.ENERGY,
             native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
-            icon=ICON_COUNTER,
-            name="Cumulative hourly active import energy (A+) (Q1+Q4)",
             scale=0.001,
             decimals=3,
             suggested_display_precision=2,
@@ -221,11 +203,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
             device_class=SensorDeviceClass.ENERGY,
             native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
-            icon=ICON_COUNTER,
-            name="Cumulative hourly active export energy (A-) (Q2+Q3)",
             scale=0.001,
             decimals=3,
             suggested_display_precision=2,
@@ -234,11 +215,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL,
+            translation_key=obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL,
             device_class=SensorDeviceClass.REACTIVE_ENERGY,
             native_unit_of_measurement=UnitOfReactiveEnergy.KILO_VOLT_AMPERE_REACTIVE_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
-            icon=ICON_COUNTER,
-            name="Cumulative hourly reactive import energy (R+) (Q1+Q2)",
             scale=0.001,
             decimals=3,
             suggested_display_precision=2,
@@ -247,11 +227,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL,
+            translation_key=obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL,
             device_class=SensorDeviceClass.REACTIVE_ENERGY,
             native_unit_of_measurement=UnitOfReactiveEnergy.KILO_VOLT_AMPERE_REACTIVE_HOUR,
             state_class=SensorStateClass.TOTAL_INCREASING,
-            icon=ICON_COUNTER,
-            name="Cumulative hourly reactive export energy (R-) (Q3+Q4)",
             scale=0.001,
             decimals=3,
             suggested_display_precision=2,
@@ -288,6 +267,7 @@ async def async_setup_entry(
 class AmsHanEntity(SensorEntity):
     """Representation of a AmsHan sensor."""
 
+    _attr_has_entity_name = True
     _attr_should_poll = False
 
     def __init__(
@@ -322,9 +302,9 @@ class AmsHanEntity(SensorEntity):
             else scale_factor
         )
         self._config_entry_id = config_entry.entry_id
-
         manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
+
         if meter_info.meter_id:
             self._attr_unique_id = (
                 f"{meter_info.manufacturer}-{meter_info.meter_id}-"

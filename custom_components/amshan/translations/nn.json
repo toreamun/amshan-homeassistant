@@ -65,5 +65,66 @@
     "error": {
       "invalid_scale_factor": "Må vere eit tal over 0"
     }
+  },
+  "entity": {
+    "sensor": {
+      "meter_id": {
+        "name": "Målar-ID"
+      },
+      "meter_manufacturer": {
+        "name": "Målarprodusent"
+      },
+      "meter_manufacturer_id": {
+        "name": "Målarprodusent-ID"
+      },
+      "meter_type": {
+        "name": "Målartype"
+      },
+      "list_ver_id": {
+        "name": "OBIS-listeversjon"
+      },
+      "active_power_import": {
+        "name": "Aktiv effekt import (Q1+Q4)"
+      },
+      "active_power_export": {
+        "name": "Aktiv effekt eksport (Q2+Q3)"
+      },
+      "reactive_power_import": {
+        "name": "Reaktiv effekt import (Q1+Q2)"
+      },
+      "reactive_power_export": {
+        "name": "Reaktiv effekt eksport (Q3+Q4)"
+      },
+      "current_l1": {
+        "name": "Straum fase L1"
+      },
+      "current_l2": {
+        "name": "Straum fase L2"
+      },
+      "current_l3": {
+        "name": "Straum fase L3"
+      },
+      "voltage_l1": {
+        "name": "Spenning fase L1"
+      },
+      "voltage_l2": {
+        "name": "Spenning fase L2"
+      },
+      "voltage_l3": {
+        "name": "Spenning fase L3"
+      },
+      "active_power_import_total": {
+        "name": "Akkumulert aktiv energi import per time (A+) (Q1+Q4)"
+      },
+      "active_power_export_total": {
+        "name": "Akkumulert aktiv energi eksport per time (A-) (Q2+Q3)"
+      },
+      "reactive_power_import_total": {
+        "name": "Akkumulert reaktiv energi import per time (R+) (Q1+Q2)"
+      },
+      "reactive_power_export_total": {
+        "name": "Akkumulert reaktiv energi eksport per time (R-) (Q3+Q4)"
+      }
+    }
   }
 }
