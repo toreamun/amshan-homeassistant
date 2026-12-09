@@ -332,7 +332,6 @@ async def test_scale_factor_that_cannot_be_a_ratio_is_not_used(
     assert_no_errors(caplog)
 
 
-@pytest.mark.xfail(reason="Energy is rounded to 0.01 kWh", strict=True)
 async def test_energy_keeps_whole_watt_hours(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -349,7 +348,7 @@ async def test_energy_keeps_whole_watt_hours(
     assert entity_id is not None
     state = hass.states.get(entity_id)
     assert state is not None
-    assert state.state == "11022.844"
+    assert state.state == AIDON_REACTIVE_IMPORT_STATE == "11022.844"
 
 
 # Decimals shown by default, by unit, as Home Assistant shows them for the device
@@ -357,7 +356,6 @@ async def test_energy_keeps_whole_watt_hours(
 DISPLAY_PRECISION = {"W": 0, "var": 0, "A": 2, "V": 0, "kWh": 2, "kvarh": 2}
 
 
-@pytest.mark.xfail(reason="Reactive energy has no display precision", strict=True)
 @pytest.mark.parametrize("fixture", [AIDON_HOURLY, KAIFA_LONG])
 async def test_suggested_display_precision(
     hass: HomeAssistant,

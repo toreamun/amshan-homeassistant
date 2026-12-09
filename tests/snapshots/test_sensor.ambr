@@ -233,7 +233,7 @@
           'unit_of_measurement': 'kWh',
         }),
         'entity_category': None,
-        'state': '44547.04',
+        'state': '44547.043',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_power_import_total",
       }),
       'sensor.aidon_current_l1': dict({
@@ -299,7 +299,7 @@
           'unit_of_measurement': 'kvarh',
         }),
         'entity_category': None,
-        'state': '2263.86',
+        'state': '2263.855',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export_total",
       }),
       'sensor.aidon_reactive_power_import': dict({
@@ -323,7 +323,7 @@
           'unit_of_measurement': 'kvarh',
         }),
         'entity_category': None,
-        'state': '11022.84',
+        'state': '11022.844',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total",
       }),
       'sensor.aidon_voltage_l1': dict({
