@@ -288,6 +288,8 @@ async def async_setup_entry(
 class AmsHanEntity(SensorEntity):
     """Representation of a AmsHan sensor."""
 
+    _attr_should_poll = False
+
     def __init__(
         self,
         entity_description: AmsHanSensorEntityDescription,
@@ -314,21 +316,40 @@ class AmsHanEntity(SensorEntity):
 
         self.entity_description: AmsHanSensorEntityDescription = entity_description
         self._measure_data = measure_data
-        self._meter_info = meter_info
         self._scale_factor = (
             int(scale_factor)
             if scale_factor == math.floor(scale_factor)
             else scale_factor
         )
         self._config_entry_id = config_entry.entry_id
+
+        manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
+        self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
+        if meter_info.meter_id:
+            self._attr_unique_id = (
+                f"{meter_info.manufacturer}-{meter_info.meter_id}-"
+                f"{entity_description.key}"
+            )
+        else:
+            # The set is written as in existing unique ids, such as "{'Aidon'}None"
+            manufacturer_set = {meter_info.manufacturer_id or meter_info.manufacturer}
+            self._attr_unique_id = (
+                f"CEID-{config_entry.entry_id}-"
+                f"{manufacturer_set}{meter_info.type_id}"
+                f"-{entity_description.key}"
+            )
+
         stored = config_entry.data.get(CONF_METER_INFO)
-        self._device_meter_info = (
+        info = (
             MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else meter_info
         )
-
-        manufacturer = self._meter_info.manufacturer or self._meter_info.manufacturer_id
-        self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
-        self._unique_id: str | None = None
+        self._attr_device_info = DeviceInfo(
+            name=info.name,
+            identifiers={(DOMAIN, meter_info.unique_id or config_entry.entry_id)},
+            manufacturer=info.manufacturer or info.manufacturer_id,
+            model=info.type or info.type_id,
+            serial_number=info.meter_id,
+        )
 
     @staticmethod
     def is_measure_id_supported(measure_id: str) -> bool:
@@ -338,6 +359,7 @@ class AmsHanEntity(SensorEntity):
     @override
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
+        await super().async_added_to_hass()
 
         @callback
         def on_new_measure(
@@ -385,33 +407,6 @@ class AmsHanEntity(SensorEntity):
 
     @property
     @override
-    def should_poll(self) -> bool:
-        """Return False since updates are pushed from this sensor."""
-        return False
-
-    @property
-    @override
-    def unique_id(self) -> str | None:
-        """Return the unique id."""
-        if self._unique_id is None:
-            if self._meter_info.meter_id:
-                self._unique_id = (
-                    f"{self._meter_info.manufacturer}-{self._meter_info.meter_id}-"
-                    f"{self.measure_id}"
-                )
-            else:
-                manufacturer = {
-                    self._meter_info.manufacturer_id or self._meter_info.manufacturer
-                }
-                self._unique_id = (
-                    f"CEID-{self._config_entry_id}-"
-                    f"{manufacturer}{self._meter_info.type_id}"
-                    f"-{self.measure_id}"
-                )
-        return self._unique_id
-
-    @property
-    @override
     def native_value(self) -> str | int | float | None:
         """Return the native value of the entity."""
         measure = self._measure_data.get(self.measure_id)
@@ -439,24 +434,6 @@ class AmsHanEntity(SensorEntity):
             )
 
         return measure
-
-    @property
-    @override
-    def device_info(self) -> DeviceInfo:
-        """Return device specific attributes."""
-        info = self._device_meter_info
-        return DeviceInfo(
-            name=info.name,
-            identifiers={
-                (
-                    DOMAIN,
-                    self._meter_info.unique_id or self._config_entry_id,
-                )
-            },
-            manufacturer=info.manufacturer or info.manufacturer_id,
-            model=info.type or info.type_id,
-            serial_number=info.meter_id,
-        )
 
 
 class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
@@ -701,7 +678,7 @@ class MeterMeasureProcessor:
             "Register new entities for measures: %s",
             new_measures,
         )
-        self._async_add_entities(list(entities), update_before_add=True)
+        self._async_add_entities(entities)
 
     def _store_meter_info(self, meter_info: MeterInfo) -> None:
         """Store the meter info in an entry from a version that did not store it.
