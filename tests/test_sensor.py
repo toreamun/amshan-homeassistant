@@ -520,11 +520,6 @@ async def test_unique_id_is_kept(
     assert not entity.should_poll
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Home Assistant removes the sensor and adds it again, as the classes "
-    "have no async_entity_id_changed",
-)
 @pytest.mark.usefixtures("mock_meter_connection")
 @pytest.mark.parametrize(
     ("key", "value"),

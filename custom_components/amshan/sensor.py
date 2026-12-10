@@ -383,6 +383,16 @@ class AmsHanEntity(SensorEntity):
             )
         )
 
+    @callback
+    @override
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the entity when its entity id changes.
+
+        Defining the hook lets Home Assistant change the id in place. Nothing here
+        depends on the entity id, so there is nothing to move.
+        """
+        super().async_entity_id_changed(old_entity_id)
+
     @property
     def measure_id(self) -> str:
         """Return the measure_id handled by this entity."""
@@ -458,6 +468,19 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
             self._restored_last_state = None
 
         await super().async_added_to_hass()
+
+    @callback
+    @override
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the entity when its entity id changes, as the base class does.
+
+        Home Assistant removes and adds again an entity of a custom integration
+        unless each of its classes that defines async_added_to_hass, or another
+        add or remove hook, has this hook itself or in a subclass. That fallback
+        can be removed in Home Assistant 2027.11, and this override when the
+        oldest supported version no longer has it.
+        """
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     @override
