@@ -322,12 +322,6 @@ async def test_entries_do_not_update_each_others_sensors(
     assert_no_errors(caplog)
 
 
-RESTORED_AS_NATIVE = pytest.mark.xfail(
-    strict=True,
-    reason="An hourly sensor restores the shown value as if it were in the native unit",
-)
-
-
 def _register_kamstrup_entity(
     entity_registry: er.EntityRegistry, key: str, shown_unit: str
 ) -> str:
@@ -350,16 +344,8 @@ def _register_kamstrup_entity(
     ("key", "native_unit", "shown_unit", "shown_value"),
     [
         ("active_power_import_total", "kWh", "kWh", 1500.25),
-        pytest.param(
-            "active_power_import_total", "kWh", "Wh", 1500250, marks=RESTORED_AS_NATIVE
-        ),
-        pytest.param(
-            "reactive_power_import_total",
-            "kvarh",
-            "varh",
-            1500250,
-            marks=RESTORED_AS_NATIVE,
-        ),
+        ("active_power_import_total", "kWh", "Wh", 1500250),
+        ("reactive_power_import_total", "kvarh", "varh", 1500250),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -398,11 +384,43 @@ async def test_hourly_value_restored_in_the_shown_unit(
 
 
 @pytest.mark.parametrize(
+    "stored",
+    [
+        # Stored in another native unit than the sensor has
+        {"native_value": 1500250, "native_unit_of_measurement": "Wh"},
+        # Not a value a sensor can have
+        {"native_value": True, "native_unit_of_measurement": "kWh"},
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_stored_that_cannot_be_shown_is_not_used(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    stored: dict[str, Any],
+) -> None:
+    """A stored value that is not a number in the native unit is not restored."""
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = _register_kamstrup_entity(
+        entity_registry, "active_power_import_total", "kWh"
+    )
+    mock_restore_cache_with_extra_data(
+        hass, [(State(entity_id, "1500.25", {"unit_of_measurement": "kWh"}), stored)]
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert hass.states.get(entity_id).state == "unknown"
+
+
+@pytest.mark.parametrize(
     ("shown_unit", "stored_state", "expected"),
     [
         ("kWh", "1500.25", "1500.25"),
         # The shown value cannot be read as the native value
-        pytest.param("Wh", "1500250", "unknown", marks=RESTORED_AS_NATIVE),
+        ("Wh", "1500250", "unknown"),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
