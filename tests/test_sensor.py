@@ -16,10 +16,19 @@ from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.amshan import MeterInfo
-from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR
-from custom_components.amshan.sensor import SENSOR_TYPES, AmsHanEntity
+from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR, DOMAIN
+from custom_components.amshan.sensor import (
+    SENSOR_TYPES,
+    SIGNAL_AVAILABILITY,
+    AmsHanEntity,
+)
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    dispatcher,
+    entity_platform,
+    entity_registry as er,
+)
 
 from . import (
     AIDON_HOURLY,
@@ -509,3 +518,60 @@ async def test_unique_id_is_kept(
     assert entity.unique_id == unique_id
     # The meter pushes its data, so Home Assistant must not poll the sensor
     assert not entity.should_poll
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Home Assistant removes the sensor and adds it again, as the classes "
+    "have no async_entity_id_changed",
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("active_power_import", "396"), ("active_power_import_total", "1234.567")],
+)
+async def test_new_entity_id_is_taken_in_place(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    value: str,
+) -> None:
+    """A sensor given a new entity id keeps its value and signals, not added again.
+
+    The hourly sensor shows a value restored within the hour, as the frame has no
+    hourly list.
+    """
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = f"sensor.kamstrup_{key}"
+    if key.endswith("_total"):
+        # The frame has no hourly list, so the hourly sensor shows this value
+        state = State(entity_id, value, {"unit_of_measurement": "kWh"})
+        mock_restore_cache(hass, [state])
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+    assert hass.states.get(entity_id).state == value
+    entity = entity_platform.async_get_platforms(hass, DOMAIN)[0].entities[entity_id]
+    removed: list[bool] = []
+    entity.async_on_remove(lambda: removed.append(True))
+
+    entity_registry.async_update_entity(entity_id, new_entity_id=f"{entity_id}_new")
+    await hass.async_block_till_done()
+
+    assert not removed
+    assert hass.states.get(entity_id) is None
+    assert hass.states.get(f"{entity_id}_new").state == value
+
+    # The signals of the entry still reach the sensor under its new id
+    dispatcher.async_dispatcher_send(
+        hass,
+        SIGNAL_AVAILABILITY.format(entry.entry_id),
+        False,  # noqa: FBT003
+    )
+    await hass.async_block_till_done()
+
+    assert_no_errors(caplog)
+    assert hass.states.get(entity_id) is None
+    assert hass.states.get(f"{entity_id}_new").state == "unavailable"
