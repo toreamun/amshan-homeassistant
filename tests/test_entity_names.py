@@ -1,7 +1,6 @@
 """Tests of entity names, entity ids, icons and their translations."""
 
 import json
-from pathlib import Path
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -15,9 +14,8 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import UNDEFINED
 
-from . import AIDON_HOURLY, async_receive, async_setup_tcp_entry
+from . import AIDON_HOURLY, COMPONENT, async_receive, async_setup_tcp_entry
 
-COMPONENT = Path(__file__).parents[1] / "custom_components/amshan"
 LANGUAGES = ["en", "nb", "nn", "sv"]
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 

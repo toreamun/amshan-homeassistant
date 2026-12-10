@@ -1,6 +1,7 @@
 """Tests for the AMS HAN meter integration."""
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from han import hdlc
@@ -15,6 +16,9 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from homeassistant.core import HomeAssistant
+
+# The folder of the integration
+COMPONENT = Path(__file__).parents[1] / "custom_components/amshan"
 
 # A long Aidon frame with the hourly list, and the reactive import energy sensor it
 # makes. The fixed config entry id is part of the unique id for this meter.

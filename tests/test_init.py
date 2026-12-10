@@ -31,7 +31,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
-from . import assert_no_errors, async_receive, frames, read_fixture_bytes, tcp_data
+from . import (
+    COMPONENT,
+    assert_no_errors,
+    async_receive,
+    frames,
+    read_fixture_bytes,
+    tcp_data,
+)
 from .test_metercon import SERIAL_CONFIG
 
 
@@ -205,7 +212,7 @@ async def test_reload_keeps_entities(
 
 def _manifest() -> dict[str, Any]:
     """Return the manifest of the integration."""
-    path = Path(__file__).parents[1] / "custom_components/amshan/manifest.json"
+    path = COMPONENT / "manifest.json"
     manifest: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return manifest
 
