@@ -18,6 +18,7 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.amshan import MeterInfo
 from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR, DOMAIN
 from custom_components.amshan.sensor import (
+    PARALLEL_UPDATES,
     SENSOR_TYPES,
     SIGNAL_AVAILABILITY,
     AmsHanEntity,
@@ -518,6 +519,11 @@ async def test_unique_id_is_kept(
     assert entity.unique_id == unique_id
     # The meter pushes its data, so Home Assistant must not poll the sensor
     assert not entity.should_poll
+
+
+def test_sensor_platform_does_not_limit_parallel_updates() -> None:
+    """The meter pushes its data, so updates of the sensors are not limited."""
+    assert PARALLEL_UPDATES == 0
 
 
 @pytest.mark.usefixtures("mock_meter_connection")

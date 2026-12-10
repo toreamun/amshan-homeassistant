@@ -43,6 +43,9 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+# No limit: the meter pushes its data, and the sensors have no update or action
+PARALLEL_UPDATES = 0
+
 
 # Signals per config entry, formatted with the entry id. A meter id cannot tell the
 # meters apart, as meters that do not send one would share the signal.
