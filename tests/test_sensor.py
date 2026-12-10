@@ -12,7 +12,11 @@ from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+    mock_restore_cache_with_extra_data,
+)
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.amshan import MeterInfo
@@ -324,30 +328,10 @@ RESTORED_AS_NATIVE = pytest.mark.xfail(
 )
 
 
-@pytest.mark.parametrize(
-    ("key", "shown_unit", "shown_value"),
-    [
-        ("active_power_import_total", "kWh", 1500.25),
-        pytest.param(
-            "active_power_import_total", "Wh", 1500250, marks=RESTORED_AS_NATIVE
-        ),
-        pytest.param(
-            "reactive_power_import_total", "varh", 1500250, marks=RESTORED_AS_NATIVE
-        ),
-    ],
-)
-@pytest.mark.usefixtures("mock_meter_connection")
-async def test_hourly_value_restored_in_the_shown_unit(
-    hass: HomeAssistant,
-    entity_registry: er.EntityRegistry,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
-    key: str,
-    shown_unit: str,
-    shown_value: float,
-) -> None:
-    """A value restored within the hour shows as before, in the unit users chose."""
-    freezer.move_to("2026-12-08 12:30:00+00:00")
+def _register_kamstrup_entity(
+    entity_registry: er.EntityRegistry, key: str, shown_unit: str
+) -> str:
+    """Register an hourly sensor, shown in a unit users chose."""
     entity_id = f"sensor.kamstrup_{key}"
     entity_registry.async_get_or_create(
         "sensor",
@@ -359,9 +343,47 @@ async def test_hourly_value_restored_in_the_shown_unit(
         entity_registry.async_update_entity_options(
             entity_id, "sensor", {"unit_of_measurement": shown_unit}
         )
-    mock_restore_cache(
+    return entity_id
+
+
+@pytest.mark.parametrize(
+    ("key", "native_unit", "shown_unit", "shown_value"),
+    [
+        ("active_power_import_total", "kWh", "kWh", 1500.25),
+        pytest.param(
+            "active_power_import_total", "kWh", "Wh", 1500250, marks=RESTORED_AS_NATIVE
+        ),
+        pytest.param(
+            "reactive_power_import_total",
+            "kvarh",
+            "varh",
+            1500250,
+            marks=RESTORED_AS_NATIVE,
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_restored_in_the_shown_unit(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    native_unit: str,
+    shown_unit: str,
+    shown_value: float,
+) -> None:
+    """A value restored within the hour shows as before, in the unit users chose."""
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = _register_kamstrup_entity(entity_registry, key, shown_unit)
+    mock_restore_cache_with_extra_data(
         hass,
-        [State(entity_id, str(shown_value), {"unit_of_measurement": shown_unit})],
+        [
+            (
+                State(entity_id, str(shown_value), {"unit_of_measurement": shown_unit}),
+                {"native_value": 1500.25, "native_unit_of_measurement": native_unit},
+            )
+        ],
     )
     freezer.move_to("2026-12-08 12:40:00+00:00")
     entry = await async_setup_tcp_entry(hass)
@@ -373,6 +395,46 @@ async def test_hourly_value_restored_in_the_shown_unit(
     assert state is not None
     assert state.attributes.get("unit_of_measurement") == shown_unit
     assert float(state.state) == pytest.approx(shown_value, abs=0.001)
+
+
+@pytest.mark.parametrize(
+    ("shown_unit", "stored_state", "expected"),
+    [
+        ("kWh", "1500.25", "1500.25"),
+        # The shown value cannot be read as the native value
+        pytest.param("Wh", "1500250", "unknown", marks=RESTORED_AS_NATIVE),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_stored_by_an_older_version(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    shown_unit: str,
+    stored_state: str,
+    expected: str,
+) -> None:
+    """A state stored without the native value is used only in the native unit.
+
+    Versions before stored only the state, which is in the unit users chose.
+    """
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = _register_kamstrup_entity(
+        entity_registry, "active_power_import_total", shown_unit
+    )
+    mock_restore_cache(
+        hass, [State(entity_id, stored_state, {"unit_of_measurement": shown_unit})]
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert_no_errors(caplog)
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == expected
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
