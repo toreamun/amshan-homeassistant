@@ -30,6 +30,7 @@ from homeassistant.helpers import (
     entity_platform,
     entity_registry as er,
 )
+from homeassistant.util import dt as dt_util
 
 from . import (
     AIDON_HOURLY,
@@ -231,6 +232,60 @@ async def test_hourly_sensor_does_not_restore_unavailable(
 
     assert_no_errors(caplog)
     assert hass.states.get("sensor.kaifa_active_power_import_total").state == "unknown"
+
+
+REPORTED_NOT_UPDATED = pytest.mark.xfail(
+    strict=True,
+    reason="The hourly sensor checks when the value last changed, not when it came",
+)
+
+
+@pytest.mark.parametrize(
+    ("last_reported", "expected"),
+    [
+        # The register came this hour with the value it had last hour
+        pytest.param(
+            "2026-12-08 12:00:10+00:00", "1500.25", marks=REPORTED_NOT_UPDATED
+        ),
+        # The last register came last hour
+        ("2026-12-08 11:00:10+00:00", "unknown"),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_restored_when_reported_this_hour(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    last_reported: str,
+    expected: str,
+) -> None:
+    """An hourly value is restored when it came this hour, also if it did not change.
+
+    Home Assistant changes last_updated only when the value changes, as for a
+    register of reactive or exported energy that stands still.
+    """
+    entity_id = "sensor.kamstrup_active_power_import_total"
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                entity_id,
+                "1500.25",
+                {"unit_of_measurement": "kWh"},
+                last_updated=dt_util.parse_datetime("2026-12-08 11:00:10+00:00"),
+                last_reported=dt_util.parse_datetime(last_reported),
+            )
+        ],
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert_no_errors(caplog)
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == expected
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
