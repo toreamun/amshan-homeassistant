@@ -12,6 +12,7 @@ from han import autodecoder, common as han_type, obis_map
 
 from homeassistant import const as ha_const
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -27,7 +28,7 @@ from homeassistant.const import (
     UnitOfReactivePower,
 )
 from homeassistant.core import HomeAssistant, State, callback
-from homeassistant.helpers import dispatcher, restore_state
+from homeassistant.helpers import dispatcher
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
 from homeassistant.util.signal_type import SignalTypeFormat
@@ -432,7 +433,7 @@ class AmsHanEntity(SensorEntity):
         return measure
 
 
-class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
+class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     """Representation of a AmsHan sensor each hour."""
 
     def __init__(
@@ -452,6 +453,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
             config_entry,
         )
         self._restored_last_state: State | None = None
+        self._restored_value: str | int | float | None = None
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -469,6 +471,12 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
                 self._restored_last_state.state,
             )
             self._restored_last_state = None
+        if self._restored_last_state is not None:
+            self._restored_value = await self._async_restored_native_value(
+                self._restored_last_state
+            )
+            if self._restored_value is None:
+                self._restored_last_state = None
 
         await super().async_added_to_hass()
 
@@ -484,6 +492,30 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
         oldest supported version no longer has it.
         """
         super().async_entity_id_changed(old_entity_id)
+
+    async def _async_restored_native_value(
+        self, last_state: State
+    ) -> str | int | float | None:
+        """Return the stored native value, or the state if in the native unit.
+
+        The state is in the unit users chose. Versions before stored only the state.
+        """
+        data = await self.async_get_last_sensor_data()
+        if data is None:
+            unit = last_state.attributes.get(ha_const.ATTR_UNIT_OF_MEASUREMENT)
+            return last_state.state if unit == self.native_unit_of_measurement else None
+        if data.native_unit_of_measurement != self.native_unit_of_measurement:
+            _LOGGER.debug(
+                "Stored value of %s in %s, not %s, is not restored",
+                self.entity_id,
+                data.native_unit_of_measurement,
+                self.native_unit_of_measurement,
+            )
+            return None
+        value = data.native_value
+        if isinstance(value, str | int | float) and not isinstance(value, bool):
+            return value
+        return None
 
     @property
     @override
@@ -501,7 +533,7 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
                     self._restored_last_state.last_reported,
                     self.unique_id,
                 )
-                return self._restored_last_state.state
+                return self._restored_value
 
             _LOGGER.debug(
                 "Restored state from %s for sensor %s is too old to be used",
