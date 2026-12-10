@@ -1,0 +1,142 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration has no actions.
+  appropriate-polling:
+    status: exempt
+    comment: The meter pushes its data; nothing is polled.
+  brands: done
+  common-modules:
+    status: exempt
+    comment: >-
+      There is one platform and no coordinator, so the base entity stays in
+      sensor.py.
+  config-flow:
+    status: todo
+    comment: The fields of the setup steps have no data_description.
+  config-flow-test-coverage:
+    status: todo
+    comment: Not every branch of the config flow is tested.
+  dependency-transparency: done
+  docs-actions:
+    status: exempt
+    comment: The integration has no actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration has no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions:
+    status: done
+    comment: >-
+      The English README has the steps; the Norwegian README points to the
+      wiki.
+  docs-removal-instructions:
+    status: todo
+    comment: Neither README says how to remove the integration.
+  docs-triggers:
+    status: exempt
+    comment: The integration has no triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup:
+    status: todo
+    comment: >-
+      Only MQTT is checked at setup. A serial or network connection is set up
+      without a check, and is retried until data comes.
+  unique-config-entry:
+    status: todo
+    comment: >-
+      A meter that sends its meter id can only be added once. A meter that
+      does not send one can be added twice.
+
+  # Silver
+  action-exceptions:
+    status: exempt
+    comment: The integration has no actions.
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: todo
+    comment: >-
+      The English README describes the scale factor, but not its default or
+      the values it accepts. The Norwegian README does not describe it.
+  docs-installation-parameters:
+    status: todo
+    comment: >-
+      The English README names the connection types, but not every field of
+      the config flow.
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: >-
+      The meter and the serial and network connections need no credentials.
+      MQTT goes through the MQTT integration of Home Assistant.
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: todo
+    comment: Discovery is not implemented.
+  discovery-update-info:
+    status: todo
+    comment: Waits for discovery.
+  docs-data-update: done
+  docs-examples:
+    status: todo
+    comment: The README has no automation or dashboard examples.
+  docs-known-limitations:
+    status: todo
+    comment: >-
+      Some limitations are mentioned in the README, but they are not listed
+      together.
+  docs-supported-devices:
+    status: todo
+    comment: The README lists some readers, but not the supported meters.
+  docs-supported-functions:
+    status: todo
+    comment: The README does not list the sensors.
+  docs-troubleshooting:
+    status: todo
+    comment: >-
+      The README has advice on the serial port, but no troubleshooting
+      section.
+  docs-use-cases:
+    status: done
+    comment: Only the Norwegian README describes what the sensors can be used for.
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry is one meter, which is one device.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default:
+    status: todo
+    comment: No sensor is disabled by default, not even the diagnostic ones.
+  entity-translations: done
+  exception-translations:
+    status: todo
+    comment: The setup errors are not translated.
+  icon-translations: done
+  reconfiguration-flow:
+    status: todo
+    comment: The connection cannot be changed without adding the meter again.
+  repair-issues:
+    status: todo
+    comment: No problems are raised as repair issues.
+  stale-devices:
+    status: exempt
+    comment: Each config entry is one meter, removed with the entry.
+
+  # Platinum
+  async-dependency: done
+  inject-websession:
+    status: exempt
+    comment: The integration makes no HTTP requests.
+  strict-typing: done
