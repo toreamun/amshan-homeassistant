@@ -27,6 +27,12 @@
       },
       "reactive_power_export_total": {
         "default": "mdi:counter"
+      },
+      "active_energy_import_estimated": {
+        "default": "mdi:counter"
+      },
+      "active_energy_export_estimated": {
+        "default": "mdi:counter"
       }
     }
   }

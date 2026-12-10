@@ -29,3 +29,9 @@ CONF_TCP_PORT = ha_const.CONF_PORT
 CONF_MQTT_TOPICS = "mqtt_topics"
 
 CONF_OPTIONS_SCALE_FACTOR = "scale_factor"
+
+# How often the live energy is written while the power comes, in seconds
+CONF_OPTIONS_LIVE_ENERGY_INTERVAL = "live_energy_interval"
+LIVE_ENERGY_INTERVAL_DEFAULT = 60
+LIVE_ENERGY_INTERVAL_MIN = 10
+LIVE_ENERGY_INTERVAL_MAX = 300

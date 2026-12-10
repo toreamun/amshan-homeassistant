@@ -26,6 +26,7 @@ from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
+    CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
@@ -130,8 +131,143 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
 
 
 def _suggested_scale_factor(result: ConfigFlowResult) -> Any:
-    [field] = result["data_schema"].schema
+    return _suggested(result, CONF_OPTIONS_SCALE_FACTOR)
+
+
+def _suggested(result: ConfigFlowResult, key: str) -> Any:
+    [field] = [x for x in result["data_schema"].schema if str(x) == key]
     return (field.description or {}).get("suggested_value")
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_options_flow_changes_live_energy_interval(hass: HomeAssistant) -> None:
+    """The live energy is written every 60 s, unless another interval is stored."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={CONF_OPTIONS_SCALE_FACTOR: 2.0},
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 60
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_OPTIONS_SCALE_FACTOR: 2.0,
+            CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30,
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {
+        CONF_OPTIONS_SCALE_FACTOR: 2.0,
+        CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30,
+    }
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 30
+
+
+@pytest.mark.parametrize("interval", [9, 301])
+async def test_options_flow_rejects_live_energy_interval_out_of_range(
+    hass: HomeAssistant, interval: int
+) -> None:
+    """The interval must be from 10 to 300 s, and the form shows the rejected value."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: interval},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {
+        CONF_OPTIONS_LIVE_ENERGY_INTERVAL: "invalid_live_energy_interval"
+    }
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == interval
+    assert entry.options == {}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_options_flow_rejects_live_energy_interval_with_decimals(
+    hass: HomeAssistant,
+) -> None:
+    """An interval with decimals is rejected, not cut to whole seconds."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 10.9},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {
+        CONF_OPTIONS_LIVE_ENERGY_INTERVAL: "invalid_live_energy_interval"
+    }
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 10.9
+    assert entry.options == {}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_options_flow_stores_a_whole_interval_as_whole_seconds(
+    hass: HomeAssistant,
+) -> None:
+    """An interval given as 20.0 is stored as 20."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 20.0},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    interval = entry.options[CONF_OPTIONS_LIVE_ENERGY_INTERVAL]
+    assert interval == 20
+    assert type(interval) is int
+
+
+@pytest.mark.parametrize(
+    ("scale_factor", "interval", "error_key"),
+    [
+        (0.0, 120, CONF_OPTIONS_SCALE_FACTOR),
+        (2.0, 5, CONF_OPTIONS_LIVE_ENERGY_INTERVAL),
+    ],
+)
+async def test_options_flow_shows_both_values_again_after_an_error(
+    hass: HomeAssistant, scale_factor: float, interval: int, error_key: str
+) -> None:
+    """After an error in one field, the form shows what was given in both."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={
+            CONF_OPTIONS_SCALE_FACTOR: 40.0,
+            CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_OPTIONS_SCALE_FACTOR: scale_factor,
+            CONF_OPTIONS_LIVE_ENERGY_INTERVAL: interval,
+        },
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert list(result["errors"]) == [error_key]
+    assert _suggested(result, CONF_OPTIONS_SCALE_FACTOR) == scale_factor
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == interval
 
 
 async def test_options_flow_keeps_scale_factor_when_field_is_omitted(
