@@ -6,12 +6,13 @@ from dataclasses import dataclass, replace
 import datetime as dt
 import logging
 import math
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 from han import autodecoder, common as han_type, obis_map
 
 from homeassistant import const as ha_const
 from homeassistant.components.sensor import (
+    DOMAIN as SENSOR_DOMAIN,
     RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
@@ -28,21 +29,38 @@ from homeassistant.const import (
     UnitOfReactivePower,
 )
 from homeassistant.core import HomeAssistant, State, callback
-from homeassistant.helpers import dispatcher
+from homeassistant.helpers import dispatcher, entity_registry as er, restore_state
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.event import async_track_utc_time_change
 from homeassistant.util import dt as dt_util
 from homeassistant.util.signal_type import SignalTypeFormat
 
-from . import AmsHanConfigEntry, MeasureData, MeterInfo, StopMessage, is_scale_factor
+from . import (
+    AmsHanConfigEntry,
+    MeasureData,
+    MeterInfo,
+    StopMessage,
+    is_scale_factor,
+    live_energy_interval,
+)
 from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
+from .live_energy import MAX_GAP, LiveEnergyEstimator
 from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
+
+# The live energy warns once when it has used no register for this long, whether they
+# are left out or do not come, as it then does not follow the meter
+NO_REGISTER_USED_WARNING = dt.timedelta(hours=3).total_seconds()
+
+# Power samples further apart than MAX_GAP this many times in a row: the live energy
+# warns that it only follows the hourly register. One gap is missing data.
+POWER_GAPS_WARNING = 3
 
 # No limit: the meter pushes its data, and the sensors have no update or action
 PARALLEL_UPDATES = 0
@@ -245,6 +263,44 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
 }
 
 
+@dataclass(frozen=True)
+class AmsHanLiveEnergyDescription(AmsHanSensorEntityDescription):
+    """A sensor with the energy as it is used, from the power and the register."""
+
+    device_class: SensorDeviceClass | None = SensorDeviceClass.ENERGY
+    native_unit_of_measurement: str | None = UnitOfEnergy.KILO_WATT_HOUR
+    state_class: SensorStateClass | None = SensorStateClass.TOTAL_INCREASING
+    suggested_display_precision: int | None = 2
+
+    power_key: str = ""
+    """The power that is integrated."""
+
+    register_key: str = ""
+    """The hourly register that corrects the integrated power."""
+
+
+# Long lists that all have the register before the live sensors are made disabled
+LISTS_WITH_REGISTER = 3
+
+LIVE_ENERGY_TYPES: dict[str, AmsHanLiveEnergyDescription] = {
+    sensor.register_key: sensor
+    for sensor in [
+        AmsHanLiveEnergyDescription(
+            key="active_energy_import_estimated",
+            translation_key="active_energy_import_estimated",
+            power_key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
+            register_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
+        ),
+        AmsHanLiveEnergyDescription(
+            key="active_energy_export_estimated",
+            translation_key="active_energy_export_estimated",
+            power_key=obis_map.FIELD_ACTIVE_POWER_EXPORT,
+            register_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
+        ),
+    ]
+}
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: AmsHanConfigEntry,
@@ -348,44 +404,44 @@ class AmsHanEntity(SensorEntity):
         """Run when entity about to be added to hass."""
         await super().async_added_to_hass()
 
-        @callback
-        def on_new_measure(
-            measure_data: MeasureData,
-        ) -> None:
-            if self.measure_id in measure_data:
-                self._measure_data = measure_data
-                if not self.available:
-                    # Written when available again, so no old value comes first
-                    return
-                if _LOGGER.isEnabledFor(logging.DEBUG):
-                    _LOGGER.debug(
-                        "Update sensor %s with state %s",
-                        self.unique_id,
-                        self.state,
-                    )
-                self.async_write_ha_state()
-
-        @callback
-        def on_availability(available: bool) -> None:  # noqa: FBT001
-            # Every sensor writes its state, also those not in the next message
-            self._attr_available = available
-            self.async_write_ha_state()
-
         # subscribe to update events for this config entry
         self.async_on_remove(
             dispatcher.async_dispatcher_connect(
                 self.hass,
                 SIGNAL_MEASURE.format(self._config_entry_id),
-                on_new_measure,
+                self._handle_measure,
             )
         )
         self.async_on_remove(
             dispatcher.async_dispatcher_connect(
                 self.hass,
                 SIGNAL_AVAILABILITY.format(self._config_entry_id),
-                on_availability,
+                self._handle_availability,
             )
         )
+
+    @callback
+    def _handle_measure(self, measure_data: MeasureData) -> None:
+        """Write the state when the list has the measure of this sensor."""
+        if self.measure_id in measure_data:
+            self._measure_data = measure_data
+            if not self.available:
+                # Written when available again, so no old value comes first
+                return
+            if _LOGGER.isEnabledFor(logging.DEBUG):
+                _LOGGER.debug(
+                    "Update sensor %s with state %s",
+                    self.unique_id,
+                    self.state,
+                )
+            self.async_write_ha_state()
+
+    @callback
+    def _handle_availability(self, available: bool) -> None:  # noqa: FBT001
+        """Write the state when data from the meter stops or comes again."""
+        # Every sensor writes its state, also those not in the next message
+        self._attr_available = available
+        self.async_write_ha_state()
 
     @callback
     @override
@@ -417,11 +473,7 @@ class AmsHanEntity(SensorEntity):
         if isinstance(measure, dt.datetime):
             return measure.isoformat()
 
-        if self.entity_description.scale is not None:
-            measure = measure * self.entity_description.scale
-
-        if self.entity_description.use_configured_scaling:
-            measure = measure * self._scale_factor
+        measure = self._scaled(self.entity_description, measure)
 
         if self.entity_description.decimals is not None:
             measure = (
@@ -430,6 +482,16 @@ class AmsHanEntity(SensorEntity):
                 else round(measure, self.entity_description.decimals)
             )
 
+        return measure
+
+    def _scaled(
+        self, description: AmsHanSensorEntityDescription, measure: float
+    ) -> float:
+        """Return a number from a list in the unit of the sensor it describes."""
+        if description.scale is not None:
+            measure = measure * description.scale
+        if description.use_configured_scaling:
+            measure = measure * self._scale_factor
         return measure
 
 
@@ -555,6 +617,275 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
 
 
+def _finite(value: object) -> float | None:
+    """Return a stored number that can be energy or a time, else None."""
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        number = float(value)
+        if math.isfinite(number):
+            return number
+    return None
+
+
+def _is_timestamp(value: float | None) -> bool:
+    """Return whether a stored number can be shown as a time."""
+    if value is None:
+        return False
+    try:
+        dt_util.utc_from_timestamp(value)
+    except OverflowError, OSError, ValueError:
+        return False
+    return True
+
+
+class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
+    """The energy as it is used: the integrated power, corrected by each register."""
+
+    entity_description: AmsHanLiveEnergyDescription
+
+    def __init__(
+        self,
+        entity_description: AmsHanLiveEnergyDescription,
+        measure_data: MeasureData,
+        scale_factor: float,
+        meter_info: MeterInfo,
+        config_entry: AmsHanConfigEntry,
+    ) -> None:
+        """Initialize AmsHanLiveEnergyEntity class.
+
+        Enabled by default only when the list it is made from has no register.
+        With the register in each list, the register sensor is already in the hour
+        it was used.
+        """
+        super().__init__(
+            entity_description, measure_data, scale_factor, meter_info, config_entry
+        )
+        self._attr_entity_registry_enabled_default = (
+            entity_description.register_key not in measure_data
+        )
+        # How often the value is written while the power comes. The statistics only
+        # need the writes before each five minutes and at each register.
+        self._write_interval = live_energy_interval(config_entry.options)
+        self._estimator = LiveEnergyEstimator()
+        self._value: float | None = None
+        self._last_write = 0.0
+        # When a register was last used, or the sensor was added, and whether no
+        # register used since was warned about
+        self._register_used: float | None = None
+        self._last_register: float | None = None
+        self._warned_no_register = False
+        # The gaps in a row in the power, to warn once
+        self._power_gaps = 0
+        self._warned_power_gaps = False
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Restore the last value and follow the power and the register."""
+        # Restored before the lists are followed, so none comes before it
+        await self._async_restore()
+        await super().async_added_to_hass()
+        # Also warned when no register comes at all
+        self._register_used = dt_util.utcnow().timestamp()
+
+        @callback
+        def before_period_ends(now: dt.datetime) -> None:
+            # The statistics take the last state of each five minutes, so the value
+            # just before the end puts the energy in the period it was used
+            if self.available:
+                # Also when no register comes at all any more
+                self._warn_if_no_register_used(now.timestamp())
+                self._write(now.timestamp())
+
+        self.async_on_remove(
+            async_track_utc_time_change(
+                self.hass,
+                before_period_ends,
+                minute=list(range(4, 60, 5)),
+                second=59,
+            )
+        )
+
+    @callback
+    @override
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Keep the entity when its entity id changes; see AmsHanHourlyEntity."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
+    @override
+    def _handle_measure(self, measure_data: MeasureData) -> None:
+        """Add the power and the register, and write the value when it is time."""
+        now = dt_util.utcnow().timestamp()
+        description = self.entity_description
+        power = measure_data.get(description.power_key)
+        if isinstance(power, int | float):
+            power_description = SENSOR_TYPES[description.power_key]
+            watts = self._scaled(power_description, power)
+            gap = self._estimator.add_power(now, watts)
+            # A sample that is not a number is left out, and ends no gaps
+            if math.isfinite(watts):
+                self._follow_power_gaps(gap)
+        used = False
+        register = measure_data.get(description.register_key)
+        if isinstance(register, int | float):
+            register_description = SENSOR_TYPES[description.register_key]
+            kwh = self._scaled(register_description, register)
+            used = self._estimator.add_register(now, kwh)
+            self._follow_register_use(now, kwh, used=used)
+        if self.available and (used or now - self._last_write >= self._write_interval):
+            shown = self._value
+            self._write(now)
+            if shown is not None and self._value is not None and self._value < shown:
+                _LOGGER.info(
+                    "%s follows a new or reset meter, from %s to %s kWh",
+                    self.entity_id,
+                    shown,
+                    self._value,
+                )
+
+    def _follow_power_gaps(self, gap: float | None) -> None:
+        """Warn once when the power comes too seldom to be integrated."""
+        self._power_gaps = self._power_gaps + 1 if gap is not None else 0
+        if self._power_gaps < POWER_GAPS_WARNING or self._warned_power_gaps:
+            return
+        self._warned_power_gaps = True
+        _LOGGER.warning(
+            "Power for %s comes only every %.0f s, further apart than the %.0f s it "
+            "is integrated over: between the hourly readings it does not follow use",
+            self.entity_id,
+            gap,
+            MAX_GAP,
+        )
+
+    def _follow_register_use(self, now: float, kwh: float, *, used: bool) -> None:
+        """Log a register left out, and warn once when none is used for long."""
+        self._last_register = kwh
+        if used:
+            if self._warned_no_register:
+                _LOGGER.info("Readings used again for %s", self.entity_id)
+            self._register_used = now
+            self._warned_no_register = False
+            return
+        _LOGGER.debug(
+            "Reading %s kWh for %s left out, or waiting for the next",
+            kwh,
+            self.entity_id,
+        )
+        self._warn_if_no_register_used(now)
+
+    def _warn_if_no_register_used(self, now: float) -> None:
+        """Warn once when no register is used for long, left out or not coming."""
+        if (
+            self._register_used is None
+            or self._warned_no_register
+            or now - self._register_used < NO_REGISTER_USED_WARNING
+        ):
+            return
+        self._warned_no_register = True
+        since = dt_util.utc_from_timestamp(self._register_used).isoformat()
+        if self._last_register is None:
+            _LOGGER.warning(
+                "No reading for %s since %s: it does not follow the meter",
+                self.entity_id,
+                since,
+            )
+            return
+        _LOGGER.warning(
+            "No reading used for %s since %s, the last %s kWh: it no longer "
+            "follows the meter. The sensor with the hourly reading shows the meter",
+            self.entity_id,
+            since,
+            self._last_register,
+        )
+
+    @callback
+    @override
+    def _handle_availability(self, available: bool) -> None:
+        """Stop integrating while data is missing, and write the state."""
+        self._attr_available = available
+        if not available:
+            self._estimator.mark_gap()
+        self._write(dt_util.utcnow().timestamp())
+
+    async def _async_restore(self) -> None:
+        extra = await self.async_get_last_extra_data()
+        stored = extra.as_dict() if extra is not None else {}
+        shown = _finite(stored.get("shown"))
+        if shown is None:
+            return
+        scale_factor = _finite(stored.get("scale_factor"))
+        if scale_factor is not None and scale_factor != self._scale_factor:
+            # The register is followed from the next reading, as its sensor is
+            _LOGGER.info(
+                "%s starts again from the next reading, as the scale factor changed "
+                "from %s to %s",
+                self.entity_id,
+                scale_factor,
+                self._scale_factor,
+            )
+            return
+        register = _finite(stored.get("register"))
+        register_time = _finite(stored.get("register_time"))
+        if register is None or not _is_timestamp(register_time):
+            register_time = None
+        self._estimator.restore(shown, register, register_time)
+        # The first state, written when the entity is added, before any list
+        self._value = round(shown, 3)
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> restore_state.RestoredExtraData:
+        """Return what is needed to go on after a restart, in the scale it is in.
+
+        Read when the states are stored, as at stop and reload: the value then has
+        the power since it was last written.
+        """
+        value = self._estimator.value(dt_util.utcnow().timestamp())
+        return restore_state.RestoredExtraData(
+            {
+                "shown": None if value is None else round(value, 3),
+                "register": self._estimator.register,
+                "register_time": self._estimator.register_time,
+                "scale_factor": float(self._scale_factor),
+            }
+        )
+
+    @property
+    @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the last reading used, and the time it is valid for.
+
+        The time is the whole hour, or when it came for a meter that sends it in each
+        list. The value follows the power from the reading, kept up to 10 Wh above it.
+        """
+        register = self._estimator.register
+        if register is None:
+            return None
+        register_time = self._estimator.register_time
+        return {
+            "last_reading": round(register, 3),
+            "last_reading_time": None
+            if register_time is None
+            else dt_util.utc_from_timestamp(register_time),
+        }
+
+    def _write(self, now: float) -> None:
+        """Compute the value at now once, and write it."""
+        if self.hass.is_stopping:
+            # The states are stored as the stop begins, so a value written after
+            # would be higher in the recorder than the one restored
+            return
+        self._last_write = now
+        value = self._estimator.value(now)
+        self._value = None if value is None else round(value, 3)
+        self.async_write_ha_state()
+
+    @property
+    @override
+    def native_value(self) -> float | None:
+        """Return the estimate when it was last written, in kWh."""
+        return self._value
+
+
 class MeterMeasureProcessor:
     """Process meter measures from queue and setup/update entities."""
 
@@ -571,6 +902,8 @@ class MeterMeasureProcessor:
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
         self._known_measures: set[str] = set()
+        # Long lists with the register, for each live sensor not yet made
+        self._lists_with_register: dict[str, int] = {}
         scale_factor = config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0)
         if not is_scale_factor(scale_factor):
             # Older versions stored 0 and infinity, which is read back as None
@@ -734,7 +1067,45 @@ class MeterMeasureProcessor:
                 if new_enitities:
                     self._add_entities(new_enitities)
 
-    def _add_entities(self, entities: list[AmsHanEntity]) -> None:
+            self._ensure_live_entities_are_created(measure_data)
+
+    def _ensure_live_entities_are_created(self, measure_data: MeasureData) -> None:
+        """Make the live sensors, enabled unless the register is in each list.
+
+        A list with the register may be the hourly list of a meter that sends other
+        lists without it, which is the meter the live sensors are for. New sensors
+        are made from the next list without the register, or disabled after a few
+        lists that all had it, as from P1 and Swedish meters. Enabled or not is kept
+        by Home Assistant from when an entity is first made, so one list must not
+        decide it. Sensors Home Assistant already has are made at once.
+        """
+        if self._meter_info is None:
+            return
+        registry = er.async_get(self._hass)
+        new_entities: list[AmsHanEntity] = []
+        for description in LIVE_ENERGY_TYPES.values():
+            if description.key in self._known_measures:
+                continue
+            entity = AmsHanLiveEnergyEntity(
+                description,
+                measure_data,
+                self._scale_factor,
+                self._meter_info,
+                self._config_entry,
+            )
+            known = entity.unique_id is not None and registry.async_get_entity_id(
+                SENSOR_DOMAIN, DOMAIN, entity.unique_id
+            )
+            if not known and description.register_key in measure_data:
+                lists = self._lists_with_register.get(description.key, 0) + 1
+                self._lists_with_register[description.key] = lists
+                if lists < LISTS_WITH_REGISTER:
+                    continue
+            new_entities.append(entity)
+        if new_entities:
+            self._add_entities(new_entities)
+
+    def _add_entities(self, entities: Sequence[AmsHanEntity]) -> None:
         new_measures = [x.measure_id for x in entities]
         self._known_measures.update(new_measures)
         _LOGGER.debug(

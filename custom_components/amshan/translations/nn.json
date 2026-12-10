@@ -55,15 +55,18 @@
     "step": {
       "init": {
         "data": {
-          "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)"
+          "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)",
+          "live_energy_interval": "Intervall for løpande energi (sekund)"
         },
         "data_description": {
-          "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Nokre slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Konfigurasjon → Tools → Statistics."
+          "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Nokre slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Konfigurasjon → Tools → Statistics.",
+          "live_energy_interval": "Kor ofte sensorane for løpande energi blir skrivne medan effekt blir motteken, frå 10 til 300 sekund. Dei blir òg skrivne rett før kvart femte minutt og når ei timeavlesing blir brukt, så intervallet endrar energistatistikken lite. Eit kortare intervall oppdaterer verdien som blir vist oftare, men lagrar fleire tilstandar."
         }
       }
     },
     "error": {
-      "invalid_scale_factor": "Må vere eit tal over 0"
+      "invalid_scale_factor": "Må vere eit tal over 0",
+      "invalid_live_energy_interval": "Må vere eit heilt tal frå 10 til 300"
     }
   },
   "entity": {
@@ -124,6 +127,28 @@
       },
       "reactive_power_export_total": {
         "name": "Akkumulert reaktiv eksportenergi (timeavlesing) (R-) (Q3+Q4)"
+      },
+      "active_energy_import_estimated": {
+        "name": "Akkumulert aktiv importenergi (løpande, estimert)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Siste avlesing"
+          },
+          "last_reading_time": {
+            "name": "Tidspunkt for siste avlesing"
+          }
+        }
+      },
+      "active_energy_export_estimated": {
+        "name": "Akkumulert aktiv eksportenergi (løpande, estimert)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Siste avlesing"
+          },
+          "last_reading_time": {
+            "name": "Tidspunkt for siste avlesing"
+          }
+        }
       }
     }
   }

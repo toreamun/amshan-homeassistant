@@ -5,7 +5,7 @@ import json
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.sensor import SENSOR_TYPES
+from custom_components.amshan.sensor import LIVE_ENERGY_TYPES, SENSOR_TYPES
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
@@ -18,6 +18,10 @@ from . import AIDON_HOURLY, COMPONENT, async_receive, async_setup_tcp_entry
 
 LANGUAGES = ["en", "nb", "nn", "sv"]
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+DESCRIPTIONS = {
+    description.key: description
+    for description in [*SENSOR_TYPES.values(), *LIVE_ENERGY_TYPES.values()]
+}
 
 
 def _translations(language: str) -> dict:
@@ -30,8 +34,8 @@ def _translations(language: str) -> dict:
 def test_every_sensor_has_a_translated_name(language: str) -> None:
     """Each sensor is named by its translation key, in every language."""
     names = _translations(language).get("entity", {}).get("sensor", {})
-    assert names.keys() == SENSOR_TYPES.keys()
-    for key, description in SENSOR_TYPES.items():
+    assert names.keys() == DESCRIPTIONS.keys()
+    for key, description in DESCRIPTIONS.items():
         assert description.translation_key == key
         assert description.name is UNDEFINED
         assert names[key]["name"]
@@ -42,7 +46,7 @@ def test_every_sensor_has_a_translated_name(language: str) -> None:
 def test_icons_are_in_icons_json() -> None:
     """Icons other than the default of the device class are in icons.json."""
     icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
-    assert all(description.icon is None for description in SENSOR_TYPES.values())
+    assert all(description.icon is None for description in DESCRIPTIONS.values())
     assert {
         key: icon["default"] for key, icon in icons["entity"]["sensor"].items()
     } == {
@@ -55,6 +59,8 @@ def test_icons_are_in_icons_json() -> None:
         "active_power_export_total": "mdi:counter",
         "reactive_power_import_total": "mdi:counter",
         "reactive_power_export_total": "mdi:counter",
+        "active_energy_import_estimated": "mdi:counter",
+        "active_energy_export_estimated": "mdi:counter",
     }
 
 
@@ -209,6 +215,30 @@ async def test_hourly_entity_is_named_in_the_language(
     state = hass.states.get("sensor.aidon_active_power_import_total")
     assert state is not None
     assert state.attributes["friendly_name"] == f"Aidon {name}"
+
+
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [
+        ("en", "Cumulative active import energy (live, estimated)"),
+        ("nb", "Akkumulert aktiv importenergi (løpende, estimert)"),
+        ("nn", "Akkumulert aktiv importenergi (løpande, estimert)"),
+        ("sv", "Ackumulerad aktiv energi uttag (löpande, uppskattad)"),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_live_energy_entity_is_named_as_cumulative(
+    hass: HomeAssistant, language: str, name: str
+) -> None:
+    """The live energy is named as the same quantity as the hourly reading."""
+    hass.config.language = language
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    state = hass.states.get("sensor.kaifa_active_energy_import_estimated")
+    assert state is not None
+    assert state.attributes["friendly_name"] == f"Kaifa MA304H3E {name}"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")

@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass, fields
 from enum import Enum
 import logging
 import math
-from typing import TYPE_CHECKING, Any, TypeIs, cast, override
+from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
@@ -15,7 +15,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
 
-from .const import CONF_CONNECTION_CONFIG, CONF_CONNECTION_TYPE, DEFAULT_METER_NAME
+from .const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
+    DEFAULT_METER_NAME,
+    LIVE_ENERGY_INTERVAL_DEFAULT,
+    LIVE_ENERGY_INTERVAL_MAX,
+    LIVE_ENERGY_INTERVAL_MIN,
+)
 from .metercon import (
     async_setup_meter_mqtt_subscriptions,
     is_network_connection,
@@ -39,7 +47,7 @@ type AmsHanConfigEntry = ConfigEntry[AmsHanData]
 type MeasureData = dict[str, str | int | float | dt.datetime]
 
 
-def is_scale_factor(value: object) -> TypeIs[float]:
+def is_scale_factor(value: object) -> TypeGuard[float]:
     """Return whether a value can be a scale factor: a finite number above 0.
 
     The scale factor is the ratio of a current transformer.
@@ -49,6 +57,23 @@ def is_scale_factor(value: object) -> TypeIs[float]:
         and not isinstance(value, bool)
         and math.isfinite(value)
         and value > 0
+    )
+
+
+def is_live_energy_interval(value: object) -> TypeGuard[int]:
+    """Return whether a value can be the interval for writing the live energy."""
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and LIVE_ENERGY_INTERVAL_MIN <= value <= LIVE_ENERGY_INTERVAL_MAX
+    )
+
+
+def live_energy_interval(options: Mapping[str, Any]) -> int:
+    """Return the stored interval for writing the live energy, or the default."""
+    interval = options.get(CONF_OPTIONS_LIVE_ENERGY_INTERVAL)
+    return (
+        interval if is_live_energy_interval(interval) else LIVE_ENERGY_INTERVAL_DEFAULT
     )
 
 

@@ -65,8 +65,15 @@ def _user_visible(
     entry_id: str,
 ) -> dict[str, Any]:
     """Return what users see, leaving out registry fields that vary by HA version."""
-    entities = {}
+    entities: dict[str, Any] = {}
     for entry in er.async_entries_for_config_entry(entity_registry, entry_id):
+        if entry.disabled_by:
+            # Disabled by default: in the registry, without a state
+            entities[entry.entity_id] = {
+                "unique_id": entry.unique_id,
+                "disabled_by": _plain(entry.disabled_by),
+            }
+            continue
         state = hass.states.get(entry.entity_id)
         assert state is not None
         entities[entry.entity_id] = {
@@ -111,7 +118,8 @@ async def test_entities_from_meter_frame(
     visible = _user_visible(hass, entity_registry, device_registry, tcp_entry.entry_id)
     assert visible == snapshot
     # No sensors without a registry entry, which the snapshot would not show
-    assert set(hass.states.async_entity_ids("sensor")) == set(visible["entities"])
+    enabled = {k for k, v in visible["entities"].items() if "disabled_by" not in v}
+    assert set(hass.states.async_entity_ids("sensor")) == enabled
 
 
 async def test_short_frame_updates_existing_entities(
@@ -517,6 +525,8 @@ async def test_suggested_display_precision(
         for entry in er.async_entries_for_config_entry(
             entity_registry, tcp_entry.entry_id
         )
+        # Set when the entity is added, so not for one disabled by default
+        if not entry.disabled_by
     ]
     assert shown
     for unit, precision in shown:
@@ -656,7 +666,11 @@ def test_sensor_platform_does_not_limit_parallel_updates() -> None:
 @pytest.mark.usefixtures("mock_meter_connection")
 @pytest.mark.parametrize(
     ("key", "value"),
-    [("active_power_import", "396"), ("active_power_import_total", "1234.567")],
+    [
+        ("active_power_import", "396"),
+        ("active_power_import_total", "1234.567"),
+        ("active_energy_import_estimated", "1234.567"),
+    ],
 )
 async def test_new_entity_id_is_taken_in_place(
     hass: HomeAssistant,
@@ -668,15 +682,17 @@ async def test_new_entity_id_is_taken_in_place(
 ) -> None:
     """A sensor given a new entity id keeps its value and signals, not added again.
 
-    The hourly sensor shows a value restored within the hour, as the frame has no
-    hourly list.
+    The hourly and the live energy sensor show a restored value, as the frame has
+    no hourly list.
     """
     freezer.move_to("2026-12-08 12:30:00+00:00")
     entity_id = f"sensor.kamstrup_{key}"
-    if key.endswith("_total"):
-        # The frame has no hourly list, so the hourly sensor shows this value
-        state = State(entity_id, value, {"unit_of_measurement": "kWh"})
+    # The frame has no hourly list, so the energy sensors show the restored value
+    state = State(entity_id, value, {"unit_of_measurement": "kWh"})
+    if key == "active_power_import_total":
         mock_restore_cache(hass, [state])
+    elif key == "active_energy_import_estimated":
+        mock_restore_cache_with_extra_data(hass, [(state, {"shown": float(value)})])
     freezer.move_to("2026-12-08 12:40:00+00:00")
     entry = await async_setup_tcp_entry(hass)
     await async_receive(hass, entry, KAMSTRUP_LONG)

@@ -17,6 +17,28 @@
       }),
     ]),
     'entities': dict({
+      'sensor.kamstrup_active_energy_export_estimated': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative active export energy (live, estimated)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-active_energy_export_estimated',
+      }),
+      'sensor.kamstrup_active_energy_import_estimated': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kamstrup 6861111BN242101040 Cumulative active import energy (live, estimated)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kamstrup-7359992890941742-active_energy_import_estimated',
+      }),
       'sensor.kamstrup_active_power_export': dict({
         'attributes': dict({
           'device_class': 'power',
@@ -363,6 +385,28 @@
       }),
     ]),
     'entities': dict({
+      'sensor.kaifa_active_energy_export_estimated': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kaifa MA304H3E Cumulative active export energy (live, estimated)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-active_energy_export_estimated',
+      }),
+      'sensor.kaifa_active_energy_import_estimated': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'Kaifa MA304H3E Cumulative active import energy (live, estimated)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': 'unknown',
+        'unique_id': 'Kaifa-7359992890941742-active_energy_import_estimated',
+      }),
       'sensor.kaifa_active_power_export': dict({
         'attributes': dict({
           'device_class': 'power',

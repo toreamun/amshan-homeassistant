@@ -55,15 +55,18 @@
         "step": {
             "init": {
                 "data": {
-                    "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)"
+                    "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)",
+                    "live_energy_interval": "Intervall för löpande energi (sekunder)"
                 },
                 "data_description": {
-                    "scale_factor": "Endast för mätare som är anslutna via strömtransformatorer, vilket är vanligt i större anläggningar. Vissa sådana mätare skickar värdena utan omsättningen; ange då omsättningen som står på transformatorn, till exempel 40 (inte 200/5). Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Om den ändras när det redan finns energistatistik kan statistiken få ett hopp som måste rättas under Inställningar → Verktyg → Statistik."
+                    "scale_factor": "Endast för mätare som är anslutna via strömtransformatorer, vilket är vanligt i större anläggningar. Vissa sådana mätare skickar värdena utan omsättningen; ange då omsättningen som står på transformatorn, till exempel 40 (inte 200/5). Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Om den ändras när det redan finns energistatistik kan statistiken få ett hopp som måste rättas under Inställningar → Verktyg → Statistik.",
+                    "live_energy_interval": "Hur ofta sensorerna för löpande energi skrivs medan effekt tas emot, från 10 till 300 sekunder. De skrivs också strax före slutet av varje femminutersperiod och när en timavläsning används, så intervallet påverkar energistatistiken lite. Ett kortare intervall uppdaterar det visade värdet oftare men lagrar fler tillstånd."
                 }
             }
         },
         "error": {
-            "invalid_scale_factor": "Måste vara ett tal större än 0"
+            "invalid_scale_factor": "Måste vara ett tal större än 0",
+            "invalid_live_energy_interval": "Måste vara ett heltal från 10 till 300"
         }
     },
     "entity": {
@@ -124,6 +127,28 @@
             },
             "reactive_power_export_total": {
                 "name": "Mätarställning reaktiv energi inmatning (R-) (Q3+Q4)"
+            },
+            "active_energy_import_estimated": {
+                "name": "Ackumulerad aktiv energi uttag (löpande, uppskattad)",
+                "state_attributes": {
+                    "last_reading": {
+                        "name": "Senaste avläsning"
+                    },
+                    "last_reading_time": {
+                        "name": "Tidpunkt för senaste avläsning"
+                    }
+                }
+            },
+            "active_energy_export_estimated": {
+                "name": "Ackumulerad aktiv energi inmatning (löpande, uppskattad)",
+                "state_attributes": {
+                    "last_reading": {
+                        "name": "Senaste avläsning"
+                    },
+                    "last_reading_time": {
+                        "name": "Tidpunkt för senaste avläsning"
+                    }
+                }
             }
         }
     }

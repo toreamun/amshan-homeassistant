@@ -55,15 +55,18 @@
     "step": {
       "init": {
         "data": {
-          "scale_factor": "Current transformer ratio (scale factor)"
+          "scale_factor": "Current transformer ratio (scale factor)",
+          "live_energy_interval": "Interval for the live energy (seconds)"
         },
         "data_description": {
-          "scale_factor": "Only for meters connected through current transformers, which is common in larger installations. Some such meters send values without the ratio; then enter the ratio on the transformer, for example 40 (not 200/5). Applies to current, power and energy. If it is 1 and the values are right, do not change it. If it is changed after energy statistics exist, the statistics can get a jump that must be fixed under Settings → Tools → Statistics."
+          "scale_factor": "Only for meters connected through current transformers, which is common in larger installations. Some such meters send values without the ratio; then enter the ratio on the transformer, for example 40 (not 200/5). Applies to current, power and energy. If it is 1 and the values are right, do not change it. If it is changed after energy statistics exist, the statistics can get a jump that must be fixed under Settings → Tools → Statistics.",
+          "live_energy_interval": "How often the live energy sensors are written while power is received, from 10 to 300 seconds. They are also written just before the end of each five minutes and when an hourly register is used, so the interval changes the energy statistics little. A shorter interval updates the shown value more often, but stores more states."
         }
       }
     },
     "error": {
-      "invalid_scale_factor": "Must be a number above 0"
+      "invalid_scale_factor": "Must be a number above 0",
+      "invalid_live_energy_interval": "Must be a whole number from 10 to 300"
     }
   },
   "entity": {
@@ -124,6 +127,28 @@
       },
       "reactive_power_export_total": {
         "name": "Cumulative hourly reactive export energy (R-) (Q3+Q4)"
+      },
+      "active_energy_import_estimated": {
+        "name": "Cumulative active import energy (live, estimated)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Last reading"
+          },
+          "last_reading_time": {
+            "name": "Time of last reading"
+          }
+        }
+      },
+      "active_energy_export_estimated": {
+        "name": "Cumulative active export energy (live, estimated)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Last reading"
+          },
+          "last_reading_time": {
+            "name": "Time of last reading"
+          }
+        }
       }
     }
   }
