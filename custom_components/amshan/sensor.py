@@ -498,14 +498,14 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
             if self._is_restored_state_from_current_hour():
                 _LOGGER.debug(
                     "Use restored state from %s for sensor %s",
-                    self._restored_last_state.last_updated,
+                    self._restored_last_state.last_reported,
                     self.unique_id,
                 )
                 return self._restored_last_state.state
 
             _LOGGER.debug(
                 "Restored state from %s for sensor %s is too old to be used",
-                self._restored_last_state.last_updated,
+                self._restored_last_state.last_reported,
                 self.unique_id,
             )
 
@@ -516,12 +516,11 @@ class AmsHanHourlyEntity(AmsHanEntity, restore_state.RestoreEntity):
     def _is_restored_state_from_current_hour(self) -> bool:
         if not self._restored_last_state:
             return False
+        # Last reported, as last updated is when the value last changed, which
+        # can be hours ago for a register that stands still
+        reported = self._restored_last_state.last_reported
         now = dt_util.utcnow()
-        time_since_update = now - self._restored_last_state.last_updated
-        return (
-            now.hour == self._restored_last_state.last_updated.hour
-            and time_since_update < dt.timedelta(hours=1)
-        )
+        return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
 
 
 class MeterMeasureProcessor:

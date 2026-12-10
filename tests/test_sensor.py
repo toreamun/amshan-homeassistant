@@ -234,19 +234,11 @@ async def test_hourly_sensor_does_not_restore_unavailable(
     assert hass.states.get("sensor.kaifa_active_power_import_total").state == "unknown"
 
 
-REPORTED_NOT_UPDATED = pytest.mark.xfail(
-    strict=True,
-    reason="The hourly sensor checks when the value last changed, not when it came",
-)
-
-
 @pytest.mark.parametrize(
     ("last_reported", "expected"),
     [
         # The register came this hour with the value it had last hour
-        pytest.param(
-            "2026-12-08 12:00:10+00:00", "1500.25", marks=REPORTED_NOT_UPDATED
-        ),
+        ("2026-12-08 12:00:10+00:00", "1500.25"),
         # The last register came last hour
         ("2026-12-08 11:00:10+00:00", "unknown"),
     ],
