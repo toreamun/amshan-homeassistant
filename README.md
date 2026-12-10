@@ -38,7 +38,72 @@ På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenh
 
 ## Valg
 
-Valgene har en skaleringsfaktor for strøm, effekt og energi. Noen målere er koblet via en strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier.
+Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS HAN meter → Konfigurer) finnes:
+
+- **Forhold for strømtransformator (skaleringsfaktor)** for strøm, effekt og energi. Noen målere er koblet via strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier. Endres faktoren etter at energistatistikk finnes, får statistikken et stort sprang for både timesavlesningen og den løpende energien: telleren endrer skala, og Home Assistant tar et fall som en ny teller som starter på null. Spranget må rettes under Innstillinger → Verktøy → Statistikk.
+- **Intervall for løpende energi (sekunder)**: hvor ofte de løpende energisensorene skrives mens effekt mottas, 10–300 sekunder, standard 60. Verdien skrives også rett før hvert femte minutt og når en timesavlesning blir brukt, så intervallet endrer energistatistikken lite. Et kortere intervall oppdaterer verdien som vises oftere, men lagrer flere tilstander.
+
+## Løpende energi (estimert)
+
+Norske målere sender energitelleren én gang i timen, noen sekunder etter hver hele time. Sensorene med timesavlesningen («Akkumulert aktiv importenergi (timesavlesning)») endrer seg derfor først når avlesningen kommer, og energipanelet i Home Assistant legger hele timens forbruk i timen etter.
+
+Sensorene «Akkumulert aktiv importenergi (løpende, estimert)» og «Akkumulert aktiv eksportenergi (løpende, estimert)» viser energien mens den brukes. Verdien er siste timesavlesning pluss effekten som er målt siden. Når måleren sender timesavlesningen av energitelleren, justeres verdien slik at den ligger mellom avlesningen og 10 Wh over den (se under). Verdien går ikke ned, bortsett fra når måleren er byttet eller nullstilt og en avlesning fra en senere time har bekreftet det. Attributtene `last_reading` og `last_reading_time` viser den siste avlesningen som er brukt, og tiden den gjelder for: hele timen, eller når den kom for målere som sender den i hver melding. Etter installasjon er verdien ukjent til første timesavlesning kommer.
+
+Home Assistant lagrer det som trengs for å fortsette etter en omstart hvert 15. minutt og når Home Assistant stopper. Stopper Home Assistant uten å avslutte, for eksempel ved strømbrudd, kan verdien etter omstarten være lavere enn den siste som ble vist. Er nedgangen under 10 %, slik den blir for en måler som har vært i bruk en stund, viser energipanelet negativt forbruk i én periode, som tas igjen etterpå. For en ny måler med en telleverdi under ca. ti ganger forbruket i et kvarter, kan nedgangen bli 10 % eller mer, og da tolker Home Assistant den som en nullstilt teller. Den innebygde integralsensoren i Home Assistant har samme begrensning.
+
+### Hvilken sensor i energipanelet?
+
+Velg én av dem for forbruk, og tilsvarende for retur:
+
+| | Løpende, estimert (anbefalt for norske målere) | Timesavlesning |
+|---|---|---|
+| Sensor | `sensor.<produsent>_active_energy_import_estimated` | `sensor.<produsent>_active_power_import_total` |
+| Time forbruket havner i | Timen det ble brukt, fordelt på femminutters perioder | Timen etter, fordi avlesningen kommer etter timen |
+| Kostnad med timespris | Priset omtrent når strømmen ble brukt | Priset med prisen i timen etter |
+| Oppdateres | Mens strøm brukes (standard minst hvert minutt) | Én gang i timen |
+| Grunnlag | Siste avlesning pluss målt effekt, justert ved hver avlesning | Målerens egen teller, uendret |
+| Avvik fra måleren per time | Små; i våre målinger på to norske målere havnet 0,2–1 % av energien i feil time når dataene kom jevnt | Ingen i mengde, men hele timen er forskjøvet én time |
+| Når data mangler | Energien fra perioden kommer med neste avlesning | Det samme |
+| Lagrede tilstander | Opptil ca. 1 750 i døgnet med standard intervall | 24 i døgnet |
+| Svenske målere og P1 | Ikke nødvendig, av som standard (se under) | Riktig time, fordi telleren kommer i hver melding |
+
+Velg timesavlesningen hvis du vil ha målerens egne tall uten noen beregning og kan leve med at forbruket vises en time for sent, eller hvis måleren sender telleren i hver melding.
+
+### Koble til energipanelet
+
+Åpne Energi-panelet og velg «Energikonfigurasjon» (eller gå til `/config/energy`). Under fanen Elektrisitet, i delen Strømnett, velger du «Legg til nettilkobling», eller endrer nettilkoblingen du har, og fyller ut:
+
+| Felt | Løpende, estimert | Timesavlesning |
+|---|---|---|
+| Energi importert fra nettet | `sensor.<produsent>_active_energy_import_estimated` | `sensor.<produsent>_active_power_import_total` |
+| Energi eksportert til nettet (hvis du produserer strøm) | `sensor.<produsent>_active_energy_export_estimated` | `sensor.<produsent>_active_power_export_total` |
+
+`<produsent>` er målerprodusenten med små bokstaver, for eksempel `sensor.aidon_active_energy_import_estimated`, `sensor.kaifa_…` eller `sensor.kamstrup_…`. Har du flere målere fra samme produsent, eller har du endret entitets-ID-en, ser du riktig ID i entitetsinnstillingene. Bruk ikke begge samtidig, da telles forbruket to ganger. Pris settes i energipanelet; integrasjonen regner ikke kostnad.
+
+For å se effekten i sanntid i energipanelet velger du i samme dialog «To sensorer» under «Effektmåling», og fyller ut:
+
+| Felt | Sensor |
+|---|---|
+| Strøm importert fra nettet | `sensor.<produsent>_active_power_import` |
+| Strøm eksportert til nettet | `sensor.<produsent>_active_power_export` |
+
+Home Assistant lager da en hjelpesensor med netto effekt (import minus eksport). Effekten vises bare; forbruket regnes fortsatt fra energisensoren, så dette kan brukes sammen med begge valgene over.
+
+- Bytter du sensor i energipanelet, vises ikke lenger forbruket før byttet i panelet. Dataene ligger fortsatt i databasen.
+- Mangler data en stund, for eksempel mens Home Assistant starter på nytt, kommer energien fra den perioden med neste timesavlesning.
+- Stiger avlesningen mye mer enn den målte effekten tilsier, brukes den først når en avlesning fra en senere time bekrefter den. Er ingen avlesning brukt på tre timer, skriver integrasjonen en advarsel i loggen. Timesensoren viser da målerens tall.
+- Svenske målere og P1-målere sender telleren i hver melding. Der er timesensoren allerede riktig. De løpende sensorene lages som av når de tre første fullstendige listene etter at måleren er lagt til, alle har telleren, slik de har fra svenske målere og P1. En norsk måler som legges til akkurat når timeslista kommer, får dem slått på fra neste liste. Sensorene kan slås på i entitetsinnstillingene.
+
+### Hvorfor fra avlesningen til 10 Wh over, og ikke lik avlesningen
+
+- Avlesningen kommer noen sekunder etter timen. Da har energipanelet allerede fått timens forbruk fra det beregnede tallet, så en justering havner i den nye timen. Hvis verdien alltid ble satt lik avlesningen, ville hvert lille avvik bli flyttet til neste time.
+- Avlesningen er selv unøyaktig. En Aidon-måler sender telleren i steg på 10 Wh. Viser den 100,00 kWh, kan telleren egentlig stå på alt fra 100,000 til 100,009 kWh, hvis måleren kutter av og ikke runder av (det har vi antatt, ikke bekreftet).
+- Derfor justeres bare tall som ikke kan stemme med avlesningen, og bare til nærmeste grense. Med avlesningen 100,00 kWh:
+  - 100,006 kWh passer og blir stående.
+  - 99,995 kWh er for lavt og heves til 100,000. De 5 Wh havner i den nye timen.
+  - 100,025 kWh er for høyt. Det beregnede tallet settes ned til 100,010, men siden verdien som vises aldri går ned, står den stille på 100,025 til forbruket har tatt igjen de 15 Wh. Den nye timen får da 15 Wh mindre.
+- For målere som sender telleren i hele Wh, som Kaifa, er båndet bredere enn oppløsningen. Der tar det opp små feil i den målte effekten.
+- I våre målinger på to målere ga båndet mindre energi i feil time enn å sette verdien lik avlesningen. Et bredere bånd ga litt mindre, men 10 Wh dekker oppløsningen og holder verdien nærmere telleren.
 
 ## Serieport
 
@@ -67,7 +132,7 @@ Velg så nettverkstilkobling i oppsettet, og skriv inn vertsnavn og port.
 
 ![image](https://user-images.githubusercontent.com/12134766/150297088-535246b1-bd95-406c-8f52-6007a6220e6d.png)
 
-Totalmålingene for import og eksport (aktuelt hvis du produserer strøm) kan kobles til [Home Assistant Energy](https://www.home-assistant.io/blog/2021/08/04/home-energy-management/):
+Energisensorene for import og eksport (eksport er aktuelt hvis du produserer strøm) kan kobles til [Home Assistant Energy](https://www.home-assistant.io/blog/2021/08/04/home-energy-management/). Bruk de løpende sensorene for å få forbruket i riktig time (se [Koble til energipanelet](#koble-til-energipanelet)):
 
 ![image](https://user-images.githubusercontent.com/12134766/150021268-28f01386-0583-4f76-9b78-b35882d2019e.png)
 

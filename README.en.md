@@ -39,7 +39,72 @@ On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as i
 
 ## Options
 
-The options have a scale factor for currents, power, and energy. Some meters are connected through a current transformer, for example with a factor of 50, and the scale factor gives the correct values.
+The options of the integration (Settings → Devices & services → AMS HAN meter → Configure) have:
+
+- **Current transformer ratio (scale factor)** for currents, power, and energy. Some meters are connected through a current transformer, for example with a factor of 50, and the scale factor gives the correct values. If the factor is changed after there are energy statistics, the statistics get a large jump for both the hourly reading and the live energy: the register changes scale, and Home Assistant takes a drop as a new register starting at zero. The jump must be corrected under Settings → Tools → Statistics.
+- **Interval for the live energy (seconds)**: how often the live energy sensors are written while power is received, 10–300 seconds, 60 by default. The value is also written just before the end of each five minutes and when an hourly reading is used, so the interval changes the energy statistics little. A shorter interval updates the shown value more often, but stores more states.
+
+## Live energy (estimated)
+
+Norwegian meters send the energy register once an hour, a few seconds after each whole hour. The sensors with the hourly reading ("Cumulative hourly active import energy") therefore change only when the reading comes, and the Home Assistant energy dashboard puts all the energy of an hour in the hour after it.
+
+The sensors "Cumulative active import energy (live, estimated)" and "Cumulative active export energy (live, estimated)" show the energy as it is used. The value is the last hourly reading plus the power measured since. When the meter sends the hourly reading of its energy register, the value is adjusted to lie between the reading and 10 Wh above it (see below). The value does not go down, except when the meter has been replaced or reset and a reading from a later hour has confirmed it. The attributes `last_reading` and `last_reading_time` show the last reading used, and the time it is valid for: the whole hour, or when it came for a meter that sends it in every message. After installation, the value is unknown until the first hourly reading comes.
+
+Home Assistant stores what is needed to go on after a restart every 15 minutes and when Home Assistant stops. If Home Assistant stops without shutting down, for example in a power cut, the value after the restart can be lower than the last one shown. If the decrease is below 10 %, as it is for a meter that has been in use for a while, the energy dashboard shows negative usage in one period, which is made up afterwards. For a new meter with a register below about ten times the usage of a quarter of an hour, the decrease can be 10 % or more, and Home Assistant then takes it as a reset register. The built-in integral sensor of Home Assistant has the same limitation.
+
+### Which sensor in the energy dashboard?
+
+Choose one of them for consumption, and the same for return:
+
+| | Live, estimated (recommended for Norwegian meters) | Hourly reading |
+|---|---|---|
+| Sensor | `sensor.<manufacturer>_active_energy_import_estimated` | `sensor.<manufacturer>_active_power_import_total` |
+| Hour the energy lands in | The hour it was used, spread over five-minute periods | The hour after, because the reading comes after the hour |
+| Cost with an hourly price | Priced about when the power was used | Priced with the price of the hour after |
+| Updated | While power is used (by default at least every minute) | Once an hour |
+| Based on | The last reading plus the measured power, adjusted at each reading | The meter's own register, unchanged |
+| Difference from the meter per hour | Small; in our measurements on two Norwegian meters, 0.2–1 % of the energy landed in the wrong hour when the data came steadily | None in amount, but the whole hour is shifted by one hour |
+| When data is missing | The energy of that time comes with the next reading | The same |
+| Stored states | Up to about 1,750 a day with the default interval | 24 a day |
+| Swedish meters and P1 | Not needed, disabled by default (see below) | Right hour, because the register comes in every message |
+
+Choose the hourly reading if you want the meter's own numbers without any calculation and can live with the energy being shown an hour late, or if the meter sends the register in every message.
+
+### Connect to the energy dashboard
+
+Open the Energy panel and choose "Energy configuration" (or go to `/config/energy`). On the Electricity tab, in the Electricity grid section, choose "Add grid connection", or edit the grid connection you have, and fill in:
+
+| Field | Live, estimated | Hourly reading |
+|---|---|---|
+| Energy imported from grid | `sensor.<manufacturer>_active_energy_import_estimated` | `sensor.<manufacturer>_active_power_import_total` |
+| Energy exported to grid (if you produce power) | `sensor.<manufacturer>_active_energy_export_estimated` | `sensor.<manufacturer>_active_power_export_total` |
+
+`<manufacturer>` is the meter manufacturer in lower case, for example `sensor.aidon_active_energy_import_estimated`, `sensor.kaifa_…` or `sensor.kamstrup_…`. If you have more meters from the same manufacturer, or have changed the entity id, the entity settings show the right id. Do not use both at once, as the energy would then be counted twice. Set the price in the energy dashboard; the integration does not calculate cost.
+
+To see the power in real time in the energy dashboard, choose «Two sensors» under «Power measurement» in the same dialog, and fill in:
+
+| Field | Sensor |
+|---|---|
+| Power imported from grid | `sensor.<manufacturer>_active_power_import` |
+| Power exported to grid | `sensor.<manufacturer>_active_power_export` |
+
+Home Assistant then creates a helper sensor with the net power (import minus export). The power is only shown; the energy is still taken from the energy sensor, so this works with both choices above.
+
+- If you change the sensor in the energy dashboard, the dashboard no longer shows the energy from before the change. The data is still in the database.
+- If data is missing for a while, for example while Home Assistant restarts, the energy of that time comes with the next hourly reading.
+- If a reading rises much more than the measured power allows, it is used only when a reading from a later hour confirms it. If no reading has been used for three hours, the integration logs a warning. The hourly sensor then shows the meter's figures.
+- Swedish meters and P1 meters send the register in every message. Their hourly sensor is already right. The live sensors are made disabled by default when the first three full lists after the meter is added all have the register, as from Swedish meters and P1. A Norwegian meter added just as the hourly list comes gets them enabled from the next list. The sensors can be enabled in the entity settings.
+
+### Why from the reading to 10 Wh above it, and not equal to the reading
+
+- The reading comes a few seconds after the hour. By then the energy dashboard already has the energy of the hour from the calculated value, so an adjustment lands in the new hour. If the value were always set to the reading, every small difference would be moved to the next hour.
+- The reading is not exact either. An Aidon meter sends the register in steps of 10 Wh. If it shows 100.00 kWh, the register may be anywhere from 100.000 to 100.009 kWh, if the meter truncates rather than rounds (we have assumed so, not confirmed it).
+- So only values that cannot agree with the reading are adjusted, and only to the nearest limit. With a reading of 100.00 kWh:
+  - 100.006 kWh agrees and is kept.
+  - 99.995 kWh is too low and is raised to 100.000. The 5 Wh land in the new hour.
+  - 100.025 kWh is too high. The calculated value is set down to 100.010, but since the value shown never goes down, it stays at 100.025 until the energy used has caught up the 15 Wh. The new hour then gets 15 Wh less.
+- For meters that send the register in whole Wh, like Kaifa, the band is wider than the resolution. There it takes up small errors in the measured power.
+- In our measurements on two meters, the band put less energy in the wrong hour than setting the value to the reading. A wider band put slightly less, but 10 Wh covers the resolution and keeps the value closer to the register.
 
 ## Serial port
 
