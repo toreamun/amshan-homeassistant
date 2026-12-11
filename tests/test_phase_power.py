@@ -79,6 +79,29 @@ async def test_p1_telegram_gives_the_power_of_each_phase(hass: HomeAssistant) ->
     entry = await _async_setup_with_p1_telegram(hass)
 
     for key, (_, value) in PHASE_POWER_LINES.items():
+        if key.startswith("reactive"):
+            continue
         state = hass.states.get(_entity_id(hass, entry, key))
         assert state is not None, key
         assert state.state == value, key
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_reactive_power_of_each_phase_is_disabled_by_default(
+    hass: HomeAssistant,
+) -> None:
+    """The reactive power of each phase is added disabled, as it is seldom used.
+
+    The active power of each phase is enabled.
+    """
+    entry = await _async_setup_with_p1_telegram(hass)
+    registry = er.async_get(hass)
+
+    for key in PHASE_POWER_LINES:
+        entity = registry.async_get(_entity_id(hass, entry, key))
+        assert entity is not None
+        if key.startswith("reactive"):
+            assert entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION, key
+            assert hass.states.get(entity.entity_id) is None, key
+        else:
+            assert entity.disabled_by is None, key

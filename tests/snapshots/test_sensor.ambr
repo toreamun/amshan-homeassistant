@@ -365,36 +365,15 @@
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export",
       }),
       'sensor.aidon_reactive_power_export_l1': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power export (Q3+Q4) phase L1',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '74',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export_l1",
       }),
       'sensor.aidon_reactive_power_export_l2': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power export (Q3+Q4) phase L2',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '85',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export_l2",
       }),
       'sensor.aidon_reactive_power_export_l3': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power export (Q3+Q4) phase L3',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '123',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_export_l3",
       }),
       'sensor.aidon_reactive_power_export_total': dict({
@@ -420,36 +399,15 @@
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import",
       }),
       'sensor.aidon_reactive_power_import_l1': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power import (Q1+Q2) phase L1',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '0',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_l1",
       }),
       'sensor.aidon_reactive_power_import_l2': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power import (Q1+Q2) phase L2',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '0',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_l2",
       }),
       'sensor.aidon_reactive_power_import_l3': dict({
-        'attributes': dict({
-          'device_class': 'reactive_power',
-          'friendly_name': 'Aidon Reactive power import (Q1+Q2) phase L3',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'var',
-        }),
-        'entity_category': None,
-        'state': '0',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_l3",
       }),
       'sensor.aidon_reactive_power_import_total': dict({
