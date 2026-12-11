@@ -579,13 +579,17 @@ class MeterMeasureProcessor:
     async def _async_process_measures(self) -> None:
         while True:
             try:
-                message = await self._async_decode_next_valid_message()
-                if not message:
+                decoded = await self._async_decode_next_valid_message()
+                if decoded is None:
                     _LOGGER.debug("Received stop signal. Exit processing")
                     return
 
+                message, is_p1 = decoded
                 _LOGGER.debug("Received meter measures: %s", message)
-                if self._is_from_another_meter(message):
+                # The meter id of a P1 telegram may be that of a device on the meter's
+                # M-Bus, such as a gas meter, which can be replaced: han keys such a
+                # 0-n:96.1.0 as the meter id. The meter's own id is in 0-0:96.1.1.
+                if not is_p1 and self._is_from_another_meter(message):
                     continue
                 self._update_entities(message)
                 self._watchdog.data_received()
@@ -597,19 +601,23 @@ class MeterMeasureProcessor:
 
     async def _async_decode_next_valid_message(
         self,
-    ) -> MeasureData:
+    ) -> tuple[MeasureData, bool] | None:
+        """Return the next decoded message and whether it is P1, or None to stop."""
         while True:
             message = await self._measure_queue.get()
             if isinstance(message, StopMessage):
                 # stop signal reveived
-                return {}
+                return None
             self._watchdog.message_received()
 
             try:
                 decoded_measure = self._decoder.decode_message(message)
                 if decoded_measure:
                     _LOGGER.debug("Decoded meter message: %s", decoded_measure)
-                    return decoded_measure
+                    return (
+                        decoded_measure,
+                        message.message_type == han_type.MeterMessageType.P1,
+                    )
 
                 _LOGGER.warning(
                     "Could not decode meter message: %s",
