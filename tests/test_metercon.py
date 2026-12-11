@@ -174,7 +174,7 @@ def test_a_p1_telegram_with_a_lowercase_letter_in_the_flag_id_is_read() -> None:
 def test_binary_data_before_a_p1_telegram_is_read_as_before(
     before: bytes, message_type: han_type.MeterMessageType
 ) -> None:
-    """Only text may come before a P1 telegram, so binary data is read as before."""
+    """Only text may come before a P1 telegram, so binary data before it is not P1."""
     [message] = get_meter_messages(_message(before + P1_TELEGRAM))
 
     assert message.message_type == message_type
@@ -216,6 +216,23 @@ def test_a_p1_telegram_without_checksum_after_text_is_read() -> None:
     [message] = get_meter_messages(_message(b"B4C\r\n" + telegram))
 
     assert message.is_valid
+    assert message.as_bytes == telegram
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="A telegram without checksum cannot tell a false start from a true one",
+)
+def test_a_cut_telegram_before_one_without_checksum_is_not_merged() -> None:
+    """The start of a cut telegram is not read together with the telegram after it.
+
+    With a checksum, the false start gives an invalid telegram and the next start is
+    tried. Without one, the two are read as one telegram.
+    """
+    telegram = P1_TELEGRAM[: P1_TELEGRAM.rindex(b"!") + 1] + b"\r\n"
+
+    [message] = get_meter_messages(_message(P1_TELEGRAM[:30] + telegram))
+
     assert message.as_bytes == telegram
 
 
