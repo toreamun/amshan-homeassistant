@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 from han import (
@@ -41,6 +42,12 @@ if TYPE_CHECKING:
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 NETWORK_SERIAL_URLS = ("socket://", "rfc2217://")
+
+# The start of what may be the identification line of a P1 telegram, such as
+# /ISK5\2M550T-1012 (the same start as in han.dlde).
+_P1_IDENT_START = re.compile(rb"/[A-Z]{2}[A-Za-z]\d")
+# An octet that is not ASCII text, which a P1 telegram and text before it never have.
+_NOT_ASCII_TEXT = re.compile(rb"[^\t\n\r\x20-\x7e]")
 
 
 def setup_meter_connection(
@@ -227,8 +234,11 @@ def _payload_as_bytes(mqtt_message: mqtt.ReceiveMessage) -> bytes:
 def _get_meter_message(
     mqtt_message: mqtt.ReceiveMessage, payload: bytes
 ) -> han_type.MeterMessageBase | None:
-    """Get the meter message of a payload other than a Tibber Pulse envelope or text."""
-    # Try first to read as HDLC-frame.
+    """Get the meter message of a payload other than a Tibber Pulse envelope or text.
+
+    Text from the Tibber Pulse is meant. A P1 telegram is text, and is read here.
+    """
+    # Try first to read as a P1 telegram or an HDLC frame.
     message = _try_read_meter_message(payload)
     if message is not None:
         if message.message_type == han_type.MeterMessageType.P1:
@@ -300,12 +310,9 @@ def _get_meter_message(
 
 
 def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
-    """Try to parse HDLC-frame from payload."""
-    if payload.startswith(b"/"):
-        try:
-            return dlde.DataReadout(payload)
-        except ValueError as ex:
-            _LOGGER.debug("Starts with '/', but not a valid P1 message: %s", ex)
+    """Try to read a P1 telegram or an HDLC frame from the payload."""
+    if (readout := _read_p1_telegram(payload)) is not None:
+        return readout
 
     frame_reader = hdlc.HdlcFrameReader(
         use_octet_stuffing=False, use_abort_sequence=False
@@ -329,6 +336,38 @@ def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
         return None
 
     return _try_read_meter_message(binary)
+
+
+def _read_p1_telegram(payload: bytes) -> dlde.DataReadout | None:
+    """Read the P1 telegram of a payload, or return None if it has none.
+
+    A P1 reader may send the end of the previous telegram, or the start of one that
+    was cut, before the next telegram. So the telegram may start at any
+    identification line in the text at the start of the payload, and the first
+    one that gives a valid telegram is used. If none does, the first telegram that
+    could be read is returned, to be left out as invalid. A payload that starts
+    with "/" is always read as P1, so that it is never read in another way, where
+    the checksum is not checked. HDLC frames and DLMS have octets that are not
+    text near the start, and hex text has no "/", so neither is read here.
+    """
+    not_text = _NOT_ASCII_TEXT.search(payload)
+    text_end = not_text.start() if not_text else len(payload)
+    starts = [match.start() for match in _P1_IDENT_START.finditer(payload, 0, text_end)]
+    if payload.startswith(b"/") and starts[:1] != [0]:
+        starts.insert(0, 0)
+
+    first: dlde.DataReadout | None = None
+    for start in starts:
+        try:
+            readout = dlde.DataReadout(payload[start:])
+        except ValueError as ex:
+            _LOGGER.debug("Starts as a P1 telegram, but is not one: %s", ex)
+            continue
+        if readout.is_valid:
+            return readout
+        if first is None:
+            first = readout
+    return first
 
 
 def _from_hex(payload: bytes) -> bytes | None:
