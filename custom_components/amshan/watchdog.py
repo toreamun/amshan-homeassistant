@@ -135,8 +135,9 @@ class NoDataWatchdog:
         return (self._last_data or self._started) + self.timeout
 
     def _drop_at(self) -> float:
-        # A try that found no open connection comes after a drop too, when the
-        # connection could not be made again: the pause after the drop is then over
+        # After a try that found no open connection, also one after a drop whose
+        # connection could not be made again, the next try is a timeout later: the
+        # pause after the drop is over by then. A drop clears the try.
         if self._last_try is not None:
             return self._last_try + self.timeout
         if self._last_drop is not None:

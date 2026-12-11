@@ -394,6 +394,12 @@ def tcp_connection(transports: list[MagicMock]) -> Generator[None]:
         yield
 
 
+async def _async_let_tasks_run() -> None:
+    """Let tasks run, as a timer that is due at once would, without the clock."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
 async def _async_wait_for_connection(
     hass: HomeAssistant, transports: list[MagicMock], count: int
 ) -> None:
@@ -637,8 +643,7 @@ async def test_no_connection_after_a_drop_is_tried_again_after_the_timeout(
 
         # The pause after the drop is over, and there is no connection to drop
         await _async_advance(hass, freezer, 125)
-        for _ in range(50):
-            await asyncio.sleep(0)
+        await _async_let_tasks_run()
         assert _count(caplog, "no open connection to drop") == 1
 
         await _async_advance(hass, freezer, 61)
@@ -677,8 +682,7 @@ async def test_drop_after_no_connection_to_drop_is_followed_by_the_pause(
         await _async_advance(hass, freezer, 61)
         assert _aborts(transports) == 1
         await _async_wait_for_connection(hass, transports, 2)
-        for _ in range(50):
-            await asyncio.sleep(0)
+        await _async_let_tasks_run()
         assert _aborts(transports) == 1
 
         # Not a timeout after the drop, but the pause of two minutes
