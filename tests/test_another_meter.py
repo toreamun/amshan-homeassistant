@@ -3,7 +3,7 @@
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from han import hdlc
+from han import dlde, hdlc
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
@@ -20,7 +20,7 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import checksum
+from .frames import checksum, p1_readout
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -61,7 +61,9 @@ def _kaifa_long_from(meter_id: str) -> hdlc.HdlcFrame:
 
 
 async def _async_receive_frame(
-    hass: HomeAssistant, entry: MockConfigEntry, frame: hdlc.HdlcFrame
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    frame: hdlc.HdlcFrame | dlde.DataReadout,
 ) -> None:
     entry.runtime_data.integration.measure_queue.put_nowait(frame)
     await hass.async_block_till_done()
@@ -223,3 +225,62 @@ async def test_short_list_is_used_again_after_the_stored_meter(
     await async_receive(hass, entry, KAIFA_SHORT)
 
     assert hass.states.get("sensor.kaifa_active_power_import").state == "4417"
+
+
+# A P1 meter with a gas meter on its M-Bus. The electricity meter's own id is in
+# 0-0:96.1.1, and han keys the gas meter's 0-1:96.1.0 as the meter id.
+P1_IDENT = "ISK5\\2M550T-1012"
+GAS_METER_ID = "4730303339303031"
+NEW_GAS_METER_ID = "4730303339303032"
+
+
+def _p1_with_gas_meter(gas_meter_id: str, volts: float) -> dlde.DataReadout:
+    readout = dlde.DataReadout(
+        p1_readout(
+            P1_IDENT,
+            [
+                "0-0:96.1.1(4530303533303037353137303531353139)",
+                f"1-0:32.7.0({volts:05.1f}*V)",
+                "1-0:1.7.0(01.234*kW)",
+                f"0-1:96.1.0({gas_meter_id})",
+            ],
+        )
+    )
+    assert readout.is_valid
+    return readout
+
+
+@pytest.mark.xfail(strict=True, reason="the lists are left out as from another meter")
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A P1 meter whose gas meter is replaced is the same meter.
+
+    The id of an M-Bus device, such as a gas meter, comes as the meter id of a P1
+    telegram, and is stored as such. When the device is replaced, the electricity
+    meter is the same.
+    """
+    entry = await _async_setup(
+        hass,
+        {
+            "manufacturer": "Iskra",
+            "manufacturer_id": "ISK",
+            "type": None,
+            "type_id": None,
+            "list_version_id": None,
+            "meter_id": GAS_METER_ID,
+        },
+    )
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 230.1))
+    [voltage] = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.entity_id.endswith("_voltage_l1")
+    ]
+    assert hass.states.get(voltage).state == "230.1"
+
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
+
+    assert hass.states.get(voltage).state == "231.5"
+    assert not _warnings(caplog)
