@@ -12,7 +12,7 @@
       "unknown": "Ukjent feil",
       "host_check": "Må vera eit gyldig DNS-namn eller ei IP-adresse",
       "voluptuous_host": "Må vera eit gyldig DNS-namn eller ei IP-adresse, utan port (porten har eige felt)",
-      "voluptuous_port": "Må vera eit gyldig portnummer (mellom 0 og 65535)",
+      "voluptuous_port": "Må vera eit gyldig portnummer (mellom 1 og 65535)",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er sett opp og aktivert",
       "invalid_subscribe_topic": "Ugyldig emnenavn"
     },

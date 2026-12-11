@@ -994,18 +994,8 @@ async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
     assert asyncio.current_task().cancelling() == 0
 
 
-# The error text said from 0
-_PORT_TEXT = pytest.mark.xfail(strict=True, reason="the text names port 0")
-
-
 @pytest.mark.parametrize(
-    ("port", "errors"),
-    [
-        (1, {}),
-        (65535, {}),
-        pytest.param(0, None, marks=_PORT_TEXT),
-        pytest.param(65536, None, marks=_PORT_TEXT),
-    ],
+    ("port", "errors"), [(1, {}), (65535, {}), (0, None), (65536, None)]
 )
 def test_port_error_names_the_ports_that_are_valid(
     port: int, errors: dict[str, str] | None
