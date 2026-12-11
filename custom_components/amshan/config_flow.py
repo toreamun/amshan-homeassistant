@@ -534,12 +534,8 @@ class ConfigFlowValidation:
             self.errors[CONF_TCP_HOST] = VALIDATION_ERROR_HOST_CHECK
 
     def _validate_topics(self, user_input: dict[str, Any]) -> None:
+        # Input with no topic gives one empty topic, which MQTT does not accept
         topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}
-        if not topics:
-            self.errors[CONF_MQTT_TOPICS] = (
-                VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
-            )
-
         for topic in topics:
             try:
                 mqtt.valid_subscribe_topic(topic)

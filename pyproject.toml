@@ -8,6 +8,10 @@ testpaths = ["tests"]
 # A DeprecationWarning attributed to the integration's own code fails the tests
 filterwarnings = ['error::DeprecationWarning:custom_components\.amshan']
 
+[tool.coverage.report]
+# A branch for a connection type that does not exist cannot be reached
+exclude_also = ["assert_never\\("]
+
 # The settings Home Assistant Core uses for strictly typed integrations
 # (mypy.ini of Core 2026.12.1), without the error codes Core turns off for all
 # of its integrations. Left out are the settings that are the defaults of mypy
