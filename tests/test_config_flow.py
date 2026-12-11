@@ -15,6 +15,7 @@ import sys
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from han import autodecoder
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
@@ -24,6 +25,7 @@ from custom_components.amshan import ConnectionType
 from custom_components.amshan.config_flow import AmsHanConfigFlow, ConfigFlowValidation
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
@@ -1160,3 +1162,102 @@ def test_port_error_names_the_ports_that_are_valid() -> None:
             "voluptuous_port"
         ]
         assert re.findall(r"\d+", text) == ["1", "65535"], path.name
+
+
+async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
+    """Choosing MQTT before the MQTT integration is loaded shows that it is missing."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "MQTT"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "mqtt_not_available"}
+
+
+# The form gives the byte size and stop bits as text
+SERIAL_INPUT = {**_serial_config("/dev/ttyUSB0"), "bytesize": "8", "stopbits": "1"}
+
+
+async def _async_serial_flow(
+    hass: HomeAssistant, tmp_path: Path, fixture: str | list[str] | None
+) -> dict:
+    """Run the config flow for a serial port, with a fake connection to a meter."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    with patch(
+        "custom_components.amshan.config_flow.Path",
+        return_value=tmp_path / "missing",
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"type": "serial"}
+        )
+    assert result["step_id"] == "serial_connection"
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(fixture),
+    ):
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], SERIAL_INPUT
+        )
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_creates_entry(hass: HomeAssistant, tmp_path: Path) -> None:
+    """A serial port that receives a meter frame creates an entry.
+
+    The byte size and stop bits come from the form as text, and are stored as numbers.
+    """
+    result = await _async_serial_flow(hass, tmp_path, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (serial)"
+    assert result["data"] == {
+        CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+        CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
+        CONF_METER_INFO: KAIFA_METER_INFO,
+    }
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_skips_data_without_the_manufacturer(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Data that decodes without the manufacturer is passed over for the next."""
+    decoded = autodecoder.AutoDecoder().decode_message(read_hdlc_fixture(KAIFA_LONG))
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.config_flow")
+    with patch.object(
+        autodecoder.AutoDecoder,
+        "decode_message",
+        side_effect=[{"active_power_import": 1000}, decoded],
+    ) as decode:
+        result = await _async_network_flow(hass, [KAIFA_LONG, KAIFA_LONG])
+
+    assert decode.call_count == 2
+    assert "Decoded measure data is missing required info" in caplog.text
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_mqtt_flow_without_messages_times_out(hass: HomeAssistant) -> None:
+    """MQTT topics without meter messages show an error after waiting."""
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_mqtt_flow(hass, "han/meter")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "timeout_read_messages"}
+
+
+@pytest.mark.parametrize("topics", ["", " ", " , ,"])
+async def test_mqtt_flow_rejects_no_topic(hass: HomeAssistant, topics: str) -> None:
+    """Input without a topic is shown as an error on the topic field."""
+    result = await _async_mqtt_flow(hass, topics)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
