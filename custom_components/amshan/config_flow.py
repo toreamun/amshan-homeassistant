@@ -2,6 +2,7 @@
 
 import asyncio
 import errno
+from ipaddress import ip_address
 import logging
 import math
 import os
@@ -274,13 +275,18 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
         if not self._validator.errors and meter_info:
+            # Without a unique id, the connection tells the meter: an entry without
+            # one has its connection to itself, and a meter without one gets a
+            # connection nobody uses. Either may be the same meter, set up once from
+            # a list with its meter id and once from a list without it. Meters with
+            # a meter id can share a connection, as it can carry several meters.
+            on_connection = self._entries_on_connection(connection_type, config)
             if meter_info.unique_id:
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
-            elif self._is_connection_in_use(connection_type, config):
-                # Without a unique id, the connection tells the meter. Any entry on
-                # it counts, as it may be this meter with its meter id. A meter with
-                # one can share a connection, as it can carry several meters.
+                if any(entry.unique_id is None for entry in on_connection):
+                    return self.async_abort(reason="already_configured")
+            elif on_connection:
                 return self.async_abort(reason="already_configured")
 
             return self.async_create_entry(
@@ -294,16 +300,17 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return None
 
-    def _is_connection_in_use(
+    def _entries_on_connection(
         self, connection_type: ConnectionType, config: dict[str, Any]
-    ) -> bool:
+    ) -> list[config_entries.ConfigEntry]:
         key = _connection_key(connection_type, config)
-        return any(
-            entry.data.get(CONF_CONNECTION_TYPE) == connection_type.value
+        return [
+            entry
+            for entry in self._async_current_entries(include_ignore=False)
+            if entry.data.get(CONF_CONNECTION_TYPE) == connection_type.value
             and _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
             == key
-            for entry in self._async_current_entries(include_ignore=False)
-        )
+        ]
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
@@ -339,10 +346,18 @@ def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> 
     if connection_type == ConnectionType.SERIAL:
         return config[CONF_SERIAL_PORT]
     if connection_type == ConnectionType.NETWORK:
-        return (config[CONF_TCP_HOST].lower(), int(config[CONF_TCP_PORT]))
+        return (_host_key(config[CONF_TCP_HOST]), int(config[CONF_TCP_PORT]))
     return frozenset(
         topic.strip() for topic in config[CONF_MQTT_TOPICS].split(",") if topic.strip()
     )
+
+
+def _host_key(host: str) -> str:
+    """Return an IP address in its short form, or a host name in lower case."""
+    try:
+        return ip_address(host).compressed
+    except ValueError:
+        return host.lower()
 
 
 def _host(value: Any) -> str:

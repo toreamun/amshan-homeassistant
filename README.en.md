@@ -33,7 +33,7 @@ A Tibber Pulse can pack several meter messages into one MQTT message. Such messa
 
 Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose a serial port, a network (TCP/IP) connection, or MQTT topics.
 
-Setup waits for a message from the meter to find its manufacturer, type, and id. Some meters, such as Kaifa, first send a short list without the meter id; setup then waits up to 12 seconds more for a list with it. A P1 meter is set up from its first telegram. A meter that does not send its id gets no unique id, and can only be added on a serial port, host and port, or set of MQTT topics that no other entry uses.
+Setup waits for a message from the meter to find its manufacturer, type, and id. Some meters, such as Kaifa, first send a short list without the meter id; setup then waits up to 12 seconds more for a list with it. A P1 meter is set up from its first telegram. A meter that does not send its id gets no unique id, and can only be added on a serial port, host and port, or set of MQTT topics that no other entry uses, and no other meter can then be added there.
 
 On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. Note that some M-BUS devices use even parity.
 
