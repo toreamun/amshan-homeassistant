@@ -205,6 +205,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L1,
             translation_key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L1,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
@@ -214,6 +215,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L2,
             translation_key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L2,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
@@ -223,6 +225,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L3,
             translation_key=obis_map.FIELD_REACTIVE_POWER_IMPORT_L3,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
@@ -241,6 +244,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L1,
             translation_key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L1,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
@@ -250,6 +254,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L2,
             translation_key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L2,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
@@ -259,6 +264,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L3,
             translation_key=obis_map.FIELD_REACTIVE_POWER_EXPORT_L3,
+            entity_registry_enabled_default=False,
             device_class=SensorDeviceClass.REACTIVE_POWER,
             native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
             state_class=SensorStateClass.MEASUREMENT,
