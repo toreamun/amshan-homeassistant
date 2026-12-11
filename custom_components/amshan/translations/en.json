@@ -12,7 +12,7 @@
       "unknown": "Unexpected error",
       "host_check": "Must be a valid hostname or IP-address",
       "voluptuous_host": "Must be a valid hostname or IP-address, without a port (the port has a field of its own)",
-      "voluptuous_port": "Must be a valid port number (between 0 and 65535)",
+      "voluptuous_port": "Must be a valid port number (between 1 and 65535)",
       "mqtt_not_available": "Check that the MQTT integration is set up and enabled",
       "invalid_subscribe_topic": "Invalid topic name"
     },
