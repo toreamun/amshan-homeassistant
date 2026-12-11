@@ -606,7 +606,6 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
     assert DROP_LOG not in caplog.text
 
 
-@pytest.mark.xfail(strict=True, reason="tried again at once, in a tight loop")
 async def test_no_connection_after_a_drop_is_tried_again_after_the_timeout(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
