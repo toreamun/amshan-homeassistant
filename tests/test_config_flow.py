@@ -36,6 +36,7 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.exceptions import HomeAssistantError
 
 from . import (
+    COMPONENT,
     KAIFA_METER_INFO,
     async_receive,
     frames,
@@ -995,24 +996,28 @@ async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
 
 
 @pytest.mark.parametrize(
-    ("port", "errors"), [(1, {}), (65535, {}), (0, None), (65536, None)]
+    ("port", "errors"),
+    [
+        (1, {}),
+        (65535, {}),
+        (0, {"port": "voluptuous_port"}),
+        (65536, {"port": "voluptuous_port"}),
+    ],
 )
-def test_port_error_names_the_ports_that_are_valid(
-    port: int, errors: dict[str, str] | None
-) -> None:
-    """Port 0 is refused, and the error text in each language says from 1."""
+def test_port_schema(port: int, errors: dict[str, str]) -> None:
+    """The port field takes a port from 1 to 65535."""
     validation = ConfigFlowValidation()
 
     validation._validate_schema(  # noqa: SLF001
         ConnectionType.NETWORK, {"host": "meter.lan", "port": port}
     )
 
-    if errors is not None:
-        assert validation.errors == errors
-        return
-    assert validation.errors == {"port": "voluptuous_port"}
-    translations = Path(__file__).parents[1] / "custom_components/amshan/translations"
-    paths = sorted(translations.glob("*.json"))
+    assert validation.errors == errors
+
+
+def test_port_error_names_the_ports_that_are_valid() -> None:
+    """The error text in each language names the ports from 1 to 65535."""
+    paths = sorted((COMPONENT / "translations").glob("*.json"))
     assert [path.stem for path in paths] == ["en", "nb", "nn", "sv"]
     for path in paths:
         text = json.loads(path.read_text(encoding="utf-8"))["config"]["error"][
