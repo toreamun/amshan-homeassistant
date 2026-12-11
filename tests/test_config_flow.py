@@ -1407,10 +1407,6 @@ def test_connection_key_is_the_same_for_the_same_connection(
     )
 
 
-@pytest.mark.xfail(
-    reason="An IPv6 address written in another form is another connection",
-    strict=True,
-)
 def test_connection_key_is_the_same_for_an_ip_address_in_another_form() -> None:
     """An IPv6 address with its zeros written out is the same address."""
     assert _connection_key(
@@ -1432,10 +1428,6 @@ def test_connection_key_for_topics_that_overlap_is_another() -> None:
     ) != _connection_key(ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/+"})
 
 
-@pytest.mark.xfail(
-    reason="A meter with a meter id is added where one without it is set up",
-    strict=True,
-)
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_with_meter_id_on_a_connection_of_a_meter_without_id(
     hass: HomeAssistant,
