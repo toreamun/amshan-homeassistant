@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import datetime as dt
 import logging
 import math
@@ -553,14 +553,16 @@ class MeterMeasureProcessor:
         self._config_entry = config_entry
         self._config_entry_id: str = config_entry.entry_id
         stored = config_entry.data.get(CONF_METER_INFO)
+        self._stored_meter_info = (
+            MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else None
+        )
         self._stored_meter_id = (
-            MeterInfo.from_dict(stored).meter_id
-            if isinstance(stored, Mapping)
-            else None
+            self._stored_meter_info.meter_id if self._stored_meter_info else None
         )
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
         self._meter_info: MeterInfo | None = None
+        self._is_p1 = False
         self._watchdog = NoDataWatchdog(
             hass,
             self._availability_changed,
@@ -586,11 +588,9 @@ class MeterMeasureProcessor:
 
                 message, is_p1 = decoded
                 _LOGGER.debug("Received meter measures: %s", message)
-                # The meter id of a P1 telegram may be that of a device on the meter's
-                # M-Bus, such as a gas meter, which can be replaced: han keys such a
-                # 0-n:96.1.0 as the meter id. The meter's own id is in 0-0:96.1.1.
-                if not is_p1 and self._is_from_another_meter(message):
+                if self._is_from_another_meter(message, is_p1=is_p1):
                     continue
+                self._is_p1 = is_p1
                 self._update_entities(message)
                 self._watchdog.data_received()
             except asyncio.CancelledError:
@@ -629,19 +629,29 @@ class MeterMeasureProcessor:
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
 
-    def _is_from_another_meter(self, measure_data: MeasureData) -> bool:
+    def _is_from_another_meter(self, measure_data: MeasureData, *, is_p1: bool) -> bool:
         """Return whether a list has another meter id than the stored one.
 
         Such a list comes from another meter on the same connection or topic, or from
         a meter that has replaced it. A list without a meter id, such as the short
         list with the power, goes with the last list that had one.
+
+        The meter id of a P1 telegram may be that of a device on the meter's M-Bus,
+        such as a gas meter, which can be replaced: han keys such a 0-n:96.1.0 as the
+        meter id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the
+        meter type, and P1 is checked by that, when it is stored and sent.
         """
-        if not self._stored_meter_id:
+        key, stored = (
+            (obis_map.FIELD_METER_TYPE, self._stored_meter_info.type)
+            if is_p1 and self._stored_meter_info
+            else (obis_map.FIELD_METER_ID, self._stored_meter_id)
+        )
+        if not stored or (is_p1 and key not in measure_data):
             return False
-        meter_id = measure_data.get(obis_map.FIELD_METER_ID)
+        meter_id = measure_data.get(key)
         if not meter_id:
             return self._last_meter_id_was_another
-        self._last_meter_id_was_another = meter_id != self._stored_meter_id
+        self._last_meter_id_was_another = meter_id != stored
         if self._last_meter_id_was_another and not self._warned_about_another_meter:
             self._warned_about_another_meter = True
             # Without the meter ids, which are serial numbers
@@ -711,6 +721,17 @@ class MeterMeasureProcessor:
             )
             self._stored_meter_id = meter_info.meter_id
 
+    def _meter_info_of(self, measure_data: MeasureData) -> MeterInfo:
+        """Return the meter info the unique ids come from.
+
+        For P1, the stored meter id is kept: it may be that of a device on the M-Bus
+        that has since been replaced, and the unique ids are made with it.
+        """
+        meter_info = MeterInfo.from_measure_data(measure_data)
+        if self._is_p1 and self._stored_meter_id:
+            return replace(meter_info, meter_id=self._stored_meter_id)
+        return meter_info
+
     def _create_entities(
         self,
         new_measures: Iterable[str],
@@ -720,7 +741,7 @@ class MeterMeasureProcessor:
         for measure_id in new_measures:
             if AmsHanEntity.is_measure_id_supported(measure_id):
                 if not self._meter_info:
-                    self._meter_info = MeterInfo.from_measure_data(measure_data)
+                    self._meter_info = self._meter_info_of(measure_data)
                     self._store_meter_info(self._meter_info)
 
                 entity_description = SENSOR_TYPES[measure_id]
