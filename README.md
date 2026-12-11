@@ -28,6 +28,18 @@ Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger
 
 **Se [Wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) for installasjon og tips.**
 
+## Oppsett
+
+Installer integrasjonen med [HACS](https://hacs.xyz/), start Home Assistant på nytt, og legg til «AMS HAN meter» under Innstillinger → Enheter og tjenester. Velg en serieport, en nettverkstilkobling (TCP/IP) eller MQTT-emner.
+
+Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. En P1-måler settes opp fra det første telegrammet. En måler som ikke sender ID-en sin, får ingen unik ID, så pass på at du ikke legger den til to ganger.
+
+På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Merk at noen M-BUS-enheter bruker partall paritet (even parity).
+
+## Valg
+
+Valgene har en skaleringsfaktor for strøm, effekt og energi. Noen målere er koblet via en strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier.
+
 ## Serieport
 
 Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS er det en rådgivende lås (`flock`): andre programmer som også låser porten, får ikke åpnet den samtidig, men programmer som ikke låser porten, blir ikke stoppet. På Windows kan en serieport bare åpnes av ett program om gangen.
@@ -35,6 +47,21 @@ Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS
 Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Bruk rå TCP i ser2net (`accepter: tcp,PORT`); integrasjonen støtter ikke RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT`).
 
 Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, foreslår integrasjonen den første porten under `/dev/serial/by-id` som den kan åpne og låse. Porter som er låst av et annet program, blir ikke foreslått, og innstillingene deres blir ikke endret av søket.
+
+## Serieenhet på en annen maskin
+
+Er enheten koblet til en Linux-maskin, kan [ser2net](https://github.com/cminyard/ser2net) gjøre den tilgjengelig over TCP/IP. Denne ser2net-konfigurasjonen i YAML (`/etc/ser2net.yaml`) gjør en M-BUS-serieenhet med 2400 baud, 8 databiter, partall paritet og 1 stoppbit (8E1) tilgjengelig på TCP-port 3001. Med `kickolduser` erstatter en ny tilkobling den gamle:
+
+```yaml
+connection: &han
+  accepter: tcp,3001
+  enable: on
+  options:
+    kickolduser: true
+  connector: serialdev,/dev/ttyUSB0,2400e81,local
+```
+
+Velg så nettverkstilkobling i oppsettet, og skriv inn vertsnavn og port.
 
 # Muligheter i Home Assistant
 
