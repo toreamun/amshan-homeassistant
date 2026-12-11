@@ -250,7 +250,6 @@ def _p1_with_gas_meter(gas_meter_id: str, volts: float) -> dlde.DataReadout:
     return readout
 
 
-@pytest.mark.xfail(strict=True, reason="the lists are left out as from another meter")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
