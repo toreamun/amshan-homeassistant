@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from han import autodecoder
+from han import autodecoder, common as han_type
 import pytest
 import serial
 
@@ -88,14 +88,168 @@ def test_text_int_reads_as_hex_is_read_as_binary(payload: bytes) -> None:
     assert [message.as_bytes for message in messages] == [payload]
 
 
-def test_a_p1_telegram_gives_one_message() -> None:
-    """A P1 telegram gives one valid message."""
-    telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
+P1_TELEGRAM = frames.p1_readout(
+    "ABC5XYZ", ["1-0:32.7.0(230.1*V)", "1-0:1.8.0(000001.000*kWh)"]
+)
 
-    [message] = get_meter_messages(_message(telegram))
+
+# Text before the telegram made it read as DLMS, without its checksum
+_READ_AS_DLMS = pytest.mark.xfail(strict=True, reason="read as DLMS")
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        pytest.param(b"", id="alone"),
+        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before", marks=_READ_AS_DLMS),
+        pytest.param(
+            b"!B4C\r\n", id="end-line-of-the-telegram-before", marks=_READ_AS_DLMS
+        ),
+        pytest.param(b"a/b\r\n", id="slash-in-the-text-before", marks=_READ_AS_DLMS),
+        pytest.param(b"\r\n", id="line-break", marks=_READ_AS_DLMS),
+        pytest.param(b" ", id="space", marks=_READ_AS_DLMS),
+    ],
+)
+def test_a_p1_telegram_gives_one_message(before: bytes) -> None:
+    """A P1 telegram gives one valid message, also when the payload has text before it.
+
+    A P1 reader may send the end of the previous telegram before the next one.
+    The identification line must still be read, so that the meter is known.
+    """
+    [message] = get_meter_messages(_message(before + P1_TELEGRAM))
+
+    assert message.is_valid
+    assert message.as_bytes == P1_TELEGRAM
+    [decoded] = _decode_all([message])
+    assert decoded["meter_manufacturer_id"] == "ABC"
+    assert decoded["voltage_l1"] == 230.1
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        pytest.param(b"", id="alone"),
+        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before", marks=_READ_AS_DLMS),
+    ],
+)
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        pytest.param(P1_TELEGRAM.replace(b"230.1", b"231.1"), id="changed-value"),
+        pytest.param(P1_TELEGRAM.replace(b"\r\n", b"\n"), id="line-feeds-only"),
+    ],
+)
+def test_a_p1_telegram_with_a_bad_checksum_gives_no_message(
+    before: bytes, damaged: bytes
+) -> None:
+    """A P1 telegram with a wrong checksum gives no message, after text or not.
+
+    The checksum covers the line breaks, so a telegram whose line breaks were
+    changed on the way is not valid either.
+    """
+    assert get_meter_messages(_message(before + damaged)) == []
+
+
+@_READ_AS_DLMS
+def test_a_p1_telegram_after_text_as_hex_is_read_as_p1() -> None:
+    """A P1 telegram after text is read as P1 also when the payload is hex text."""
+    payload = (b"B4C\r\n" + P1_TELEGRAM).hex().encode()
+
+    [message] = get_meter_messages(_message(payload))
+
+    assert message.is_valid
+    assert message.as_bytes == P1_TELEGRAM
+
+
+@_READ_AS_DLMS
+def test_a_p1_telegram_with_a_lowercase_letter_in_the_flag_id_is_read() -> None:
+    """The third letter of the manufacturer id may be lowercase, as in ISk."""
+    telegram = frames.p1_readout("ISk5\\2MT382-1000", ["1-0:1.8.0(000001.000*kWh)"])
+
+    [message] = get_meter_messages(_message(b"B4C\r\n" + telegram))
 
     assert message.is_valid
     assert message.as_bytes == telegram
+
+
+@pytest.mark.parametrize(
+    ("before", "message_type"),
+    [
+        pytest.param(b"\x00", han_type.MeterMessageType.DLMS, id="not-text"),
+        pytest.param(FRAME, han_type.MeterMessageType.HDLC_DLMS, id="hdlc-frame"),
+    ],
+)
+def test_binary_data_before_a_p1_telegram_is_read_as_before(
+    before: bytes, message_type: han_type.MeterMessageType
+) -> None:
+    """Only text may come before a P1 telegram, so binary data is read as before."""
+    [message] = get_meter_messages(_message(before + P1_TELEGRAM))
+
+    assert message.message_type == message_type
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        pytest.param(
+            P1_TELEGRAM[:30], id="start-of-a-cut-telegram", marks=_READ_AS_DLMS
+        ),
+        pytest.param(
+            b"noise /XYZ9" + b"x" * 17 + b"\r\n",
+            id="text-like-an-ident",
+            marks=_READ_AS_DLMS,
+        ),
+    ],
+)
+def test_a_whole_p1_telegram_after_a_false_start_is_read(before: bytes) -> None:
+    """The whole telegram is read when the text before it has an identification line.
+
+    Such a line may be the start of a telegram that was cut, or text that looks
+    like one.
+    """
+    [message] = get_meter_messages(_message(before + P1_TELEGRAM))
+
+    assert message.is_valid
+    assert message.as_bytes == P1_TELEGRAM
+
+
+def test_a_p1_telegram_with_a_damaged_identification_line_gives_no_message() -> None:
+    """A telegram that starts with "/" is read as P1, also when its ident is damaged.
+
+    It must not be read in another way, where the checksum is not checked.
+    """
+    damaged = P1_TELEGRAM.replace(b"/ABC5", b"/AB15", 1)
+
+    assert get_meter_messages(_message(damaged)) == []
+
+
+@_READ_AS_DLMS
+def test_a_p1_telegram_without_checksum_after_text_is_read() -> None:
+    """A telegram with no checksum after "!" is read, also after text."""
+    telegram = P1_TELEGRAM[: P1_TELEGRAM.rindex(b"!") + 1] + b"\r\n"
+
+    [message] = get_meter_messages(_message(b"B4C\r\n" + telegram))
+
+    assert message.is_valid
+    assert message.as_bytes == telegram
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="A telegram without end line is read as DLMS, without a checksum",
+)
+@pytest.mark.parametrize(
+    "before",
+    [
+        pytest.param(b"", id="alone"),
+        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before"),
+    ],
+)
+def test_a_p1_telegram_without_end_line_gives_no_message(before: bytes) -> None:
+    """A telegram that was cut before its end line gives no message."""
+    cut = P1_TELEGRAM[: P1_TELEGRAM.rindex(b"!")]
+
+    assert get_meter_messages(_message(before + cut)) == []
 
 
 def test_a_tibber_pulse_envelope_of_p1_telegrams_gives_one_message_each() -> None:
