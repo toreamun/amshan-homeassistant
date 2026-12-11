@@ -641,18 +641,23 @@ class MeterMeasureProcessor:
         meter id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the
         meter type, and P1 is checked by that, when it is stored and sent.
         """
-        key, stored = (
-            (obis_map.FIELD_METER_TYPE, self._stored_meter_info.type)
-            if is_p1 and self._stored_meter_info
-            else (obis_map.FIELD_METER_ID, self._stored_meter_id)
-        )
-        if not stored or (is_p1 and key not in measure_data):
-            return False
-        meter_id = measure_data.get(key)
-        if not meter_id:
-            return self._last_meter_id_was_another
-        self._last_meter_id_was_another = meter_id != stored
-        if self._last_meter_id_was_another and not self._warned_about_another_meter:
+        if is_p1:
+            # Only when both are there, and without the lists after it
+            stored = self._stored_meter_info and self._stored_meter_info.type
+            meter_id = measure_data.get(obis_map.FIELD_METER_TYPE)
+            if not stored or not meter_id:
+                return False
+            is_another = meter_id != stored
+        else:
+            if not self._stored_meter_id:
+                return False
+            meter_id = measure_data.get(obis_map.FIELD_METER_ID)
+            if not meter_id:
+                return self._last_meter_id_was_another
+            is_another = self._last_meter_id_was_another = (
+                meter_id != self._stored_meter_id
+            )
+        if is_another and not self._warned_about_another_meter:
             self._warned_about_another_meter = True
             # Without the meter ids, which are serial numbers
             _LOGGER.warning(
@@ -662,7 +667,7 @@ class MeterMeasureProcessor:
                 "the meter has been replaced, remove the entry and set it up again",
                 self._config_entry.title,
             )
-        return self._last_meter_id_was_another
+        return is_another
 
     def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
         dispatcher.async_dispatcher_send(
@@ -719,6 +724,7 @@ class MeterMeasureProcessor:
             self._hass.config_entries.async_update_entry(
                 entry, data={**entry.data, CONF_METER_INFO: meter_info.as_dict()}
             )
+            self._stored_meter_info = meter_info
             self._stored_meter_id = meter_info.meter_id
 
     def _meter_info_of(self, measure_data: MeasureData) -> MeterInfo:

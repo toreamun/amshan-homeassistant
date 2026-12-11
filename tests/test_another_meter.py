@@ -328,3 +328,46 @@ async def test_p1_from_another_electricity_meter_is_ignored(
 
     assert not _unique_ids(hass, entry)
     assert len(_warnings(caplog)) == 1
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_set_up_by_an_older_version_is_checked_by_the_electricity_meter(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An entry without stored meter info stores it, and checks P1 as a new one.
+
+    A new gas meter in the same run is the same meter.
+    """
+    entry = await _async_setup(hass, None)
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 230.1))
+    [voltage] = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.entity_id.endswith("_voltage_l1")
+    ]
+
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
+
+    assert hass.states.get(voltage).state == "231.5"
+    assert not _warnings(caplog)
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_without_the_id_of_the_electricity_meter_is_used(
+    hass: HomeAssistant,
+) -> None:
+    """A P1 telegram with an empty id of the electricity meter is not checked.
+
+    Not even after a telegram from another electricity meter was ignored.
+    """
+    entry = await _async_setup(hass, P1_STORED)
+    await _async_receive_frame(
+        hass,
+        entry,
+        _p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
+    )
+    assert not _unique_ids(hass, entry)
+
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 231.5, ""))
+
+    assert _unique_ids(hass, entry)
