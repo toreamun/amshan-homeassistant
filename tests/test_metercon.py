@@ -93,21 +93,15 @@ P1_TELEGRAM = frames.p1_readout(
 )
 
 
-# Text before the telegram made it read as DLMS, without its checksum
-_READ_AS_DLMS = pytest.mark.xfail(strict=True, reason="read as DLMS")
-
-
 @pytest.mark.parametrize(
     "before",
     [
         pytest.param(b"", id="alone"),
-        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before", marks=_READ_AS_DLMS),
-        pytest.param(
-            b"!B4C\r\n", id="end-line-of-the-telegram-before", marks=_READ_AS_DLMS
-        ),
-        pytest.param(b"a/b\r\n", id="slash-in-the-text-before", marks=_READ_AS_DLMS),
-        pytest.param(b"\r\n", id="line-break", marks=_READ_AS_DLMS),
-        pytest.param(b" ", id="space", marks=_READ_AS_DLMS),
+        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before"),
+        pytest.param(b"!B4C\r\n", id="end-line-of-the-telegram-before"),
+        pytest.param(b"a/b\r\n", id="slash-in-the-text-before"),
+        pytest.param(b"\r\n", id="line-break"),
+        pytest.param(b" ", id="space"),
     ],
 )
 def test_a_p1_telegram_gives_one_message(before: bytes) -> None:
@@ -129,7 +123,7 @@ def test_a_p1_telegram_gives_one_message(before: bytes) -> None:
     "before",
     [
         pytest.param(b"", id="alone"),
-        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before", marks=_READ_AS_DLMS),
+        pytest.param(b"B4C\r\n", id="end-of-the-telegram-before"),
     ],
 )
 @pytest.mark.parametrize(
@@ -150,7 +144,6 @@ def test_a_p1_telegram_with_a_bad_checksum_gives_no_message(
     assert get_meter_messages(_message(before + damaged)) == []
 
 
-@_READ_AS_DLMS
 def test_a_p1_telegram_after_text_as_hex_is_read_as_p1() -> None:
     """A P1 telegram after text is read as P1 also when the payload is hex text."""
     payload = (b"B4C\r\n" + P1_TELEGRAM).hex().encode()
@@ -161,7 +154,6 @@ def test_a_p1_telegram_after_text_as_hex_is_read_as_p1() -> None:
     assert message.as_bytes == P1_TELEGRAM
 
 
-@_READ_AS_DLMS
 def test_a_p1_telegram_with_a_lowercase_letter_in_the_flag_id_is_read() -> None:
     """The third letter of the manufacturer id may be lowercase, as in ISk."""
     telegram = frames.p1_readout("ISk5\\2MT382-1000", ["1-0:1.8.0(000001.000*kWh)"])
@@ -191,14 +183,8 @@ def test_binary_data_before_a_p1_telegram_is_read_as_before(
 @pytest.mark.parametrize(
     "before",
     [
-        pytest.param(
-            P1_TELEGRAM[:30], id="start-of-a-cut-telegram", marks=_READ_AS_DLMS
-        ),
-        pytest.param(
-            b"noise /XYZ9" + b"x" * 17 + b"\r\n",
-            id="text-like-an-ident",
-            marks=_READ_AS_DLMS,
-        ),
+        pytest.param(P1_TELEGRAM[:30], id="start-of-a-cut-telegram"),
+        pytest.param(b"noise /XYZ9" + b"x" * 17 + b"\r\n", id="text-like-an-ident"),
     ],
 )
 def test_a_whole_p1_telegram_after_a_false_start_is_read(before: bytes) -> None:
@@ -223,7 +209,6 @@ def test_a_p1_telegram_with_a_damaged_identification_line_gives_no_message() -> 
     assert get_meter_messages(_message(damaged)) == []
 
 
-@_READ_AS_DLMS
 def test_a_p1_telegram_without_checksum_after_text_is_read() -> None:
     """A telegram with no checksum after "!" is read, also after text."""
     telegram = P1_TELEGRAM[: P1_TELEGRAM.rindex(b"!") + 1] + b"\r\n"

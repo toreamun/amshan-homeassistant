@@ -45,16 +45,16 @@ which the caller then reads as another format. A message that starts like an
 envelope but cannot be read, or has neither ``HAN`` nor ``P1`` records, also gives
 an empty list: read as another format, it would give its first frame only.
 
-A message is taken as an envelope when it starts with ``08 dc d9 02``. The other
-formats read by this integration start with other octets (HDLC with 0x7E, P1 with
-``/``, DLMS with 0xE6 or 0x0F, hex text with a digit or letter, JSON with ``{``), so
-they are never taken as an envelope. Since the format may change with new firmware,
-the reader reads what it can: on the top level, anything but field 1 or 3 as a
-varint and field 2 as length-delimited is skipped, and when the data after some
-records cannot be read, or the message is cut, the whole records before are kept.
-A record that cannot be read is skipped. In a record, unknown fields are ignored,
-and so is a field whose value is not of the expected kind (a number for the uptime,
-octets for the kind and the data).
+A message is taken as an envelope when it starts with ``08 dc d9 02``. The other formats
+read by this integration start with other octets (HDLC with 0x7E, P1 with ``/`` or with
+text before it, DLMS with 0xE6 or 0x0F, hex text with a digit or letter, JSON with
+``{``), so they are never taken as an envelope. Since the format may change with new
+firmware, the reader reads what it can: on the top level, anything but field 1 or 3 as a
+varint and field 2 as length-delimited is skipped, and when the data after some records
+cannot be read, or the message is cut, the whole records before are kept. A record that
+cannot be read is skipped. In a record, unknown fields are ignored, and so is a field
+whose value is not of the expected kind (a number for the uptime, octets for the kind
+and the data).
 
 The first envelope with something not understood is logged as a warning, so that a
 change of format is noticed; later ones, of any kind, are logged at debug level for
