@@ -606,6 +606,89 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
     assert DROP_LOG not in caplog.text
 
 
+@pytest.mark.xfail(strict=True, reason="tried again at once, in a tight loop")
+async def test_no_connection_after_a_drop_is_tried_again_after_the_timeout(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When the host is gone after a drop, dropping is tried once each timeout.
+
+    The connection that was dropped cannot be made again, so there is no open
+    connection at the next drop. The try after it is a timeout later, not at once.
+    """
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.watchdog")
+    connect = _connection(transports)
+
+    async def connect_once(*args: Any, **kwargs: Any) -> tuple[MagicMock, MagicMock]:
+        if transports:
+            msg = "host is down"
+            raise OSError(msg)
+        return await connect(*args, **kwargs)
+
+    with patch(
+        "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
+        side_effect=connect_once,
+    ):
+        await async_setup_tcp_entry(hass)
+        await _async_wait_for_connection(hass, transports, 1)
+        await _async_advance(hass, freezer, 61)
+        assert _aborts(transports) == 1
+
+        # The pause after the drop is over, and there is no connection to drop
+        await _async_advance(hass, freezer, 125)
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert _count(caplog, "no open connection to drop") == 1
+
+        await _async_advance(hass, freezer, 61)
+        assert _count(caplog, "no open connection to drop") == 2
+
+
+async def test_drop_after_no_connection_to_drop_is_followed_by_the_pause(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    transports: list[MagicMock],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A drop after a try with no connection waits the pause before the next."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.watchdog")
+    connect = _connection(transports)
+    tries = 0
+
+    async def connect_later(*args: Any, **kwargs: Any) -> tuple[MagicMock, MagicMock]:
+        nonlocal tries
+        tries += 1
+        if tries == 1:
+            msg = "host is down"
+            raise OSError(msg)
+        return await connect(*args, **kwargs)
+
+    with patch(
+        "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
+        side_effect=connect_later,
+    ):
+        await async_setup_tcp_entry(hass)
+        # No connection at the first timeout, then one is made
+        await _async_advance(hass, freezer, 61)
+        assert _count(caplog, "no open connection to drop") == 1
+        await _async_wait_for_connection(hass, transports, 1)
+
+        await _async_advance(hass, freezer, 61)
+        assert _aborts(transports) == 1
+        await _async_wait_for_connection(hass, transports, 2)
+        for _ in range(50):
+            await asyncio.sleep(0)
+        assert _aborts(transports) == 1
+
+        # Not a timeout after the drop, but the pause of two minutes
+        await _async_advance(hass, freezer, 61)
+        assert _aborts(transports) == 1
+        await _async_advance(hass, freezer, 60)
+        assert _aborts(transports) == 2
+
+
 @pytest.mark.usefixtures("tcp_connection")
 async def test_error_dropping_the_connection_keeps_the_watchdog(
     hass: HomeAssistant,
