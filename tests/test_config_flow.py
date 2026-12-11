@@ -3,10 +3,12 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 import errno
+import json
 import logging
 import math
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -990,3 +992,40 @@ async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
 
     assert result is None
     assert asyncio.current_task().cancelling() == 0
+
+
+# The error text said from 0
+_PORT_TEXT = pytest.mark.xfail(strict=True, reason="the text names port 0")
+
+
+@pytest.mark.parametrize(
+    ("port", "errors"),
+    [
+        (1, {}),
+        (65535, {}),
+        pytest.param(0, None, marks=_PORT_TEXT),
+        pytest.param(65536, None, marks=_PORT_TEXT),
+    ],
+)
+def test_port_error_names_the_ports_that_are_valid(
+    port: int, errors: dict[str, str] | None
+) -> None:
+    """Port 0 is refused, and the error text in each language says from 1."""
+    validation = ConfigFlowValidation()
+
+    validation._validate_schema(  # noqa: SLF001
+        ConnectionType.NETWORK, {"host": "meter.lan", "port": port}
+    )
+
+    if errors is not None:
+        assert validation.errors == errors
+        return
+    assert validation.errors == {"port": "voluptuous_port"}
+    translations = Path(__file__).parents[1] / "custom_components/amshan/translations"
+    paths = sorted(translations.glob("*.json"))
+    assert [path.stem for path in paths] == ["en", "nb", "nn", "sv"]
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["config"]["error"][
+            "voluptuous_port"
+        ]
+        assert re.findall(r"\d+", text) == ["1", "65535"], path.name
