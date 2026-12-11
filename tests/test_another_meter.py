@@ -228,18 +228,33 @@ async def test_short_list_is_used_again_after_the_stored_meter(
 
 
 # A P1 meter with a gas meter on its M-Bus. The electricity meter's own id is in
-# 0-0:96.1.1, and han keys the gas meter's 0-1:96.1.0 as the meter id.
+# 0-0:96.1.1, which han keys as the meter type, and han keys the gas meter's
+# 0-1:96.1.0 as the meter id.
 P1_IDENT = "ISK5\\2M550T-1012"
+ELECTRICITY_METER_ID = "4530303533303037353137303531353139"
+OTHER_ELECTRICITY_METER_ID = "4530303533303037353137303531353230"
 GAS_METER_ID = "4730303339303031"
 NEW_GAS_METER_ID = "4730303339303032"
 
+# As set up from the first telegram
+P1_STORED = {
+    "manufacturer": None,
+    "manufacturer_id": "ISK",
+    "type": ELECTRICITY_METER_ID,
+    "type_id": "M550T-1012",
+    "list_version_id": None,
+    "meter_id": GAS_METER_ID,
+}
 
-def _p1_with_gas_meter(gas_meter_id: str, volts: float) -> dlde.DataReadout:
+
+def _p1_with_gas_meter(
+    gas_meter_id: str, volts: float, meter_id: str = ELECTRICITY_METER_ID
+) -> dlde.DataReadout:
     readout = dlde.DataReadout(
         p1_readout(
             P1_IDENT,
             [
-                "0-0:96.1.1(4530303533303037353137303531353139)",
+                f"0-0:96.1.1({meter_id})",
                 f"1-0:32.7.0({volts:05.1f}*V)",
                 "1-0:1.7.0(01.234*kW)",
                 f"0-1:96.1.0({gas_meter_id})",
@@ -248,6 +263,13 @@ def _p1_with_gas_meter(gas_meter_id: str, volts: float) -> dlde.DataReadout:
     )
     assert readout.is_valid
     return readout
+
+
+def _unique_ids(hass: HomeAssistant, entry: MockConfigEntry) -> list[str]:
+    return [
+        e.unique_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    ]
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -260,17 +282,7 @@ async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
     telegram, and is stored as such. When the device is replaced, the electricity
     meter is the same.
     """
-    entry = await _async_setup(
-        hass,
-        {
-            "manufacturer": "Iskra",
-            "manufacturer_id": "ISK",
-            "type": None,
-            "type_id": None,
-            "list_version_id": None,
-            "meter_id": GAS_METER_ID,
-        },
-    )
+    entry = await _async_setup(hass, P1_STORED)
     await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 230.1))
     [voltage] = [
         e.entity_id
@@ -283,3 +295,36 @@ async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
 
     assert hass.states.get(voltage).state == "231.5"
     assert not _warnings(caplog)
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_after_a_new_device_on_its_m_bus_keeps_its_unique_ids(
+    hass: HomeAssistant,
+) -> None:
+    """After a restart, the sensors are made with the unique ids they had.
+
+    They come from the stored meter id, not from the new gas meter in the first
+    telegram, so they are not made again as new sensors.
+    """
+    entry = await _async_setup(hass, P1_STORED)
+    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 230.1))
+
+    unique_ids = _unique_ids(hass, entry)
+    assert unique_ids
+    assert all(GAS_METER_ID in unique_id for unique_id in unique_ids)
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_from_another_electricity_meter_is_ignored(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A P1 telegram with another id of the electricity meter itself is ignored."""
+    entry = await _async_setup(hass, P1_STORED)
+    await _async_receive_frame(
+        hass,
+        entry,
+        _p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
+    )
+
+    assert not _unique_ids(hass, entry)
+    assert len(_warnings(caplog)) == 1
