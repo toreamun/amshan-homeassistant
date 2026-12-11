@@ -135,9 +135,13 @@ class NoDataWatchdog:
         return (self._last_data or self._started) + self.timeout
 
     def _drop_at(self) -> float:
+        # A try that found no open connection comes after a drop too, when the
+        # connection could not be made again: the pause after the drop is then over
+        if self._last_try is not None:
+            return self._last_try + self.timeout
         if self._last_drop is not None:
             return self._last_drop + self._drop_pause
-        return (self._last_try or self._last_message) + self.timeout
+        return self._last_message + self.timeout
 
     def _schedule(self) -> None:
         """Set the timer for the first deadline."""
@@ -203,6 +207,7 @@ class NoDataWatchdog:
             level = logging.DEBUG
             self._drop_pause = min(2 * self._drop_pause, MAX_DROP_PAUSE)
         self._last_drop = now
+        self._last_try = None
         _LOGGER.log(
             level, "Nothing from the meter for %d seconds, connecting again", silent
         )
