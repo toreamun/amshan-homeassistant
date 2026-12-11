@@ -277,6 +277,11 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if meter_info.unique_id:
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
+            elif self._is_connection_in_use(connection_type, config):
+                # Without a unique id, the connection tells the meter. Any entry on
+                # it counts, as it may be this meter with its meter id. A meter with
+                # one can share a connection, as it can carry several meters.
+                return self.async_abort(reason="already_configured")
 
             return self.async_create_entry(
                 title=f"{meter_info.name} ({connection_type.name.lower()})",
@@ -288,6 +293,17 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         return None
+
+    def _is_connection_in_use(
+        self, connection_type: ConnectionType, config: dict[str, Any]
+    ) -> bool:
+        key = _connection_key(connection_type, config)
+        return any(
+            entry.data.get(CONF_CONNECTION_TYPE) == connection_type.value
+            and _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
+            == key
+            for entry in self._async_current_entries(include_ignore=False)
+        )
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
@@ -316,6 +332,17 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return device
 
         return None
+
+
+def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
+    """Return what tells a connection apart: the port, host and port, or topics."""
+    if connection_type == ConnectionType.SERIAL:
+        return config[CONF_SERIAL_PORT]
+    if connection_type == ConnectionType.NETWORK:
+        return (config[CONF_TCP_HOST].lower(), int(config[CONF_TCP_PORT]))
+    return frozenset(
+        topic.strip() for topic in config[CONF_MQTT_TOPICS].split(",") if topic.strip()
+    )
 
 
 def _host(value: Any) -> str:

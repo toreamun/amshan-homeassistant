@@ -32,7 +32,7 @@ Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger
 
 Installer integrasjonen med [HACS](https://hacs.xyz/), start Home Assistant på nytt, og legg til «AMS HAN meter» under Innstillinger → Enheter og tjenester. Velg en serieport, en nettverkstilkobling (TCP/IP) eller MQTT-emner.
 
-Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. En P1-måler settes opp fra det første telegrammet. En måler som ikke sender ID-en sin, får ingen unik ID, så pass på at du ikke legger den til to ganger.
+Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. En P1-måler settes opp fra det første telegrammet. En måler som ikke sender ID-en sin, får ingen unik ID, og kan bare legges til på en serieport, vert og port eller et sett med MQTT-emner som ingen annen oppføring bruker.
 
 På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Merk at noen M-BUS-enheter bruker partall paritet (even parity).
 
