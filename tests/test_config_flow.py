@@ -1407,6 +1407,52 @@ def test_connection_key_is_the_same_for_the_same_connection(
     )
 
 
+@pytest.mark.xfail(
+    reason="An IPv6 address written in another form is another connection",
+    strict=True,
+)
+def test_connection_key_is_the_same_for_an_ip_address_in_another_form() -> None:
+    """An IPv6 address with its zeros written out is the same address."""
+    assert _connection_key(
+        ConnectionType.NETWORK, {CONF_TCP_HOST: "2001:DB8::1", CONF_TCP_PORT: 3001}
+    ) == _connection_key(
+        ConnectionType.NETWORK,
+        {CONF_TCP_HOST: "2001:0db8:0:0:0:0:0:1", CONF_TCP_PORT: 3001},
+    )
+
+
+def test_connection_key_for_topics_that_overlap_is_another() -> None:
+    """Topics that overlap, such as a wildcard, are another connection.
+
+    Both may get the data of one meter, but they may also get the data of
+    several, so they are not taken as the same.
+    """
+    assert _connection_key(
+        ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/a"}
+    ) != _connection_key(ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/+"})
+
+
+@pytest.mark.xfail(
+    reason="A meter with a meter id is added where one without it is set up",
+    strict=True,
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_with_meter_id_on_a_connection_of_a_meter_without_id(
+    hass: HomeAssistant,
+) -> None:
+    """A meter with a meter id is not added where a meter without one is set up.
+
+    It may be that meter, whose list with the meter id did not come in time when it
+    was set up.
+    """
+    MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_with_meter_id_on_a_connection_in_use(
     hass: HomeAssistant,
