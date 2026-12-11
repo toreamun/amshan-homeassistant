@@ -234,9 +234,10 @@ def _payload_as_bytes(mqtt_message: mqtt.ReceiveMessage) -> bytes:
 def _get_meter_message(
     mqtt_message: mqtt.ReceiveMessage, payload: bytes
 ) -> han_type.MeterMessageBase | None:
-    """Get the meter message of a payload other than a Tibber Pulse envelope or text.
+    """Get the meter message of a payload other than a Tibber Pulse envelope.
 
-    Text from the Tibber Pulse is meant. A P1 telegram is text, and is read here.
+    Status text from the Tibber Pulse is read elsewhere, as no messages. A P1
+    telegram is text too, and is read here.
     """
     # Try first to read as a P1 telegram or an HDLC frame.
     message = _try_read_meter_message(payload)
@@ -346,8 +347,9 @@ def _read_p1_telegram(payload: bytes) -> dlde.DataReadout | None:
     identification line in the text at the start of the payload, and the first
     one that gives a valid telegram is used. If none does, the first telegram that
     could be read is returned, to be left out as invalid. A payload that starts
-    with "/" is always read as P1, so that it is never read in another way, where
-    the checksum is not checked. HDLC frames and DLMS have octets that are not
+    with "/" and has an end line ("!") is always read as P1, so that it is never
+    read in another way, where the checksum is not checked; one without an end line
+    is still read as DLMS. HDLC frames and DLMS have octets that are not
     text near the start, and hex text has no "/", so neither is read here.
     """
     not_text = _NOT_ASCII_TEXT.search(payload)
