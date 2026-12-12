@@ -20,6 +20,8 @@ Home Assistant-integrasjon for norske og svenske strømmålere. Både DLMS- og P
 | [M-BUS slave](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#m-bus-enhet) | stream | DLMS | NO, SE |
 | [Oss brikken](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#oss-brikken) | stream | DLMS | NO |
 
+Målerne og landene integrasjonen er testet med, står på wikisiden [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk).
+
 Integrasjonen benytter [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), og Home Assistant blir derfor oppdatert umiddelbart etter at måleren har sendt ut nye data på porten (2 sekund, 10 sekund, og hver hele time, avhengig av informasjonselement og målertype). Flere målere kan være tilknyttet samme Home Assistant-installasjon.
 
 Integrasjonen krever Home Assistant 2026.11 eller nyere.

@@ -21,6 +21,8 @@ Home Assistant integration for Norwegian and Swedish electricity meters. Both th
 | [M-BUS slave](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#m-bus-enhet) | stream | DLMS | NO, SE |
 | [Oss brikken](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#oss-brikken) | stream | DLMS | NO |
 
+The meters and countries the integration has been tested with are listed on the wiki page [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters).
+
 The integration uses [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), so Home Assistant is updated as soon as the meter has sent new data (every 2 seconds, every 10 seconds, or once an hour, depending on the data element and the meter type). Several meters can be connected to the same Home Assistant installation.
 
 The integration requires Home Assistant 2026.11 or newer.
