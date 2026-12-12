@@ -15,9 +15,7 @@ rules:
   config-flow:
     status: todo
     comment: The fields of the setup steps have no data_description.
-  config-flow-test-coverage:
-    status: todo
-    comment: Not every branch of the config flow is tested.
+  config-flow-test-coverage: done
   dependency-transparency: done
   docs-actions:
     status: exempt
@@ -48,10 +46,11 @@ rules:
       Only MQTT is checked at setup. A serial or network connection is set up
       without a check, and is retried until data comes.
   unique-config-entry:
-    status: todo
+    status: done
     comment: >-
-      A meter that sends its meter id can only be added once. A meter that
-      does not send one can be added twice.
+      A meter is set up once by its meter id. A meter that does not send one
+      can only be added on a serial port, host and port, or set of MQTT topics
+      that no other entry uses, and no other meter can then be added there.
 
   # Silver
   action-exceptions:

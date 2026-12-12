@@ -15,19 +15,27 @@ import sys
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from han import autodecoder
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
 import serial
 
 from custom_components.amshan import ConnectionType
-from custom_components.amshan.config_flow import AmsHanConfigFlow, ConfigFlowValidation
+from custom_components.amshan.config_flow import (
+    AmsHanConfigFlow,
+    ConfigFlowValidation,
+    _connection_key,
+)
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_OPTIONS_SCALE_FACTOR,
+    CONF_TCP_HOST,
+    CONF_TCP_PORT,
     DOMAIN,
 )
 from homeassistant.components import mqtt
@@ -1160,3 +1168,311 @@ def test_port_error_names_the_ports_that_are_valid() -> None:
             "voluptuous_port"
         ]
         assert re.findall(r"\d+", text) == ["1", "65535"], path.name
+
+
+async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
+    """Choosing MQTT before the MQTT integration is loaded shows that it is missing."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "MQTT"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {"base": "mqtt_not_available"}
+
+
+# The form gives the byte size and stop bits as text
+SERIAL_INPUT = {**_serial_config("/dev/ttyUSB0"), "bytesize": "8", "stopbits": "1"}
+
+
+async def _async_serial_flow(
+    hass: HomeAssistant, tmp_path: Path, fixture: str | list[str] | None
+) -> dict:
+    """Run the config flow for a serial port, with a fake connection to a meter."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    with patch(
+        "custom_components.amshan.config_flow.Path",
+        return_value=tmp_path / "missing",
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"type": "serial"}
+        )
+    assert result["step_id"] == "serial_connection"
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(fixture),
+    ):
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], SERIAL_INPUT
+        )
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_creates_entry(hass: HomeAssistant, tmp_path: Path) -> None:
+    """A serial port that receives a meter frame creates an entry.
+
+    The byte size and stop bits come from the form as text, and are stored as numbers.
+    """
+    result = await _async_serial_flow(hass, tmp_path, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (serial)"
+    assert result["data"] == {
+        CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+        CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
+        CONF_METER_INFO: KAIFA_METER_INFO,
+    }
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_skips_data_without_the_manufacturer(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Data that decodes without the manufacturer is passed over for the next."""
+    decoded = autodecoder.AutoDecoder().decode_message(read_hdlc_fixture(KAIFA_LONG))
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.config_flow")
+    with patch.object(
+        autodecoder.AutoDecoder,
+        "decode_message",
+        side_effect=[{"active_power_import": 1000}, decoded],
+    ) as decode:
+        result = await _async_network_flow(hass, [KAIFA_LONG, KAIFA_LONG])
+
+    assert decode.call_count == 2
+    assert "Decoded measure data is missing required info" in caplog.text
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_mqtt_flow_without_messages_times_out(hass: HomeAssistant) -> None:
+    """MQTT topics without meter messages show an error after waiting."""
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_mqtt_flow(hass, "han/meter")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "timeout_read_messages"}
+
+
+@pytest.mark.parametrize("topics", ["", " ", " , ,"])
+async def test_mqtt_flow_rejects_no_topic(hass: HomeAssistant, topics: str) -> None:
+    """Input without a topic is shown as an error on the topic field."""
+    result = await _async_mqtt_flow(hass, topics)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_without_meter_id_on_a_connection_in_use(
+    hass: HomeAssistant,
+) -> None:
+    """A meter without a meter id is not added again on the same host and port."""
+    MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_without_meter_id_on_a_port_in_use(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """A meter without a meter id is not added again on the same serial port.
+
+    The other serial settings do not matter: the port is the meter.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0", baudrate=9600),
+        },
+    ).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_serial_flow(hass, tmp_path, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("skip_entry_setup")
+async def test_mqtt_flow_without_meter_id_on_topics_in_use(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
+) -> None:
+    """A meter without a meter id is not added again on the same MQTT topics."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.MQTT.value,
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: "han/meter"},
+        },
+    ).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "han/meter", read_fixture_bytes(KAIFA_SHORT)
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_without_meter_id_on_a_connection_of_a_meter_with_id(
+    hass: HomeAssistant,
+) -> None:
+    """A meter without a meter id is not added where a meter with one is set up.
+
+    It may be that meter, whose list with the meter id did not come in time. The
+    port of the stored entry is text, as in entries from older versions.
+    """
+    data = tcp_data()
+    data[CONF_CONNECTION_CONFIG]["port"] = "3001"
+    MockConfigEntry(
+        domain=DOMAIN, version=3, data=data, unique_id="another-meter"
+    ).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_without_meter_id_with_other_connection_types_in_use(
+    hass: HomeAssistant,
+) -> None:
+    """Entries of other connection types are not compared with a network one."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.MQTT.value,
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: "han/meter"},
+        },
+    ).add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
+        },
+    ).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize(
+    ("connection_type", "stored", "entered"),
+    [
+        (
+            ConnectionType.NETWORK,
+            {CONF_TCP_HOST: "Meter.Local", CONF_TCP_PORT: "3001"},
+            {CONF_TCP_HOST: "meter.local", CONF_TCP_PORT: 3001},
+        ),
+        (
+            ConnectionType.MQTT,
+            {CONF_MQTT_TOPICS: "han/a,han/b"},
+            {CONF_MQTT_TOPICS: " han/b , han/a"},
+        ),
+    ],
+    ids=["host-in-other-case", "topics-in-other-order"],
+)
+def test_connection_key_is_the_same_for_the_same_connection(
+    connection_type: ConnectionType,
+    stored: dict[str, Any],
+    entered: dict[str, Any],
+) -> None:
+    """A host name in other case, or the topics in another order, is the same."""
+    assert _connection_key(connection_type, stored) == _connection_key(
+        connection_type, entered
+    )
+
+
+def test_connection_key_is_the_same_for_an_ip_address_in_another_form() -> None:
+    """An IPv6 address with its zeros written out is the same address."""
+    assert _connection_key(
+        ConnectionType.NETWORK, {CONF_TCP_HOST: "2001:DB8::1", CONF_TCP_PORT: 3001}
+    ) == _connection_key(
+        ConnectionType.NETWORK,
+        {CONF_TCP_HOST: "2001:0db8:0:0:0:0:0:1", CONF_TCP_PORT: 3001},
+    )
+
+
+def test_connection_key_for_topics_that_overlap_is_another() -> None:
+    """Topics that overlap, such as a wildcard, are another connection.
+
+    Both may get the data of one meter, but they may also get the data of
+    several, so they are not taken as the same.
+    """
+    assert _connection_key(
+        ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/a"}
+    ) != _connection_key(ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/+"})
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_with_meter_id_on_a_connection_of_a_meter_without_id(
+    hass: HomeAssistant,
+) -> None:
+    """A meter with a meter id is not added where a meter without one is set up.
+
+    It may be that meter, whose list with the meter id did not come in time when it
+    was set up.
+    """
+    MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_with_meter_id_on_a_connection_in_use(
+    hass: HomeAssistant,
+) -> None:
+    """A meter with its own meter id is added also on a connection in use.
+
+    One connection or MQTT topic can carry the data of several meters, each set up
+    once by its meter id.
+    """
+    MockConfigEntry(
+        domain=DOMAIN, version=3, data=tcp_data(), unique_id="another-meter"
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_without_meter_id_on_another_port(
+    hass: HomeAssistant,
+) -> None:
+    """A meter without a meter id is added on another port of the same host."""
+    data = tcp_data()
+    data[CONF_CONNECTION_CONFIG]["port"] = 3002
+    MockConfigEntry(domain=DOMAIN, version=3, data=data).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY

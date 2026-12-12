@@ -2,6 +2,7 @@
 
 import asyncio
 import errno
+from ipaddress import ip_address
 import logging
 import math
 import os
@@ -274,9 +275,19 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
         if not self._validator.errors and meter_info:
+            # Without a unique id, the connection tells the meter: an entry without
+            # one has its connection to itself, and a meter without one gets a
+            # connection nobody uses. Either may be the same meter, set up once from
+            # a list with its meter id and once from a list without it. Meters with
+            # a meter id can share a connection, as it can carry several meters.
+            on_connection = self._entries_on_connection(connection_type, config)
             if meter_info.unique_id:
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
+                if any(entry.unique_id is None for entry in on_connection):
+                    return self.async_abort(reason="already_configured")
+            elif on_connection:
+                return self.async_abort(reason="already_configured")
 
             return self.async_create_entry(
                 title=f"{meter_info.name} ({connection_type.name.lower()})",
@@ -288,6 +299,18 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         return None
+
+    def _entries_on_connection(
+        self, connection_type: ConnectionType, config: dict[str, Any]
+    ) -> list[config_entries.ConfigEntry]:
+        key = _connection_key(connection_type, config)
+        return [
+            entry
+            for entry in self._async_current_entries(include_ignore=False)
+            if entry.data.get(CONF_CONNECTION_TYPE) == connection_type.value
+            and _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
+            == key
+        ]
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
@@ -316,6 +339,25 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return device
 
         return None
+
+
+def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
+    """Return what tells a connection apart: the port, host and port, or topics."""
+    if connection_type == ConnectionType.SERIAL:
+        return config[CONF_SERIAL_PORT]
+    if connection_type == ConnectionType.NETWORK:
+        return (_host_key(config[CONF_TCP_HOST]), int(config[CONF_TCP_PORT]))
+    return frozenset(
+        topic.strip() for topic in config[CONF_MQTT_TOPICS].split(",") if topic.strip()
+    )
+
+
+def _host_key(host: str) -> str:
+    """Return an IP address in its short form, or a host name in lower case."""
+    try:
+        return ip_address(host).compressed
+    except ValueError:
+        return host.lower()
 
 
 def _host(value: Any) -> str:
@@ -534,12 +576,8 @@ class ConfigFlowValidation:
             self.errors[CONF_TCP_HOST] = VALIDATION_ERROR_HOST_CHECK
 
     def _validate_topics(self, user_input: dict[str, Any]) -> None:
+        # Input with no topic gives one empty topic, which MQTT does not accept
         topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}
-        if not topics:
-            self.errors[CONF_MQTT_TOPICS] = (
-                VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
-            )
-
         for topic in topics:
             try:
                 mqtt.valid_subscribe_topic(topic)
