@@ -125,28 +125,14 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle the initial step."""
-        errors = {}
-        if user_input is not None:
-            connection_type = self._validator.validate_connection_type_input(user_input)
-
-            if connection_type == ConnectionType.NETWORK:
-                return await self.async_step_network_connection()
-
-            if connection_type == ConnectionType.SERIAL:
-                return await self.async_step_serial_connection()
-
-            if connection_type == ConnectionType.MQTT:
-                if self._is_mqtt_available():
-                    return await self.async_step_hass_mqtt_connection()
-                errors[VALIDATION_ERROR_BASE] = VALIDATION_ERROR_MQTT_NOT_AVAILAVLE
-
-        return self.async_show_form(
+        """Show the connection types to choose from."""
+        return self.async_show_menu(
             step_id="user",
-            data_schema=probatio.Schema(
-                {probatio.Required("type"): probatio.In(["serial", "network", "MQTT"])}
-            ),
-            errors=errors,
+            menu_options=[
+                "serial_connection",
+                "network_connection",
+                "hass_mqtt_connection",
+            ],
         )
 
     async def async_step_serial_connection(
@@ -247,17 +233,20 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle hass_mqtt_connection step."""
-        if user_input:
+        if not self._is_mqtt_available():
+            # The form with the error, so that it can be sent again once MQTT is
+            # set up
+            self._validator.errors = {
+                VALIDATION_ERROR_BASE: VALIDATION_ERROR_MQTT_NOT_AVAILAVLE
+            }
+        elif user_input:
             entry_result = await self._async_try_create_entry(
                 ConnectionType.MQTT, user_input
             )
             if entry_result:
                 return entry_result
-        else:
-            # set defaults
-            user_input = {
-                CONF_MQTT_TOPICS: "",
-            }
+        if not user_input:
+            user_input = {CONF_MQTT_TOPICS: ""}
 
         return self.async_show_form(
             step_id="hass_mqtt_connection",
@@ -859,13 +848,6 @@ class ConfigFlowValidation:
                     self.errors[field] = VALIDATION_ERROR_VOLUPTUOUS_BASE + names.get(
                         field, field
                     )
-
-    def validate_connection_type_input(
-        self, user_input: dict[str, Any]
-    ) -> ConnectionType:
-        """Validate user input from first step."""
-        self.errors = {}
-        return ConnectionType[user_input["type"].upper()]
 
     async def async_validate_connection_input(
         self,

@@ -50,10 +50,17 @@
         }
       },
       "user": {
-        "data": {
-          "type": "Tilkoplingstype"
+        "title": "Vel korleis måleren er kopla til",
+        "menu_options": {
+          "serial_connection": "USB-adapter eller serieport",
+          "network_connection": "Nettverk",
+          "hass_mqtt_connection": "MQTT"
         },
-        "title": "Velg tilkoplingstype"
+        "menu_option_descriptions": {
+          "serial_connection": "Ein M-Bus-adapter på USB, ein serieport, ein ESPHome-serieproxy, eller ein serieport over nettverket gjeven som URL, som rfc2217://",
+          "network_connection": "Ein TCP-tenar som sender dataa frå måleren, som ser2net eller ESPHome stream server",
+          "hass_mqtt_connection": "Ein lesar som sender dataa til ein MQTT-meklar, som Tibber Pulse"
+        }
       }
     }
   },
