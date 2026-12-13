@@ -1,6 +1,8 @@
 """Fixtures for AMS HAN meter integration tests."""
 
 from collections.abc import Generator
+import os
+from pathlib import Path
 from unittest.mock import MagicMock, create_autospec, patch
 
 from han import meter_connection
@@ -48,3 +50,23 @@ async def tcp_entry(
 ) -> MockConfigEntry:
     """Set up a TCP config entry with a mocked connection."""
     return await async_setup_tcp_entry(hass)
+
+
+@pytest.fixture
+def pty() -> Generator[tuple[int, str]]:
+    """Open a pseudo terminal, and return its controller and the name of its port."""
+    controller, device = os.openpty()
+    try:
+        yield controller, os.ttyname(device)
+    finally:
+        os.close(device)
+        os.close(controller)
+
+
+@pytest.fixture
+def by_id(tmp_path: Path) -> Generator[Path]:
+    """Make an empty folder that the config flow searches for serial ports."""
+    folder = tmp_path / "by-id"
+    folder.mkdir()
+    with patch("custom_components.amshan.config_flow.Path", return_value=folder):
+        yield folder

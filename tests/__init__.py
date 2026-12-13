@@ -11,6 +11,14 @@ from pytest_homeassistant.common import MockConfigEntry, load_fixture
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_SERIAL_BAUDRATE,
+    CONF_SERIAL_BYTESIZE,
+    CONF_SERIAL_DSRDTR,
+    CONF_SERIAL_PARITY,
+    CONF_SERIAL_PORT,
+    CONF_SERIAL_RTSCTS,
+    CONF_SERIAL_STOPBITS,
+    CONF_SERIAL_XONXOFF,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
@@ -37,6 +45,18 @@ AIDON_REACTIVE_IMPORT_UNIQUE_ID = (
     "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total"
 )
 AIDON_REACTIVE_IMPORT_STATE = "11022.844"
+
+# Serial connection data as the config flow stores it
+SERIAL_CONFIG = {
+    CONF_SERIAL_PORT: "/dev/ttyAMSHANTEST",
+    CONF_SERIAL_BAUDRATE: 2400,
+    CONF_SERIAL_PARITY: "N",
+    CONF_SERIAL_BYTESIZE: 8,
+    CONF_SERIAL_STOPBITS: 1.0,
+    CONF_SERIAL_XONXOFF: False,
+    CONF_SERIAL_RTSCTS: False,
+    CONF_SERIAL_DSRDTR: False,
+}
 
 
 def tcp_data() -> dict[str, Any]:

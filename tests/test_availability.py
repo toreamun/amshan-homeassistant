@@ -32,9 +32,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
-from . import assert_no_errors, async_receive, async_setup_tcp_entry
+from . import SERIAL_CONFIG, assert_no_errors, async_receive, async_setup_tcp_entry
 from .test_init import _async_setup_mqtt_entry
-from .test_metercon import SERIAL_CONFIG
 
 AIDON = "issue044_aidon_hdlc_28.hex"
 AIDON_ENERGY = "sensor.aidon_active_power_import_total"
@@ -477,18 +476,12 @@ async def test_undecodable_data_keeps_the_connection(
     [
         pytest.param("/dev/ttyUSB0", 0, id="local"),
         pytest.param("socket://192.0.2.10:3001", 1, id="socket-url"),
+        pytest.param("tcp://192.0.2.10:3001", 1, id="tcp-url"),
         pytest.param("rfc2217://192.0.2.10:3001", 1, id="rfc2217-url"),
-        # Local ports found or logged through a URL
-        pytest.param(
-            "hwgrep://0403:6001",
-            0,
-            id="hwgrep-url",
-        ),
-        pytest.param(
-            "spy:///dev/ttyUSB0",
-            0,
-            id="spy-url",
-        ),
+        pytest.param("esphome://192.0.2.10/?port_name=han", 1, id="esphome-url"),
+        pytest.param(" socket://192.0.2.10:3001", 1, id="blank-before-url"),
+        # A local port given as a URL
+        pytest.param("device:///dev/ttyUSB0", 0, id="device-url"),
     ],
 )
 async def test_serial_connection_dropped_only_for_a_url(

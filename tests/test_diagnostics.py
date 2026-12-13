@@ -7,10 +7,16 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_METER_INFO,
+    CONF_SERIAL_PORT,
+    DOMAIN,
+)
 from homeassistant.core import HomeAssistant
 
-from . import KAIFA_METER_INFO, tcp_data
+from . import KAIFA_METER_INFO, SERIAL_CONFIG, tcp_data
 
 
 async def async_setup_entry_with_unique_id(
@@ -83,3 +89,45 @@ async def test_diagnostics_hide_the_stored_meter_id(
         **KAIFA_METER_INFO,
         "meter_id": "**REDACTED**",
     }
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    ("port", "shown"),
+    [
+        ("/dev/serial/by-id/usb-meter", "/dev/serial/by-id/usb-meter"),
+        ("socket://192.0.2.10:3001", "socket://192.0.2.10:3001"),
+        (
+            "esphome://192.0.2.10/?port_name=han&key=SECRET&password=SECRET",
+            "esphome://192.0.2.10/?port_name=han&key=REDACTED&password=REDACTED",
+        ),
+        (
+            "rfc2217://user:SECRET@192.0.2.10:2217",
+            "rfc2217://REDACTED@192.0.2.10:2217",
+        ),
+    ],
+    ids=["device", "socket-url", "url-with-secrets", "url-with-a-password"],
+)
+async def test_diagnostics_hide_the_secrets_of_a_serial_port_url(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, port: str, shown: str
+) -> None:
+    """A serial port is shown as it is, but a key or password in a URL is hidden."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "serial",
+            CONF_CONNECTION_CONFIG: {**SERIAL_CONFIG, CONF_SERIAL_PORT: port},
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    assert "SECRET" not in json.dumps(diagnostics)
+    config = diagnostics["config_entry"]["data"][CONF_CONNECTION_CONFIG]
+    assert config == {**SERIAL_CONFIG, CONF_SERIAL_PORT: shown}
+    # The entry itself is not changed
+    assert entry.data[CONF_CONNECTION_CONFIG][CONF_SERIAL_PORT] == port
