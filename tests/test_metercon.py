@@ -23,6 +23,7 @@ from custom_components.amshan.metercon import (
     get_connection_factory,
     get_meter_messages,
     is_network_connection,
+    mqtt_topics,
     redact_serial_port,
 )
 
@@ -612,3 +613,21 @@ def test_every_network_url_type_of_serialx_is_known() -> None:
     assert registered - local <= NETWORK_SERIAL_URL_SCHEMES
     # esphome:// is only registered when aioesphomeapi is installed
     assert NETWORK_SERIAL_URL_SCHEMES - {"esphome"} <= registered
+
+
+@pytest.mark.parametrize(
+    ("value", "topics"),
+    [
+        ("han/a", ["han/a"]),
+        (" han/b , han/a ", ["han/b", "han/a"]),
+        ("han/a,,han/a, ,", ["han/a"]),
+        ("", []),
+        (" , ", []),
+    ],
+    ids=["one", "with-blanks", "empty-and-repeated", "empty", "only-blanks"],
+)
+def test_mqtt_topics_are_split_without_blanks_empty_ones_and_repeats(
+    value: str, topics: list[str]
+) -> None:
+    """The topics come in the order they were entered, each once."""
+    assert mqtt_topics(value) == topics

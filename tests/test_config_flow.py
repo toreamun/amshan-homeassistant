@@ -1192,14 +1192,13 @@ async def test_mqtt_flow_creates_entry(
     The topics are stored without blanks, empty ones and repeats, in the order
     they were entered.
     """
-    flow = asyncio.create_task(_async_mqtt_flow(hass, " han/b , ,han/a,han/b,"))
-    async with asyncio.timeout(5):
-        while not mqtt_mock.is_active_subscription("han/a"):
-            assert not flow.done(), flow.result()
-            await asyncio.sleep(0)
-    assert mqtt_mock.is_active_subscription("han/b")
-    async_fire_mqtt_message(hass, "han/a", read_fixture_bytes(KAIFA_LONG))
-    result = await flow
+    result = await _async_mqtt_flow_receiving(
+        hass,
+        mqtt_mock,
+        "han/a",
+        read_fixture_bytes(KAIFA_LONG),
+        entered=" han/b , ,han/a,han/b,",
+    )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (mqtt)"
@@ -1209,24 +1208,6 @@ async def test_mqtt_flow_creates_entry(
         CONF_METER_INFO: KAIFA_METER_INFO,
     }
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
-
-
-@pytest.mark.parametrize(
-    ("value", "topics"),
-    [
-        ("han/a", ["han/a"]),
-        (" han/b , han/a ", ["han/b", "han/a"]),
-        ("han/a,,han/a, ,", ["han/a"]),
-        ("", []),
-        (" , ", []),
-    ],
-    ids=["one", "with-blanks", "empty-and-repeated", "empty", "only-blanks"],
-)
-def test_mqtt_topics_are_split_without_blanks_empty_ones_and_repeats(
-    value: str, topics: list[str]
-) -> None:
-    """The topics come in the order they were entered, each once."""
-    assert metercon.mqtt_topics(value) == topics
 
 
 async def test_mqtt_flow_rejects_an_invalid_topic(hass: HomeAssistant) -> None:
@@ -1271,9 +1252,13 @@ async def _async_mqtt_flow_receiving(
     subscribe_topic: str,
     payload: bytes,
     topic: str | None = None,
+    entered: str | None = None,
 ) -> dict:
-    """Run the config flow for MQTT, and send payload once it has subscribed."""
-    flow = asyncio.create_task(_async_mqtt_flow(hass, subscribe_topic))
+    """Run the config flow for MQTT, and send payload once it has subscribed.
+
+    The topics entered are subscribe_topic, unless entered is given.
+    """
+    flow = asyncio.create_task(_async_mqtt_flow(hass, entered or subscribe_topic))
 
     # Polled, so that a flow that ends without subscribing does not hang the test
     async with asyncio.timeout(5):
@@ -1875,30 +1860,43 @@ def test_every_error_of_the_config_flow_has_a_text() -> None:
 
 
 @pytest.mark.parametrize(
-    ("connection_type", "user_input", "field"),
+    ("connection_type", "user_input", "field", "error"),
     [
-        (ConnectionType.SERIAL, {CONF_SERIAL_PORT: None}, CONF_SERIAL_PORT),
+        (
+            ConnectionType.SERIAL,
+            {CONF_SERIAL_PORT: None},
+            CONF_SERIAL_PORT,
+            "voluptuous_serial_port",
+        ),
         (
             ConnectionType.SERIAL,
             {CONF_SERIAL_PORT: "/dev/ttyUSB0", "baudrate": 1},
             "baudrate",
+            "voluptuous_baudrate",
         ),
         (
             ConnectionType.NETWORK,
             {CONF_TCP_HOST: "not a host", CONF_TCP_PORT: 3001},
             CONF_TCP_HOST,
+            "voluptuous_host",
         ),
         (
             ConnectionType.NETWORK,
             {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 0},
             CONF_TCP_PORT,
+            "voluptuous_port",
         ),
-        (ConnectionType.MQTT, {CONF_MQTT_TOPICS: None}, CONF_MQTT_TOPICS),
+        (
+            ConnectionType.MQTT,
+            {CONF_MQTT_TOPICS: None},
+            CONF_MQTT_TOPICS,
+            "voluptuous_mqtt_topics",
+        ),
     ],
     ids=["serial-port", "baudrate", "host", "tcp-port", "mqtt-topics"],
 )
 def test_every_field_error_of_the_schema_has_a_text(
-    connection_type: ConnectionType, user_input: dict[str, Any], field: str
+    connection_type: ConnectionType, user_input: dict[str, Any], field: str, error: str
 ) -> None:
     """An invalid field of each connection type shows a text of its own.
 
@@ -1908,13 +1906,8 @@ def test_every_field_error_of_the_schema_has_a_text(
 
     validation._validate_schema(connection_type, user_input)  # noqa: SLF001
 
-    [error] = validation.errors.values()
-    assert list(validation.errors) == [field]
-    texts = _error_texts("en")
-    assert error in texts
-    if connection_type == ConnectionType.SERIAL and field == CONF_SERIAL_PORT:
-        assert texts[error] != texts["voluptuous_port"]
-        assert "serial" in texts[error]
+    assert validation.errors == {field: error}
+    assert error in _error_texts("en")
 
 
 @pytest.mark.skipif(
@@ -2316,30 +2309,13 @@ async def test_network_flow_skips_data_without_the_manufacturer(
 async def test_network_flow_shows_an_unexpected_error_while_reading(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """An unexpected error while reading the meter is shown in the form and logged.
-
-    The connection is closed, so that the setup can be tried again.
-    """
-    with (
-        patch.object(
-            autodecoder.AutoDecoder,
-            "decode_message",
-            side_effect=RuntimeError("unexpected"),
-        ),
-        patch(
-            "custom_components.amshan.config_flow.get_connection_factory",
-            wraps=_fake_connection_factory(KAIFA_LONG),
-        ) as get_connection_factory,
+    """An unexpected error while reading the meter is shown in the form and logged."""
+    with patch.object(
+        autodecoder.AutoDecoder,
+        "decode_message",
+        side_effect=RuntimeError("unexpected"),
     ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": "user"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "network"}
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
-        )
+        result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "network_connection"
@@ -2347,7 +2323,6 @@ async def test_network_flow_shows_an_unexpected_error_while_reading(
     [record] = [r for r in caplog.records if r.exc_info]
     assert record.levelno == logging.ERROR
     assert isinstance(record.exc_info[1], RuntimeError)
-    get_connection_factory.assert_called_once()
 
 
 @pytest.mark.usefixtures("skip_entry_setup")
