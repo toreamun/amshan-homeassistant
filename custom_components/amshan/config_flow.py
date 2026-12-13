@@ -285,6 +285,15 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         elif connection_type == ConnectionType.MQTT:
             config[CONF_MQTT_TOPICS] = ",".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
 
+        # A connection of an entry without a unique id is that entry's alone,
+        # whatever meter would be read. It is not tried, as a try could take the
+        # connection from the entry: ser2net takes one client by default.
+        if any(
+            entry.unique_id is None
+            for entry in self._entries_on_connection(connection_type, config)
+        ):
+            return self.async_abort(reason="already_configured")
+
         meter_info = await self._validator.async_validate_connection_input(
             self.hass,
             connection_type,
@@ -301,6 +310,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if meter_info.unique_id:
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
+
+                # Checked again, for an entry made while the meter was read
                 if any(entry.unique_id is None for entry in on_connection):
                     return self.async_abort(reason="already_configured")
             elif on_connection:
@@ -577,8 +588,12 @@ class ConfigFlowValidation:
 
     async def _async_get_meter_info(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase]
-    ) -> MeterInfo:
-        """Decode meter data stream and return meter information if available."""
+    ) -> MeterInfo | None:
+        """Decode meter data stream and return meter information, or None if none came.
+
+        None, not a TimeoutError, so that a TimeoutError raised while decoding is
+        an unexpected error, and not taken as no data.
+        """
         decoder = autodecoder.AutoDecoder()
 
         # A short list can give the manufacturer without the meter id, which comes in
@@ -624,9 +639,7 @@ class ConfigFlowValidation:
                 else:
                     _LOGGER.debug("Decoded measure data is missing required info")
 
-        if without_meter_id is not None:
-            return without_meter_id
-        raise TimeoutError
+        return without_meter_id
 
     async def _async_read_meter_info(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase], source: str
@@ -637,13 +650,14 @@ class ConfigFlowValidation:
         the form, so that the setup can be tried again, instead of ending the flow.
         """
         try:
-            return await self._async_get_meter_info(measure_queue)
-        except TimeoutError:
-            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+            meter_info = await self._async_get_meter_info(measure_queue)
         except Exception:
             _LOGGER.exception("Unexpected error when reading %s", source)
             self._set_base_error(VALIDATION_ERROR_UNKNOWN)
-        return None
+            return None
+        if meter_info is None:
+            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+        return meter_info
 
     async def _async_try_get_message(
         self,
