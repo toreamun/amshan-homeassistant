@@ -364,12 +364,19 @@ async def test_mqtt_entry_subscribes_to_each_topic_once_in_order(
     ] == ["han/b", "han/a"]
 
 
-@pytest.mark.usefixtures("mqtt_mock")
-async def test_mqtt_entry_without_topics_is_not_set_up(hass: HomeAssistant) -> None:
+async def test_mqtt_entry_without_topics_is_not_set_up(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient, caplog: pytest.LogCaptureFixture
+) -> None:
     """An entry without an MQTT topic fails to set up, and is not loaded without one."""
     entry = await _async_setup_mqtt_entry(hass, " , ")
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert "The entry has no MQTT topic" in caplog.text
+
+    # Before, the empty topic was subscribed to
+    assert not [
+        c for c in mqtt_mock.async_subscribe.call_args_list if not c.args[0].strip()
+    ]
 
 
 async def test_mqtt_entry_subscribes_and_unsubscribes(

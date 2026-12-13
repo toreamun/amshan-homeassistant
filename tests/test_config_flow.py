@@ -2587,6 +2587,52 @@ async def test_serial_flow_without_meter_id_on_a_network_connection_in_use(
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_shows_a_timeout_error_of_the_decoder_as_unexpected(
+    hass: HomeAssistant,
+) -> None:
+    """A TimeoutError raised while decoding is an unexpected error, not no data."""
+    with patch.object(
+        autodecoder.AutoDecoder, "decode_message", side_effect=TimeoutError
+    ):
+        result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["errors"] == {"base": "unknown"}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    "data",
+    [
+        tcp_data(),
+        {
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config("socket://192.0.2.10:3001"),
+        },
+    ],
+    ids=["network", "serial-url"],
+)
+async def test_network_flow_on_a_connection_of_a_meter_without_id_does_not_connect(
+    hass: HomeAssistant, data: dict[str, Any]
+) -> None:
+    """A connection used by a meter without a meter id is not tried again.
+
+    That meter has the connection to itself, whatever meter would be read. A try
+    could take the connection from the entry, as ser2net takes one client by
+    default, or end it with kickolduser.
+    """
+    MockConfigEntry(domain=DOMAIN, version=3, data=data).add_to_hass(hass)
+
+    with patch.object(
+        ConfigFlowValidation, "async_validate_connection_input", autospec=True
+    ) as validate:
+        result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    validate.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_can_be_tried_again_after_an_unexpected_error(
     hass: HomeAssistant,
 ) -> None:
@@ -2751,7 +2797,7 @@ def test_connection_key_of_a_serial_url_is_that_of_its_host_and_port(
     "port",
     [
         "socket://192.0.2.10:3002",
-        "esphome://192.0.2.10:6053/?port_name=HAN",
+        "esphome://192.0.2.10:3001/?port_name=HAN",
         "socket://192.0.2.10",
         "socket://192.0.2.10:notaport",
         "socket://192.0.2.10:99999",
