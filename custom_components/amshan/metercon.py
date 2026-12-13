@@ -43,9 +43,12 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+# The URL types of serialx that connect to a host and port over TCP
+TCP_SERIAL_URL_SCHEMES = frozenset({"socket", "tcp", "rfc2217"})
+
 # The URL types of serialx that go over the network. esphome:// is only there
 # when aioesphomeapi is installed.
-NETWORK_SERIAL_URL_SCHEMES = frozenset({"socket", "tcp", "rfc2217", "esphome"})
+NETWORK_SERIAL_URL_SCHEMES = TCP_SERIAL_URL_SCHEMES | {"esphome"}
 
 # The user name and password before the host of a URL, as in
 # rfc2217://user:password@host:2217. It ends at the last @ before the path.

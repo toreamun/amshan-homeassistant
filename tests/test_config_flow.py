@@ -2136,7 +2136,10 @@ SERIAL_INPUT = {**_serial_config("/dev/ttyUSB0"), "bytesize": "8", "stopbits": "
 
 
 async def _async_serial_flow_with_meter(
-    hass: HomeAssistant, tmp_path: Path, fixture: str | list[str] | None
+    hass: HomeAssistant,
+    tmp_path: Path,
+    fixture: str | list[str] | None,
+    port: str = "/dev/ttyUSB0",
 ) -> dict:
     """Run the config flow for a serial port, with a fake connection to a meter."""
     result = await hass.config_entries.flow.async_init(
@@ -2155,7 +2158,7 @@ async def _async_serial_flow_with_meter(
         _fake_connection_factory(fixture),
     ):
         return await hass.config_entries.flow.async_configure(
-            result["flow_id"], SERIAL_INPUT
+            result["flow_id"], {**SERIAL_INPUT, "port": port}
         )
 
 
@@ -2328,6 +2331,113 @@ async def test_network_flow_without_meter_id_with_other_connection_types_in_use(
         result = await _async_network_flow(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    "port",
+    [
+        "socket://192.0.2.10:3001",
+        "tcp://192.0.2.10:3001",
+        "rfc2217://192.0.2.10:3001",
+    ],
+)
+async def test_network_flow_without_meter_id_on_a_serial_url_to_the_same_host(
+    hass: HomeAssistant, port: str
+) -> None:
+    """A meter without a meter id is not added on a host and port in use.
+
+    The entry in use is a serial port given as a URL to the same host and port,
+    as a server such as ser2net takes only one client.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config(port),
+        },
+    ).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_without_meter_id_on_a_network_connection_in_use(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """A serial port URL to a host and port in use as a network entry is in use."""
+    MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_serial_flow_with_meter(
+            hass, tmp_path, KAIFA_SHORT, port="socket://192.0.2.10:3001"
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.parametrize(
+    ("port", "host"),
+    [
+        ("socket://192.0.2.10:3001", "192.0.2.10"),
+        ("tcp://192.0.2.10:3001", "192.0.2.10"),
+        ("rfc2217://192.0.2.10:3001", "192.0.2.10"),
+        ("socket://Meter.Local:3001", "meter.local"),
+        ("socket://[2001:db8::1]:3001", "2001:DB8:0:0:0:0:0:1"),
+        ("rfc2217://user:password@192.0.2.10:3001?logging=debug", "192.0.2.10"),
+        (" socket://192.0.2.10:3001 ", "192.0.2.10"),
+    ],
+    ids=[
+        "socket",
+        "tcp",
+        "rfc2217",
+        "host-in-other-case",
+        "ipv6-in-another-form",
+        "with-user-and-options",
+        "with-blanks",
+    ],
+)
+def test_connection_key_of_a_serial_url_is_that_of_its_host_and_port(
+    port: str, host: str
+) -> None:
+    """A serial port URL to a host and port over TCP is that network connection."""
+    assert _connection_key(
+        ConnectionType.SERIAL, {CONF_SERIAL_PORT: port}
+    ) == _connection_key(
+        ConnectionType.NETWORK, {CONF_TCP_HOST: host, CONF_TCP_PORT: 3001}
+    )
+
+
+@pytest.mark.parametrize(
+    "port",
+    [
+        "socket://192.0.2.10:3002",
+        "esphome://192.0.2.10:6053/?port_name=HAN",
+        "socket://192.0.2.10",
+        "socket://192.0.2.10:notaport",
+        "/dev/ttyUSB0",
+    ],
+    ids=["other-port", "esphome", "without-port", "invalid-port", "local-port"],
+)
+def test_connection_key_of_another_serial_port_is_not_that_of_the_host(
+    port: str,
+) -> None:
+    """Another port, ESPHome, a URL without a port and a local port are others.
+
+    ESPHome's API port is not the serial port, and a URL without a valid port
+    cannot be compared.
+    """
+    assert _connection_key(
+        ConnectionType.SERIAL, {CONF_SERIAL_PORT: port}
+    ) != _connection_key(
+        ConnectionType.NETWORK, {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 3001}
+    )
 
 
 @pytest.mark.parametrize(
