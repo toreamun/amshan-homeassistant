@@ -17,6 +17,8 @@
       "voluptuous_host": "Must be a valid hostname or IP-address, without a port (the port has a field of its own)",
       "voluptuous_port": "Must be a valid port number (between 1 and 65535)",
       "voluptuous_baudrate": "Must be a baud rate from 50 to 4000000",
+      "voluptuous_serial_port": "Must be a serial device name, such as /dev/serial/by-id/…, or a URL, such as socket://HOST:PORT",
+      "voluptuous_mqtt_topics": "Must be one or more MQTT topics, separated by commas",
       "mqtt_not_available": "Check that the MQTT integration is set up and enabled",
       "invalid_subscribe_topic": "Invalid topic name"
     },

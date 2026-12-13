@@ -816,9 +816,15 @@ class ConfigFlowValidation:
         except probatio.MultipleInvalid as ex:
             for err in ex.errors:
                 for element in err.path:
-                    self.errors[str(element)] = VALIDATION_ERROR_VOLUPTUOUS_BASE + str(
-                        element
+                    field = str(element)
+                    # The serial port has the key of the TCP port, but another text
+                    name = (
+                        "serial_port"
+                        if connection_type == ConnectionType.SERIAL
+                        and field == CONF_SERIAL_PORT
+                        else field
                     )
+                    self.errors[field] = VALIDATION_ERROR_VOLUPTUOUS_BASE + name
 
     def validate_connection_type_input(
         self, user_input: dict[str, Any]

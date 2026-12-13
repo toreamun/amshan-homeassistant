@@ -17,6 +17,8 @@
             "voluptuous_host": "Måste vara ett giltigt värdnamn eller IP-adress, utan port (porten har ett eget fält)",
             "voluptuous_port": "Måste vara ett giltigt portnummer (mellan 1 och 65535)",
             "voluptuous_baudrate": "Måste vara en baudhastighet från 50 till 4000000",
+            "voluptuous_serial_port": "Måste vara namnet på en serieport, som /dev/serial/by-id/…, eller en URL, som socket://VÄRD:PORT",
+            "voluptuous_mqtt_topics": "Måste vara ett eller flera MQTT-ämnen, åtskilda med kommatecken",
             "mqtt_not_available": "Kontrollera att MQTT-integrationen är konfigurerad och aktiverad",
             "invalid_subscribe_topic": "Ogiltigt ämnesnamn"
         },
