@@ -347,6 +347,31 @@ async def test_mqtt_entry_failed_subscription_unsubscribes(hass: HomeAssistant) 
     assert entry.state is ConfigEntryState.SETUP_RETRY
 
 
+async def test_mqtt_entry_subscribes_to_each_topic_once_in_order(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
+) -> None:
+    """Each topic is subscribed once, in the order entered.
+
+    Entries from older versions can have a topic more than once.
+    """
+    entry = await _async_setup_mqtt_entry(hass, "han/b, ,han/a,han/b")
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert [
+        c.args[0]
+        for c in mqtt_mock.async_subscribe.call_args_list
+        if c.args[0].startswith("han/")
+    ] == ["han/b", "han/a"]
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_mqtt_entry_without_topics_is_not_set_up(hass: HomeAssistant) -> None:
+    """An entry without an MQTT topic fails to set up, and is not loaded without one."""
+    entry = await _async_setup_mqtt_entry(hass, " , ")
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+
 async def test_mqtt_entry_subscribes_and_unsubscribes(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:

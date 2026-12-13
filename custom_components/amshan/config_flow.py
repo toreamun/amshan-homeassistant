@@ -367,8 +367,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
     """Return what tells a connection apart: the port, host and port, or topics.
 
-    A serial port given as a URL to a host and port over TCP has the key of a
-    network connection to them, as a server such as ser2net takes one client.
+    A serial port URL to a host and port over TCP has the key of a network
+    connection to that host and port, as a server such as ser2net takes one
+    client by default.
     """
     if connection_type == ConnectionType.SERIAL:
         # An entry stored before the setup removed the blanks may still have them
@@ -380,15 +381,20 @@ def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> 
 
 
 def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
-    """Return the connection key of an entry, or None.
+    """Return the connection key of an entry, or None if it cannot be read.
 
-    None for an entry without a connection, or with one that cannot be read, as
-    such an entry is the same connection as none.
+    No new connection has the key None, so such an entry stops no setup.
     """
     try:
         connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
         return _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
-    except KeyError, ValueError:
+    except (KeyError, ValueError, TypeError, AttributeError) as ex:
+        # Only the type of the error, as its text can have a value of the entry
+        _LOGGER.debug(
+            "Entry %s has no connection that can be read, so it is not compared (%s)",
+            entry.entry_id,
+            type(ex).__name__,
+        )
         return None
 
 
@@ -399,8 +405,8 @@ def _network_key(host: str, port: int) -> tuple[ConnectionType, str, int]:
 def _tcp_url_key(port: str) -> tuple[ConnectionType, str, int] | None:
     """Return the network key of a serial port URL to a host and port over TCP.
 
-    None for a local port, for another URL type, and for a URL without a valid
-    port. esphome:// is left out: its port is that of the ESPHome API.
+    None for a local port, for another URL type, and for a URL without a host or
+    a valid port. esphome:// is left out: its port is that of the ESPHome API.
     """
     try:
         url = urlsplit(port)
@@ -411,7 +417,8 @@ def _tcp_url_key(port: str) -> tuple[ConnectionType, str, int] | None:
         ):
             return _network_key(url.hostname, url.port)
     except ValueError:
-        # A port that is not a number from 0 to 65535
+        # A host in brackets that is not an IPv6 address, or a port that is not
+        # a number from 0 to 65535
         pass
     return None
 
@@ -624,10 +631,10 @@ class ConfigFlowValidation:
     async def _async_read_meter_info(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase], source: str
     ) -> MeterInfo | None:
-        """Return the meter information read from source, or None with an error.
+        """Return the meter information from the queue, or None with an error set.
 
-        An unexpected error is shown in the form, so that the setup can be tried
-        again, instead of ending the flow.
+        source names the connection in the log. An unexpected error is shown in
+        the form, so that the setup can be tried again, instead of ending the flow.
         """
         try:
             return await self._async_get_meter_info(measure_queue)
@@ -782,7 +789,7 @@ class ConfigFlowValidation:
         topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
         if not topics:
             self.errors[CONF_MQTT_TOPICS] = (
-                VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
+                VALIDATION_ERROR_VOLUPTUOUS_BASE + CONF_MQTT_TOPICS
             )
             return
         for topic in topics:
@@ -823,7 +830,7 @@ class ConfigFlowValidation:
         else:
             assert_never(connection_type)
 
-        # The serial port has the key of the TCP port, but another text
+        # The serial port and the TCP port share the key "port", but not the text
         names = (
             {CONF_SERIAL_PORT: "serial_port"}
             if connection_type == ConnectionType.SERIAL
