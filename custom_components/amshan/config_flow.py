@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import socket
 from typing import TYPE_CHECKING, Any, assert_never, override
+from urllib.parse import urlsplit
 
 from han import autodecoder, common as han_type, obis_map
 import probatio
@@ -49,6 +50,7 @@ from .const import (
     DOMAIN,
 )
 from .metercon import (
+    TCP_SERIAL_URL_SCHEMES,
     get_connection_factory,
     get_meter_messages,
     is_network_connection,
@@ -321,13 +323,12 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def _entries_on_connection(
         self, connection_type: ConnectionType, config: dict[str, Any]
     ) -> list[config_entries.ConfigEntry]:
+        # Across connection types, as a serial port URL can be a network connection
         key = _connection_key(connection_type, config)
         return [
             entry
             for entry in self._async_current_entries(include_ignore=False)
-            if entry.data.get(CONF_CONNECTION_TYPE) == connection_type.value
-            and _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
-            == key
+            if _entry_connection_key(entry) == key
         ]
 
     def _is_mqtt_available(self) -> bool:
@@ -367,15 +368,57 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
-    """Return what tells a connection apart: the port, host and port, or topics."""
+    """Return what tells a connection apart: the port, host and port, or topics.
+
+    A serial port given as a URL to a host and port over TCP has the key of a
+    network connection to them, as a server such as ser2net takes one client.
+    """
     if connection_type == ConnectionType.SERIAL:
         # An entry stored before the setup removed the blanks may still have them
-        return config[CONF_SERIAL_PORT].strip()
+        port = config[CONF_SERIAL_PORT].strip()
+        return _tcp_url_key(port) or (ConnectionType.SERIAL, port)
     if connection_type == ConnectionType.NETWORK:
-        return (_host_key(config[CONF_TCP_HOST]), int(config[CONF_TCP_PORT]))
-    return frozenset(
-        topic.strip() for topic in config[CONF_MQTT_TOPICS].split(",") if topic.strip()
+        return _network_key(config[CONF_TCP_HOST], int(config[CONF_TCP_PORT]))
+    return (
+        ConnectionType.MQTT,
+        frozenset(
+            topic.strip()
+            for topic in config[CONF_MQTT_TOPICS].split(",")
+            if topic.strip()
+        ),
     )
+
+
+def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
+    """Return the connection key of an entry, or None for one without a connection."""
+    try:
+        connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
+        return _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
+    except KeyError, ValueError:
+        return None
+
+
+def _network_key(host: str, port: int) -> tuple[ConnectionType, str, int]:
+    return (ConnectionType.NETWORK, _host_key(host), port)
+
+
+def _tcp_url_key(port: str) -> tuple[ConnectionType, str, int] | None:
+    """Return the network key of a serial port URL to a host and port over TCP.
+
+    None for a local port, for another URL type, and for a URL without a valid
+    port. esphome:// is left out: its port is that of the ESPHome API.
+    """
+    try:
+        url = urlsplit(port)
+        if (
+            url.scheme.lower() not in TCP_SERIAL_URL_SCHEMES
+            or not url.hostname
+            or url.port is None
+        ):
+            return None
+    except ValueError:
+        return None
+    return _network_key(url.hostname, url.port)
 
 
 def _host_key(host: str) -> str:
