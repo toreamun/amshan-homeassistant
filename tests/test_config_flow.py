@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 from han import autodecoder
 from han.serial_connection_factory import create_serial_message_connection
+import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
@@ -1158,6 +1159,74 @@ async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
     return await hass.config_entries.flow.async_configure(
         result["flow_id"], {"mqtt_topics": topics}
     )
+
+
+async def test_user_step_offers_each_connection_type(hass: HomeAssistant) -> None:
+    """The first step offers the three connection types, and nothing else.
+
+    The values are those the next step is chosen by, and are not stored.
+    """
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+    assert result["errors"] == {}
+    schema = result["data_schema"]
+    for value in ("serial", "network", "MQTT"):
+        assert schema({"type": value}) == {"type": value}
+    for value in ("hass_mqtt", "network_tcpip", "mqtt", ""):
+        with pytest.raises(probatio.Invalid):
+            schema({"type": value})
+    with pytest.raises(probatio.Invalid):
+        schema({})
+
+
+@pytest.mark.usefixtures("skip_entry_setup")
+async def test_mqtt_flow_creates_entry(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
+) -> None:
+    """MQTT topics that receive a meter frame create an entry.
+
+    The topics are stored without blanks, empty ones and repeats, in the order
+    they were entered.
+    """
+    flow = asyncio.create_task(_async_mqtt_flow(hass, " han/b , ,han/a,han/b,"))
+    async with asyncio.timeout(5):
+        while not mqtt_mock.is_active_subscription("han/a"):
+            assert not flow.done(), flow.result()
+            await asyncio.sleep(0)
+    assert mqtt_mock.is_active_subscription("han/b")
+    async_fire_mqtt_message(hass, "han/a", read_fixture_bytes(KAIFA_LONG))
+    result = await flow
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (mqtt)"
+    assert result["data"] == {
+        CONF_CONNECTION_TYPE: ConnectionType.MQTT.value,
+        CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: "han/b,han/a"},
+        CONF_METER_INFO: KAIFA_METER_INFO,
+    }
+    assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
+
+
+@pytest.mark.parametrize(
+    ("value", "topics"),
+    [
+        ("han/a", ["han/a"]),
+        (" han/b , han/a ", ["han/b", "han/a"]),
+        ("han/a,,han/a, ,", ["han/a"]),
+        ("", []),
+        (" , ", []),
+    ],
+    ids=["one", "with-blanks", "empty-and-repeated", "empty", "only-blanks"],
+)
+def test_mqtt_topics_are_split_without_blanks_empty_ones_and_repeats(
+    value: str, topics: list[str]
+) -> None:
+    """The topics come in the order they were entered, each once."""
+    assert metercon.mqtt_topics(value) == topics
 
 
 async def test_mqtt_flow_rejects_an_invalid_topic(hass: HomeAssistant) -> None:
