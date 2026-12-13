@@ -369,7 +369,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
     """Return what tells a connection apart: the port, host and port, or topics."""
     if connection_type == ConnectionType.SERIAL:
-        return config[CONF_SERIAL_PORT]
+        # An entry stored before the setup removed the blanks may still have them
+        return config[CONF_SERIAL_PORT].strip()
     if connection_type == ConnectionType.NETWORK:
         return (_host_key(config[CONF_TCP_HOST]), int(config[CONF_TCP_PORT]))
     return frozenset(

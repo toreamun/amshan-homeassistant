@@ -36,6 +36,7 @@ from custom_components.amshan.const import (
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_OPTIONS_SCALE_FACTOR,
+    CONF_SERIAL_PORT,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
@@ -2342,8 +2343,14 @@ async def test_network_flow_without_meter_id_with_other_connection_types_in_use(
             {CONF_MQTT_TOPICS: "han/a,han/b"},
             {CONF_MQTT_TOPICS: " han/b , han/a"},
         ),
+        (
+            # Stored before the setup removed the blanks around the port
+            ConnectionType.SERIAL,
+            {CONF_SERIAL_PORT: " /dev/ttyUSB0 "},
+            {CONF_SERIAL_PORT: "/dev/ttyUSB0"},
+        ),
     ],
-    ids=["host-in-other-case", "topics-in-other-order"],
+    ids=["host-in-other-case", "topics-in-other-order", "port-with-blanks"],
 )
 def test_connection_key_is_the_same_for_the_same_connection(
     connection_type: ConnectionType,
