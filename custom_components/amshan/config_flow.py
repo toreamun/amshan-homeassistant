@@ -680,6 +680,10 @@ class ConfigFlowValidation:
             meter_info = await self._async_get_meter_info(measure_queue)
         except TimeoutError:
             self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+        except Exception:
+            # Shown in the form, as an error that leaves the step is not
+            _LOGGER.exception("Unexpected error when reading HAN-port %s", name)
+            self._set_base_error(VALIDATION_ERROR_UNKNOWN)
         finally:
             transport.close()
             # Wait until it is closed, so that the entry made next can open and
@@ -743,6 +747,10 @@ class ConfigFlowValidation:
                 return await self._async_get_meter_info(measure_queue)
             except TimeoutError:
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+                return None
+            except Exception:
+                _LOGGER.exception("Unexpected error when reading MQTT")
+                self._set_base_error(VALIDATION_ERROR_UNKNOWN)
                 return None
         finally:
             # No wait after unsubscribing: setup can subscribe to the same topic

@@ -2243,6 +2243,69 @@ async def test_network_flow_skips_data_without_the_manufacturer(
     assert result["result"].unique_id == "kaifa-ma304h3e-7359992890941742"
 
 
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_shows_an_unexpected_error_while_reading(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unexpected error while reading the meter is shown in the form and logged.
+
+    The connection is closed, so that the setup can be tried again.
+    """
+    with (
+        patch.object(
+            autodecoder.AutoDecoder,
+            "decode_message",
+            side_effect=RuntimeError("unexpected"),
+        ),
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            wraps=_fake_connection_factory(KAIFA_LONG),
+        ) as get_connection_factory,
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"type": "network"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "network_connection"
+    assert result["errors"] == {"base": "unknown"}
+    [record] = [r for r in caplog.records if r.exc_info]
+    assert record.levelno == logging.ERROR
+    assert isinstance(record.exc_info[1], RuntimeError)
+    get_connection_factory.assert_called_once()
+
+
+@pytest.mark.usefixtures("skip_entry_setup")
+async def test_mqtt_flow_shows_an_unexpected_error_while_reading(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unexpected error while reading MQTT is shown in the form and logged.
+
+    The topic is unsubscribed, so that the setup can be tried again.
+    """
+    with patch.object(
+        autodecoder.AutoDecoder,
+        "decode_message",
+        side_effect=RuntimeError("unexpected"),
+    ):
+        result = await _async_mqtt_flow_receiving(
+            hass, mqtt_mock, "han/meter", read_fixture_bytes(KAIFA_LONG)
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "hass_mqtt_connection"
+    assert result["errors"] == {"base": "unknown"}
+    [record] = [r for r in caplog.records if r.exc_info]
+    assert record.levelno == logging.ERROR
+    assert not mqtt_mock.is_active_subscription("han/meter")
+
+
 @pytest.mark.usefixtures("mqtt_mock")
 async def test_mqtt_flow_without_messages_times_out(hass: HomeAssistant) -> None:
     """MQTT topics without meter messages show an error after waiting."""
