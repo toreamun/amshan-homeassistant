@@ -2,8 +2,10 @@
 
 import json
 import logging
+import os
 import re
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from han import (
     common as han_type,
@@ -13,7 +15,7 @@ from han import (
     serial_connection_factory as han_serial,
     tcp_connection_factory as han_tcp,
 )
-import serial
+import serialx
 
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -41,7 +43,13 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
-NETWORK_SERIAL_URLS = ("socket://", "rfc2217://")
+# The URL types of serialx that go over the network. esphome:// is only there
+# when aioesphomeapi is installed.
+NETWORK_SERIAL_URL_SCHEMES = frozenset({"socket", "tcp", "rfc2217", "esphome"})
+
+# The user name and password before the host of a URL, as in
+# rfc2217://user:password@host:2217. It ends at the last @ before the path.
+_URL_USER_INFO = re.compile(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@")
 
 # The start of what may be the identification line of a P1 telegram, such as
 # /ISK5\2M550T-1012 (the same start as in han.dlde).
@@ -70,15 +78,53 @@ def setup_meter_connection(
 
 
 def is_network_connection(config: Mapping[str, Any]) -> bool:
-    """Return whether the connection can die without being closed.
+    """Return whether the connection goes over the network.
 
-    That is a TCP connection, or a serial port over the network: a socket:// or
-    rfc2217:// URL. A local serial port, also one given as a URL such as
-    hwgrep://, reports a lost device as an error.
+    That is a TCP connection, or a serial port over the network: a socket://,
+    tcp://, rfc2217:// or esphome:// URL. Such a connection can die without being
+    closed, and its errors are those of the network, not of a serial port. A local
+    serial port, also one given as a URL such as device://, reports a lost device
+    as an error.
     """
-    return CONF_TCP_HOST in config or (
-        config.get(CONF_SERIAL_PORT, "").lower().startswith(NETWORK_SERIAL_URLS)
-    )
+    if CONF_TCP_HOST in config:
+        return True
+    try:
+        # As serialx finds the type of a URL, so blanks before it are skipped
+        scheme = urlparse(config.get(CONF_SERIAL_PORT, "")).scheme
+    except ValueError:
+        return False
+    return scheme in NETWORK_SERIAL_URL_SCHEMES
+
+
+def redact_serial_port(port: str) -> str:
+    """Return the serial port without the secrets a URL can have, for logging.
+
+    serialx hides the values of the parameters it knows as secrets, such as the
+    key of esphome://, but not a user name and password before the host.
+    """
+    return _URL_USER_INFO.sub(r"\1REDACTED@", serialx.redact_uri(port))
+
+
+def _stop_bits(config: Mapping[str, Any]) -> float:
+    """Return the stop bits to ask serialx for.
+
+    A local port on POSIX has no 1.5 stop bits. pyserial, which opened the ports
+    before serialx, used 2 there, while serialx refuses to open the port. 2 keeps
+    a port set up with 1.5 working. A port over the network gets 1.5, as the port
+    at the other end may have it.
+    """
+    stop_bits = float(config[CONF_SERIAL_STOPBITS])
+    if (
+        stop_bits == 1.5  # noqa: PLR2004
+        and os.name == "posix"
+        and not is_network_connection(config)
+    ):
+        _LOGGER.debug(
+            "Using 2 stop bits for %s, as a local port has no 1.5 stop bits",
+            redact_serial_port(str(config[CONF_SERIAL_PORT])),
+        )
+        return 2.0
+    return stop_bits
 
 
 def get_connection_factory(
@@ -95,25 +141,19 @@ def get_connection_factory(
         )
 
     async def serial_connection_factory() -> meter_connection.MeterTransportProtocol:
-        try:
-            return await han_serial.create_serial_message_connection(
-                measure_queue,
-                url=config[CONF_SERIAL_PORT],
-                baudrate=config[CONF_SERIAL_BAUDRATE],
-                parity=config[CONF_SERIAL_PARITY],
-                bytesize=config[CONF_SERIAL_BYTESIZE],
-                stopbits=float(config[CONF_SERIAL_STOPBITS]),
-                xonxoff=config[CONF_SERIAL_XONXOFF],
-                rtscts=config[CONF_SERIAL_RTSCTS],
-                dsrdtr=config[CONF_SERIAL_DSRDTR],
-                # Two readers of one port would each get only part of the data
-                exclusive=True,
-            )
-        except (ValueError, OverflowError) as ex:
-            # pyserial cannot use the port at all, such as an unknown URL protocol
-            # or a baud rate too large for the system
-            msg = f"Cannot use serial port {config[CONF_SERIAL_PORT]!r}: {ex}"
-            raise serial.SerialException(msg) from ex
+        return await han_serial.create_serial_message_connection(
+            measure_queue,
+            url=config[CONF_SERIAL_PORT],
+            baudrate=config[CONF_SERIAL_BAUDRATE],
+            parity=config[CONF_SERIAL_PARITY],
+            bytesize=config[CONF_SERIAL_BYTESIZE],
+            stopbits=_stop_bits(config),
+            xonxoff=config[CONF_SERIAL_XONXOFF],
+            rtscts=config[CONF_SERIAL_RTSCTS],
+            dsrdtr=config[CONF_SERIAL_DSRDTR],
+            # Two readers of one port would each get only part of the data
+            exclusive=True,
+        )
 
     # select tcp or serial connection factory
     return (

@@ -15,7 +15,6 @@ from han.serial_connection_factory import create_serial_message_connection
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
-import serial
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
@@ -33,13 +32,13 @@ from homeassistant.helpers import entity_registry as er
 
 from . import (
     COMPONENT,
+    SERIAL_CONFIG,
     assert_no_errors,
     async_receive,
     frames,
     read_fixture_bytes,
     tcp_data,
 )
-from .test_metercon import SERIAL_CONFIG
 
 
 @pytest.mark.parametrize(
@@ -220,12 +219,12 @@ def _manifest() -> dict[str, Any]:
 def test_manifest_requirement_is_installed() -> None:
     """Tests run with the amshan version the manifest requires."""
     requirements = _manifest()["requirements"]
-    assert requirements == [f"amshan[serial]=={metadata.version('amshan')}"]
+    assert requirements == [f"amshan[serialx]=={metadata.version('amshan')}"]
 
 
-def test_manifest_names_the_han_logger() -> None:
-    """The manifest names the logger of the amshan library, han."""
-    assert _manifest()["loggers"] == ["han"]
+def test_manifest_names_the_loggers_of_its_libraries() -> None:
+    """The manifest names the loggers of the amshan library, han, and of serialx."""
+    assert _manifest()["loggers"] == ["han", "serialx"]
 
 
 def test_manifest_integration_type_is_device() -> None:
@@ -454,7 +453,7 @@ async def test_reload_opens_the_locked_serial_port_again(hass: HomeAssistant) ->
     async def open_serial(*args: Any, **kwargs: Any) -> Any:
         try:
             result = await create_serial_message_connection(*args, **kwargs)
-        except serial.SerialException as ex:
+        except OSError as ex:
             outcomes.append(f"error: {ex}")
             raise
         outcomes.append("opened")

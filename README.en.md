@@ -110,7 +110,11 @@ Home Assistant then creates a helper sensor with the net power (import minus exp
 
 The integration locks the serial port for as long as it is connected. On Linux and macOS this is an advisory lock (`flock`): other programs that also lock the port cannot open it at the same time, but programs that do not lock the port are not stopped. On Windows, a serial port can only be opened by one program at a time.
 
-Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP. Use raw TCP in ser2net (`accepter: tcp,PORT`); the integration does not support RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT`).
+Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP. With the network connection type, ser2net must use raw TCP (`accepter: tcp,PORT`).
+
+The integration opens serial ports with [serialx](https://github.com/puddly/serialx). The serial device name can also be a URL: `rfc2217://HOST:PORT` for a port shared with RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` in ser2net), and `socket://HOST:PORT` or `tcp://HOST:PORT` for raw TCP. With RFC 2217, the baud rate, data bits, parity and stop bits are set in Home Assistant; with raw TCP, they are set in ser2net. The URL type must match the setup of ser2net: `rfc2217://` to raw TCP gives "Failed to connect", and `socket://` or `tcp://` to RFC 2217 gives "Timeout reading data".
+
+The URL types of pyserial that serialx does not have, such as `hwgrep://` and `spy://`, are no longer supported. **When upgrading:** an entry set up with such a URL no longer connects. Remove the entry and set the meter up again with the device name, on Linux the one under `/dev/serial/by-id/`.
 
 If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, the integration suggests the first port under `/dev/serial/by-id` that it can open and lock. Ports locked by another program are not suggested, and the search does not change their settings.
 

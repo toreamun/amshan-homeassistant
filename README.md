@@ -109,7 +109,11 @@ Home Assistant lager da en hjelpesensor med netto effekt (import minus eksport).
 
 Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS er det en rådgivende lås (`flock`): andre programmer som også låser porten, får ikke åpnet den samtidig, men programmer som ikke låser porten, blir ikke stoppet. På Windows kan en serieport bare åpnes av ett program om gangen.
 
-Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Bruk rå TCP i ser2net (`accepter: tcp,PORT`); integrasjonen støtter ikke RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT`).
+Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Med tilkoblingstypen nettverk (TCP/IP) må ser2net bruke rå TCP (`accepter: tcp,PORT`).
+
+Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx). Feltet for serieport godtar også en URL: `rfc2217://VERT:PORT` for en port som er delt med RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` i ser2net), og `socket://VERT:PORT` eller `tcp://VERT:PORT` for rå TCP. Med RFC 2217 settes baud, databiter, paritet og stoppbiter i Home Assistant; med rå TCP settes de i ser2net. URL-typen må passe med oppsettet i ser2net: `rfc2217://` mot rå TCP gir «Kunne ikke koble til», og `socket://` eller `tcp://` mot RFC 2217 gir «Tidsavbrudd ved lesing av data».
+
+URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Fjern oppføringen og sett opp måleren på nytt med enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
 
 Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, foreslår integrasjonen den første porten under `/dev/serial/by-id` som den kan åpne og låse. Porter som er låst av et annet program, blir ikke foreslått, og innstillingene deres blir ikke endret av søket.
 
