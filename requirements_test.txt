@@ -8,6 +8,6 @@ aiohasupervisor==0.11.0
 # Property tests of the Tibber Pulse envelope reader
 hypothesis
 # Must match the requirement in custom_components/amshan/manifest.json
-amshan[serialx]==2.4.0
+amshan[serialx]==2.4.0rc1
 # The version in package_constraints.txt of Home Assistant 2026.11 and 2026.12
 serialx==1.15.1
