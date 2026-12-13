@@ -18,7 +18,6 @@ from unittest.mock import MagicMock, patch
 
 from han import autodecoder
 from han.serial_connection_factory import create_serial_message_connection
-import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
@@ -417,7 +416,7 @@ async def _async_network_flow(
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "network"}
+        result["flow_id"], {"next_step_id": "network_connection"}
     )
     assert result["step_id"] == "network_connection"
     with patch(
@@ -539,7 +538,7 @@ async def test_serial_flow_without_serial_by_id(
         return_value=tmp_path / "missing",
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "serial"}
+            result["flow_id"], {"next_step_id": "serial_connection"}
         )
 
     assert result["type"] is FlowResultType.FORM
@@ -971,7 +970,7 @@ async def _async_serial_flow(
         "custom_components.amshan.config_flow.Path", return_value=Path("missing")
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "serial"}
+            result["flow_id"], {"next_step_id": "serial_connection"}
         )
     assert result["step_id"] == "serial_connection"
     with patch(
@@ -1037,7 +1036,7 @@ async def _async_network_flow_with_host(hass: HomeAssistant, host: str) -> dict:
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "network"}
+        result["flow_id"], {"next_step_id": "network_connection"}
     )
     config = {**tcp_data()[CONF_CONNECTION_CONFIG], "host": host}
     with patch(
@@ -1154,7 +1153,7 @@ async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "MQTT"}
+        result["flow_id"], {"next_step_id": "hass_mqtt_connection"}
     )
     assert result["step_id"] == "hass_mqtt_connection"
     return await hass.config_entries.flow.async_configure(
@@ -1162,27 +1161,29 @@ async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
     )
 
 
-async def test_user_step_offers_each_connection_type(hass: HomeAssistant) -> None:
-    """The first step offers the three connection types, and nothing else.
+MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
 
-    The values are the names of the connection types, which choose the next
-    step. The values an entry stores, such as hass_mqtt, are not accepted.
-    """
+
+async def test_user_step_is_a_menu_of_the_connection_types(hass: HomeAssistant) -> None:
+    """The first step is a menu of the three connection types, in this order."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
 
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
-    assert result["errors"] == {}
-    schema = result["data_schema"]
-    for value in ("serial", "network", "MQTT"):
-        assert schema({"type": value}) == {"type": value}
-    for value in ("hass_mqtt", "network_tcpip", "mqtt", ""):
-        with pytest.raises(probatio.Invalid):
-            schema({"type": value})
-    with pytest.raises(probatio.Invalid):
-        schema({})
+    assert result["menu_options"] == MENU_OPTIONS
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_each_menu_option_has_a_label_and_a_description(language: str) -> None:
+    """Each choice of the menu has a label and a description in each language."""
+    step = _translations(language)["config"]["step"]["user"]
+
+    assert list(step["menu_options"]) == MENU_OPTIONS
+    assert all(step["menu_options"].values())
+    assert list(step["menu_option_descriptions"]) == MENU_OPTIONS
+    assert all(step["menu_option_descriptions"].values())
 
 
 @pytest.mark.usefixtures("skip_entry_setup")
@@ -1836,7 +1837,7 @@ async def test_serial_flow_removes_blanks_around_the_port(hass: HomeAssistant) -
         "custom_components.amshan.config_flow.Path", return_value=Path("missing")
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "serial"}
+            result["flow_id"], {"next_step_id": "serial_connection"}
         )
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
@@ -1882,7 +1883,7 @@ async def test_serial_flow_with_a_baud_rate_out_of_range(hass: HomeAssistant) ->
         "custom_components.amshan.config_flow.Path", return_value=Path("missing")
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "serial"}
+            result["flow_id"], {"next_step_id": "serial_connection"}
         )
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory"
@@ -2015,7 +2016,7 @@ async def test_serial_flow_sets_up_a_real_port(
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "serial"}
+        result["flow_id"], {"next_step_id": "serial_connection"}
     )
     suggested = result["data_schema"]({})["port"]
     assert suggested == str(by_id / "usb-meter")
@@ -2281,12 +2282,22 @@ async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "MQTT"}
+        result["flow_id"], {"next_step_id": "hass_mqtt_connection"}
     )
 
+    # The form, so that it can be sent again once MQTT is set up
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "user"
+    assert result["step_id"] == "hass_mqtt_connection"
     assert result["errors"] == {"base": "mqtt_not_available"}
+
+    # Sent while MQTT is still missing, it is not tried
+    with patch("homeassistant.components.mqtt.async_subscribe") as subscribe:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_MQTT_TOPICS: "han/meter"}
+        )
+
+    assert result["errors"] == {"base": "mqtt_not_available"}
+    subscribe.assert_not_called()
 
 
 # The form gives the byte size and stop bits as text
@@ -2308,7 +2319,7 @@ async def _async_serial_flow_with_meter(
         return_value=tmp_path / "missing",
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"type": "serial"}
+            result["flow_id"], {"next_step_id": "serial_connection"}
         )
     assert result["step_id"] == "serial_connection"
     with patch(
@@ -2641,7 +2652,7 @@ async def test_network_flow_can_be_tried_again_after_an_unexpected_error(
         DOMAIN, context={"source": "user"}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"type": "network"}
+        result["flow_id"], {"next_step_id": "network_connection"}
     )
     for fail in (True, False):
         with (

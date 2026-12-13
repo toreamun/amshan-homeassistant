@@ -50,10 +50,17 @@
         }
       },
       "user": {
-        "data": {
-          "type": "Connection type"
+        "title": "Choose how the meter is connected",
+        "menu_options": {
+          "serial_connection": "USB adapter or serial port",
+          "network_connection": "Network",
+          "hass_mqtt_connection": "MQTT"
         },
-        "title": "Select connection type"
+        "menu_option_descriptions": {
+          "serial_connection": "An M-Bus adapter on USB, a serial port, an ESPHome serial proxy, or a serial port over the network given as a URL, such as rfc2217://",
+          "network_connection": "A TCP server that sends the data from the meter, such as ser2net or an ESPHome stream server",
+          "hass_mqtt_connection": "A reader that sends the data to an MQTT broker, such as Tibber Pulse"
+        }
       }
     }
   },
