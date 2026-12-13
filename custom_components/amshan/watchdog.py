@@ -5,12 +5,12 @@ Pulse may send the messages of about ten seconds together. The timeout is
 therefore learned from the intervals between decoded messages. When no data
 comes within it, the sensors go unavailable.
 
-A connection over the network, TCP or a serial port given as a socket:// or
-rfc2217:// URL, is dropped when no message comes within the timeout, decoded or
-not, so that the connection manager connects again: a peer that is gone without
-closing the connection, such as a ser2net host that restarted, is otherwise
-never noticed. A local serial port reports a lost device as an error, and MQTT
-is left to Home Assistant.
+A connection over the network, TCP or a serial port given as a network URL such
+as socket:// or rfc2217://, is dropped when no message comes within the timeout,
+decoded or not, so that the connection manager connects again: a peer that is
+gone without closing the connection, such as a ser2net host that restarted, is
+otherwise never noticed. A local serial port reports a lost device as an error,
+and MQTT is left to Home Assistant.
 """
 
 from collections import deque

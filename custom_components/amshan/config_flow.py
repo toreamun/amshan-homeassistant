@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, assert_never, override
 
 from han import autodecoder, common as han_type, obis_map
 import probatio
-import serial
+import serialx
 
 from homeassistant import config_entries
 from homeassistant.components import mqtt
@@ -48,9 +48,16 @@ from .const import (
     CONF_TCP_PORT,
     DOMAIN,
 )
-from .metercon import get_connection_factory, get_meter_messages
+from .metercon import (
+    get_connection_factory,
+    get_meter_messages,
+    is_network_connection,
+    redact_serial_port,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from homeassistant.config_entries import ConfigFlowResult
 
 _LOGGER = logging.getLogger(__name__)
@@ -64,9 +71,15 @@ MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends data frame every 10 sec. Aidon every 2.5 sec. Kaifa evry 2 sec.
 MAX_FRAME_WAIT_TIME = 12.0
-# Opening the TCP connection, before waiting for frames. A serial port is opened
-# without awaiting, so this cannot stop it.
+# Opening the connection, before waiting for frames. Also a serial port, which
+# serialx opens without blocking the event loop.
 MAX_CONNECT_WAIT_TIME = 10.0
+# For the connection to be closed after it is tried. serialx releases a serial
+# port a moment after close().
+MAX_CLOSE_WAIT_TIME = 2.0
+# The highest baud rate Linux has a name for (B4000000)
+MAX_BAUD_RATE = 4_000_000
+MIN_BAUD_RATE = 50
 
 # Error codes
 # Use the key base if you want to show an error unrelated to a specific field.
@@ -80,6 +93,9 @@ VALIDATION_ERROR_HOST_CHECK = "host_check"
 VALIDATION_ERROR_VOLUPTUOUS_BASE = "voluptuous_"
 VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL = "serial_exception_general"
 VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2 = "serial_exception_errno_2"
+VALIDATION_ERROR_SERIAL_PERMISSION_DENIED = "serial_permission_denied"
+VALIDATION_ERROR_SERIAL_PORT_IN_USE = "serial_port_in_use"
+VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL = "serial_unsupported_url"
 VALIDATION_ERROR_MQTT_NOT_AVAILAVLE = "mqtt_not_available"
 VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC = "invalid_subscribe_topic"
 
@@ -257,6 +273,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult | None:
         config = dict(user_input)  # create a copy to be able to make changes
         if connection_type == ConnectionType.SERIAL:
+            # serialx skips blanks before a URL, so they are not part of the port
+            config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
             config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
             config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
         elif connection_type == ConnectionType.NETWORK:
@@ -327,15 +345,22 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         for device in devices:
             try:
-                # Open to test if port is available. The lock comes before
-                # pyserial sets up the port, so a port locked by another reader,
+                # Open to test if port is available: entering the port opens it,
+                # as making the port object does not. The lock comes before
+                # serialx sets up the port, so a port locked by another reader,
                 # such as this integration, is left alone.
-                port = serial.Serial(device, exclusive=True)
-            except serial.SerialException:
-                # It has some error, skip this one
-                continue
+                with serialx.serial_for_url(device, exclusive=True):
+                    pass
+            except (OSError, serialx.SerialException, ValueError, RuntimeError) as ex:
+                _LOGGER.debug("Serial port %s is not suggested: %r", device, ex)
+            except Exception:
+                # Skip the port whatever the error is, as it is only a suggestion
+                _LOGGER.warning(
+                    "Unexpected error when trying serial port %s",
+                    device,
+                    exc_info=True,
+                )
             else:
-                port.close()
                 return device
 
         return None
@@ -377,6 +402,117 @@ def _host(value: Any) -> str:
         msg = "Invalid IP address or host name"
         raise probatio.Invalid(msg)
     return host
+
+
+# Errors with a message that says what is wrong, so that the log is not needed
+_ERRORS_THAT_EXPLAIN_THE_CAUSE = frozenset(
+    {
+        VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2,
+        VALIDATION_ERROR_SERIAL_PERMISSION_DENIED,
+        VALIDATION_ERROR_SERIAL_PORT_IN_USE,
+        VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL,
+    }
+)
+
+
+def _is_unknown_serial_url_type(port: str) -> bool:
+    """Return whether serialx has no way to open a port given as this URL.
+
+    Asked of serialx when it has failed, as the error it raises for an unknown
+    URL type is not among the names it exports.
+    """
+    try:
+        serialx.get_serial_classes(port)
+    except serialx.SerialException:
+        return True
+    except ValueError:
+        # Not a URL that can be read, which is another error
+        return False
+    return False
+
+
+def _connection_error(ex: Exception, config: Mapping[str, Any]) -> str:  # noqa: PLR0911
+    """Return the error to show when connecting with config fails with ex.
+
+    For a connection over the network, which is TCP or a serial port given as a
+    network URL, every OSError is a failed connection.
+
+    For a local port, serialx raises an OSError, mostly that of the system, for
+    a port it cannot open, and an error of its own, which is not an OSError,
+    for a URL or a setting it does not have.
+    """
+    if isinstance(ex, OSError):
+        if is_network_connection(config):
+            return VALIDATION_ERROR_CONNECT
+        if ex.errno == errno.EBUSY:
+            # Locked or taken by another reader
+            return VALIDATION_ERROR_SERIAL_PORT_IN_USE
+        if ex.errno in (errno.ENOENT, errno.ENODEV, errno.ENXIO):
+            # Also the device file left behind by a device that is unplugged
+            return VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2
+        if isinstance(ex, PermissionError):
+            return VALIDATION_ERROR_SERIAL_PERMISSION_DENIED
+        return VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL
+    if CONF_TCP_HOST in config:
+        # Not a serial port, so no error of one
+        return VALIDATION_ERROR_UNKNOWN
+    if isinstance(ex, serialx.SerialException):
+        if _is_unknown_serial_url_type(str(config.get(CONF_SERIAL_PORT))):
+            return VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL
+        # A setting serialx does not have
+        return VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL
+    if isinstance(ex, ValueError):
+        # An invalid port name or setting
+        return VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL
+    return VALIDATION_ERROR_UNKNOWN
+
+
+def _connection_name(config: Mapping[str, Any]) -> str:
+    """Return the port or host of the connection for the log, without secrets."""
+    if CONF_TCP_HOST in config:
+        return f"{config[CONF_TCP_HOST]}:{config.get(CONF_TCP_PORT)}"
+    # A serial port URL can have a key or a password, such as esphome://
+    return redact_serial_port(str(config.get(CONF_SERIAL_PORT)))
+
+
+def _has_secrets(config: Mapping[str, Any]) -> bool:
+    """Return whether the connection is a serial port URL with secrets."""
+    if CONF_TCP_HOST in config:
+        return False
+    port = str(config.get(CONF_SERIAL_PORT))
+    return redact_serial_port(port) != port
+
+
+def _log_connection_error(ex: Exception, config: Mapping[str, Any], error: str) -> None:
+    """Log that connecting with config failed with ex, shown as error.
+
+    An error whose message explains the cause is logged for debugging, others
+    as errors with the traceback. For a port with secrets only the type of the
+    error and its error number are logged: the text of the error, and of the
+    errors that led to it, can have the URL with the secrets in it.
+    """
+    name = _connection_name(config)
+    explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE
+    if _has_secrets(config):
+        kind = type(ex).__name__
+        if isinstance(ex, OSError) and ex.errno is not None:
+            kind += f", {errno.errorcode.get(ex.errno, ex.errno)}"
+        _LOGGER.log(
+            logging.DEBUG if explained else logging.ERROR,
+            "Error (%s) when connecting to HAN-port %s. The text of the error is "
+            "left out, as the port has secrets",
+            kind,
+            name,
+        )
+    elif explained:
+        _LOGGER.debug("Error when connecting to HAN-port %s: %r", name, ex)
+    else:
+        _LOGGER.error(
+            "Error (%s) when connecting to HAN-port %s",
+            type(ex).__name__,
+            name,
+            exc_info=ex,
+        )
 
 
 class ConfigFlowValidation:
@@ -471,51 +607,66 @@ class ConfigFlowValidation:
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
         connection_factory = get_connection_factory(user_input, measure_queue)
 
-        transport = None
+        name = _connection_name(user_input)
+
+        time_limit = asyncio.timeout(MAX_CONNECT_WAIT_TIME)
         try:
-            try:
-                async with asyncio.timeout(MAX_CONNECT_WAIT_TIME):
-                    transport, _ = await connection_factory()
-            except TimeoutError as ex:
+            async with time_limit:
+                transport, protocol = await connection_factory()
+        # Every error is shown in the form, and logged by _log_connection_error
+        except Exception as ex:  # noqa: BLE001
+            if isinstance(ex, TimeoutError) and time_limit.expired():
+                # Only this limit: a timeout of the network is an error of
+                # the connection
                 _LOGGER.debug(
-                    "Timeout when connecting to HAN-port (limit %.1f s): %s",
+                    "No connection to HAN-port %s within %.1f s",
+                    name,
                     MAX_CONNECT_WAIT_TIME,
-                    ex,
                 )
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_CONNECT)
                 return None
-            except serial.SerialException as ex:
-                if ex.errno == errno.ENOENT:
-                    # No such file or directory
-                    self._set_base_error(VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2)
-                    _LOGGER.debug(
-                        "Serial exception when connecting to HAN-port: %s", ex
-                    )
-                else:
-                    self._set_base_error(VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL)
-                    _LOGGER.exception("Serial exception when connecting to HAN-port")
-                return None
-            except OSError as ex:
-                # After TimeoutError and SerialException, which are also OSError
-                self._set_base_error(VALIDATION_ERROR_CONNECT)
-                _LOGGER.exception(
-                    "Connection error (%s) when connecting to HAN-port",
-                    type(ex).__name__,
-                )
-                return None
-            except Exception:
-                _LOGGER.exception("Unexpected error connecting to HAN-port")
-                self._set_base_error(VALIDATION_ERROR_UNKNOWN)
-                return None
+            error = _connection_error(ex, user_input)
+            self._set_base_error(error)
+            _log_connection_error(ex, user_input, error)
+            return None
 
-            try:
-                return await self._async_get_meter_info(measure_queue)
-            except TimeoutError:
-                self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
-                return None
+        meter_info = None
+        closed = False
+        try:
+            meter_info = await self._async_get_meter_info(measure_queue)
+        except TimeoutError:
+            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
         finally:
-            if transport:
-                transport.close()
+            transport.close()
+            # Wait until it is closed, so that the entry made next can open and
+            # lock a serial port at once. serialx has wait_closed() for when
+            # the port is free. On Linux it has let go of the port already when
+            # the protocol is told that the connection is lost, but that is
+            # not promised.
+            wait_closed = getattr(transport, "wait_closed", None)
+            try:
+                async with asyncio.timeout(MAX_CLOSE_WAIT_TIME):
+                    await (wait_closed() if wait_closed else protocol.done)
+                closed = True
+            except TimeoutError:
+                pass
+
+        if closed:
+            return meter_info
+        if is_network_connection(user_input):
+            # Nothing is locked, so the entry can connect while this one closes
+            _LOGGER.debug("HAN-port %s is not closed yet", name)
+            return meter_info
+        # A local port is still locked, and the entry could not open it
+        _LOGGER.warning(
+            "HAN-port %s is not closed %.1f s after it was tried, so it may "
+            "still be locked. Try again",
+            name,
+            MAX_CLOSE_WAIT_TIME,
+        )
+        if meter_info is not None:
+            self._set_base_error(VALIDATION_ERROR_CONNECT)
+        return None
 
     async def _async_validate_mqtt_connection(
         self, hass: HomeAssistant, user_input: dict[str, Any]
@@ -593,7 +744,10 @@ class ConfigFlowValidation:
             schema = probatio.Schema(
                 {
                     probatio.Required(CONF_SERIAL_PORT): cv.string,
-                    probatio.Optional(CONF_SERIAL_BAUDRATE): cv.positive_int,
+                    probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.All(
+                        cv.positive_int,
+                        probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
+                    ),
                 },
                 extra=probatio.ALLOW_EXTRA,
             )
