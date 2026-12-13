@@ -1805,6 +1805,49 @@ def test_every_error_of_the_config_flow_has_a_text() -> None:
     assert re.findall(r"\d+", texts["voluptuous_baudrate"]) == ["50", "4000000"]
 
 
+@pytest.mark.parametrize(
+    ("connection_type", "user_input", "field"),
+    [
+        (ConnectionType.SERIAL, {CONF_SERIAL_PORT: None}, CONF_SERIAL_PORT),
+        (
+            ConnectionType.SERIAL,
+            {CONF_SERIAL_PORT: "/dev/ttyUSB0", "baudrate": 1},
+            "baudrate",
+        ),
+        (
+            ConnectionType.NETWORK,
+            {CONF_TCP_HOST: "not a host", CONF_TCP_PORT: 3001},
+            CONF_TCP_HOST,
+        ),
+        (
+            ConnectionType.NETWORK,
+            {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 0},
+            CONF_TCP_PORT,
+        ),
+        (ConnectionType.MQTT, {CONF_MQTT_TOPICS: None}, CONF_MQTT_TOPICS),
+    ],
+    ids=["serial-port", "baudrate", "host", "tcp-port", "mqtt-topics"],
+)
+def test_every_field_error_of_the_schema_has_a_text(
+    connection_type: ConnectionType, user_input: dict[str, Any], field: str
+) -> None:
+    """An invalid field of each connection type shows a text of its own.
+
+    The serial port and the TCP port have the same key, but not the same text.
+    """
+    validation = ConfigFlowValidation()
+
+    validation._validate_schema(connection_type, user_input)  # noqa: SLF001
+
+    [error] = validation.errors.values()
+    assert list(validation.errors) == [field]
+    texts = _error_texts("en")
+    assert error in texts
+    if connection_type == ConnectionType.SERIAL and field == CONF_SERIAL_PORT:
+        assert texts[error] != texts["voluptuous_port"]
+        assert "serial" in texts[error]
+
+
 @pytest.mark.skipif(
     sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
 )

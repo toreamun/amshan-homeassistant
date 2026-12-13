@@ -17,6 +17,8 @@
       "voluptuous_host": "Må være et gyldig DNS-navn eller en IP-adresse, uten port (porten har eget felt)",
       "voluptuous_port": "Må være et gyldig portnummer (mellom 1 og 65535)",
       "voluptuous_baudrate": "Må være en baudrate fra 50 til 4000000",
+      "voluptuous_serial_port": "Må være navnet på en serieport, som /dev/serial/by-id/…, eller en URL, som socket://VERT:PORT",
+      "voluptuous_mqtt_topics": "Må være ett eller flere MQTT-emner, skilt med komma",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert",
       "invalid_subscribe_topic": "Ugyldig emnenavn"
     },
