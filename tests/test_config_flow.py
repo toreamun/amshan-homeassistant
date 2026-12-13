@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import nullcontext
 import errno
 import json
 import logging
@@ -1164,7 +1165,8 @@ async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
 async def test_user_step_offers_each_connection_type(hass: HomeAssistant) -> None:
     """The first step offers the three connection types, and nothing else.
 
-    The values are those the next step is chosen by, and are not stored.
+    The values are the names of the connection types, which choose the next
+    step. The values an entry stores, such as hass_mqtt, are not accepted.
     """
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
@@ -1633,6 +1635,57 @@ async def test_device_connection_cancelled_while_waiting_closes_transport() -> N
     transport.close.assert_called_once_with()
 
 
+@pytest.mark.parametrize(
+    ("port", "shown"),
+    [
+        ("/dev/ttyUSB0", "/dev/ttyUSB0"),
+        (
+            "esphome://meter.lan/?port_name=HAN&key=SECRETKEY",
+            "esphome://meter.lan/?port_name=HAN&key=REDACTED",
+        ),
+    ],
+    ids=["local", "with-secrets"],
+)
+async def test_device_connection_closes_the_port_after_an_unexpected_error(
+    caplog: pytest.LogCaptureFixture, port: str, shown: str
+) -> None:
+    """An unexpected error while reading closes the port and logs it without secrets.
+
+    The port is closed, so that the next try can open it.
+    """
+    transport = MagicMock(spec=asyncio.Transport)
+
+    def get_connection_factory(_config: object, queue: asyncio.Queue) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            queue.put_nowait(read_hdlc_fixture(KAIFA_LONG))
+            return transport, _closed_protocol()
+
+        return connect
+
+    validation = ConfigFlowValidation()
+    with (
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            get_connection_factory,
+        ),
+        patch.object(
+            autodecoder.AutoDecoder,
+            "decode_message",
+            side_effect=RuntimeError("unexpected"),
+        ),
+    ):
+        result = await validation._async_validate_device_connection(  # noqa: SLF001
+            _serial_config(port)
+        )
+
+    assert result is None
+    assert validation.errors == {"base": "unknown"}
+    transport.close.assert_called_once_with()
+    assert "SECRET" not in caplog.text
+    [record] = [r for r in caplog.records if r.exc_info]
+    assert shown in record.getMessage()
+
+
 async def test_mqtt_validation_cancelled_while_waiting_unsubscribes(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
@@ -1898,7 +1951,7 @@ def test_every_error_of_the_config_flow_has_a_text() -> None:
 def test_every_field_error_of_the_schema_has_a_text(
     connection_type: ConnectionType, user_input: dict[str, Any], field: str, error: str
 ) -> None:
-    """An invalid field of each connection type shows a text of its own.
+    """An invalid field of each connection type gets an error that has a text.
 
     The serial port and the TCP port have the same key, but not the same text.
     """
@@ -2331,7 +2384,7 @@ async def test_mqtt_flow_shows_an_unexpected_error_while_reading(
 ) -> None:
     """An unexpected error while reading MQTT is shown in the form and logged.
 
-    The topic is unsubscribed, so that the setup can be tried again.
+    The topic is unsubscribed, so that no subscription is left behind.
     """
     with patch.object(
         autodecoder.AutoDecoder,
@@ -2347,6 +2400,7 @@ async def test_mqtt_flow_shows_an_unexpected_error_while_reading(
     assert result["errors"] == {"base": "unknown"}
     [record] = [r for r in caplog.records if r.exc_info]
     assert record.levelno == logging.ERROR
+    assert isinstance(record.exc_info[1], RuntimeError)
     assert not mqtt_mock.is_active_subscription("han/meter")
 
 
@@ -2366,7 +2420,7 @@ async def test_mqtt_flow_rejects_no_topic(hass: HomeAssistant, topics: str) -> N
     result = await _async_mqtt_flow(hass, topics)
 
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
+    assert result["errors"] == {"mqtt_topics": "voluptuous_mqtt_topics"}
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -2459,7 +2513,7 @@ async def test_network_flow_without_meter_id_on_a_connection_of_a_meter_with_id(
 async def test_network_flow_without_meter_id_with_other_connection_types_in_use(
     hass: HomeAssistant,
 ) -> None:
-    """Entries of other connection types are not compared with a network one."""
+    """Entries of other connection types on other connections stop no setup."""
     MockConfigEntry(
         domain=DOMAIN,
         version=3,
@@ -2532,6 +2586,135 @@ async def test_serial_flow_without_meter_id_on_a_network_connection_in_use(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_can_be_tried_again_after_an_unexpected_error(
+    hass: HomeAssistant,
+) -> None:
+    """After an unexpected error while reading, the same form can be sent again."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"type": "network"}
+    )
+    for fail in (True, False):
+        with (
+            patch(
+                "custom_components.amshan.config_flow.get_connection_factory",
+                _fake_connection_factory(KAIFA_LONG),
+            ),
+            patch.object(
+                autodecoder.AutoDecoder,
+                "decode_message",
+                side_effect=RuntimeError("unexpected"),
+            )
+            if fail
+            else nullcontext(),
+        ):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
+            )
+        if fail:
+            assert result["errors"] == {"base": "unknown"}
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    ("unique_id", "expected"),
+    [
+        ("another-meter", FlowResultType.CREATE_ENTRY),
+        (None, FlowResultType.ABORT),
+    ],
+    ids=["of-a-meter-with-id", "of-a-meter-without-id"],
+)
+async def test_serial_flow_with_meter_id_on_a_network_connection_in_use(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    unique_id: str | None,
+    expected: FlowResultType,
+) -> None:
+    """A meter with a meter id may share a host and port with another meter.
+
+    But not with a meter without one, which may be this meter.
+    """
+    MockConfigEntry(
+        domain=DOMAIN, version=3, data=tcp_data(), unique_id=unique_id
+    ).add_to_hass(hass)
+
+    result = await _async_serial_flow_with_meter(
+        hass, tmp_path, KAIFA_LONG, port="socket://192.0.2.10:3001"
+    )
+
+    assert result["type"] is expected
+    if expected is FlowResultType.ABORT:
+        assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_without_meter_id_on_a_network_connection_by_ipv6(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """An IPv6 address in a serial port URL is the address of a network entry."""
+    data = tcp_data()
+    data[CONF_CONNECTION_CONFIG][CONF_TCP_HOST] = "2001:db8::1"
+    MockConfigEntry(domain=DOMAIN, version=3, data=data).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_serial_flow_with_meter(
+            hass, tmp_path, KAIFA_SHORT, port="socket://[2001:DB8:0::1]:3001"
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 3001},
+        {**tcp_data(), CONF_CONNECTION_TYPE: "unknown"},
+        {CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value},
+        {
+            CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value,
+            CONF_CONNECTION_CONFIG: None,
+        },
+        {
+            CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value,
+            CONF_CONNECTION_CONFIG: {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: None},
+        },
+        {
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: {CONF_SERIAL_PORT: None},
+        },
+    ],
+    ids=[
+        "no-data",
+        "flat-data",
+        "unknown-type",
+        "no-connection",
+        "connection-none",
+        "port-none",
+        "serial-port-none",
+    ],
+)
+async def test_network_flow_without_meter_id_passes_over_entries_it_cannot_read(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, data: dict[str, Any]
+) -> None:
+    """An entry whose connection cannot be read does not stop a setup."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan.config_flow")
+    MockConfigEntry(domain=DOMAIN, version=3, data=data).add_to_hass(hass)
+
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
+        result = await _async_network_flow(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "has no connection that can be read" in caplog.text
+
+
 @pytest.mark.parametrize(
     ("port", "host"),
     [
@@ -2571,17 +2754,29 @@ def test_connection_key_of_a_serial_url_is_that_of_its_host_and_port(
         "esphome://192.0.2.10:6053/?port_name=HAN",
         "socket://192.0.2.10",
         "socket://192.0.2.10:notaport",
+        "socket://192.0.2.10:99999",
+        "socket://:3001",
+        "socket://[2001:db8::1:3001",
         "/dev/ttyUSB0",
     ],
-    ids=["other-port", "esphome", "without-port", "invalid-port", "local-port"],
+    ids=[
+        "other-port",
+        "esphome",
+        "without-port",
+        "invalid-port",
+        "port-out-of-range",
+        "without-host",
+        "unclosed-ipv6",
+        "local-port",
+    ],
 )
 def test_connection_key_of_another_serial_port_is_not_that_of_the_host(
     port: str,
 ) -> None:
-    """Another port, ESPHome, a URL without a port and a local port are others.
+    """Another port, ESPHome, a URL without a host or valid port, and a local port.
 
-    ESPHome's API port is not the serial port, and a URL without a valid port
-    cannot be compared.
+    These are other connections. ESPHome's API port is not the serial port, and
+    a URL that cannot be read cannot be compared.
     """
     assert _connection_key(
         ConnectionType.SERIAL, {CONF_SERIAL_PORT: port}

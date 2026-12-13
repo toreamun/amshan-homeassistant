@@ -19,7 +19,11 @@ import serialx
 
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import (
+    ConfigEntryError,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
 
 from . import tibber_pulse
 from .const import (
@@ -102,7 +106,8 @@ def is_network_connection(config: Mapping[str, Any]) -> bool:
 def mqtt_topics(value: str) -> list[str]:
     """Return the MQTT topics of a list separated by commas.
 
-    Without blanks around them, empty ones and repeats, in the order entered.
+    Stripped of white space, with empty topics and repeats left out, in the
+    order entered.
     """
     return list(dict.fromkeys(x.strip() for x in value.split(",") if x.strip()))
 
@@ -199,6 +204,10 @@ async def async_setup_meter_mqtt_subscriptions(
             measure_queue.put_nowait(meter_message)
 
     topics = mqtt_topics(config[CONF_MQTT_TOPICS])
+    if not topics:
+        # Not set up without a topic, which would never get data
+        msg = "The entry has no MQTT topic. Remove it and set it up again"
+        raise ConfigEntryError(msg)
 
     # Let Home Assistant try again when MQTT is not set up or not enabled yet.
     # A fixed message, as MQTT's error texts are not loaded until it is set up.
