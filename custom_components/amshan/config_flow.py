@@ -380,7 +380,11 @@ def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> 
 
 
 def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
-    """Return the connection key of an entry, or None for one without a connection."""
+    """Return the connection key of an entry, or None.
+
+    None for an entry without a connection, or with one that cannot be read, as
+    such an entry is the same connection as none.
+    """
     try:
         connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
         return _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
@@ -401,14 +405,15 @@ def _tcp_url_key(port: str) -> tuple[ConnectionType, str, int] | None:
     try:
         url = urlsplit(port)
         if (
-            url.scheme.lower() not in TCP_SERIAL_URL_SCHEMES
-            or not url.hostname
-            or url.port is None
+            url.scheme in TCP_SERIAL_URL_SCHEMES
+            and url.hostname
+            and url.port is not None
         ):
-            return None
+            return _network_key(url.hostname, url.port)
     except ValueError:
-        return None
-    return _network_key(url.hostname, url.port)
+        # A port that is not a number from 0 to 65535
+        pass
+    return None
 
 
 def _host_key(host: str) -> str:
@@ -616,6 +621,23 @@ class ConfigFlowValidation:
             return without_meter_id
         raise TimeoutError
 
+    async def _async_read_meter_info(
+        self, measure_queue: asyncio.Queue[han_type.MeterMessageBase], source: str
+    ) -> MeterInfo | None:
+        """Return the meter information read from source, or None with an error.
+
+        An unexpected error is shown in the form, so that the setup can be tried
+        again, instead of ending the flow.
+        """
+        try:
+            return await self._async_get_meter_info(measure_queue)
+        except TimeoutError:
+            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
+        except Exception:
+            _LOGGER.exception("Unexpected error when reading %s", source)
+            self._set_base_error(VALIDATION_ERROR_UNKNOWN)
+        return None
+
     async def _async_try_get_message(
         self,
         measure_queue: asyncio.Queue[han_type.MeterMessageBase],
@@ -667,13 +689,9 @@ class ConfigFlowValidation:
         meter_info = None
         closed = False
         try:
-            meter_info = await self._async_get_meter_info(measure_queue)
-        except TimeoutError:
-            self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
-        except Exception:
-            # Shown in the form, as an error that leaves the step is not
-            _LOGGER.exception("Unexpected error when reading HAN-port %s", name)
-            self._set_base_error(VALIDATION_ERROR_UNKNOWN)
+            meter_info = await self._async_read_meter_info(
+                measure_queue, f"HAN-port {name}"
+            )
         finally:
             transport.close()
             # Wait until it is closed, so that the entry made next can open and
@@ -733,15 +751,7 @@ class ConfigFlowValidation:
                 _LOGGER.debug("Could not subscribe to MQTT topic: %s", ex)
                 self._set_base_error(VALIDATION_ERROR_MQTT_NOT_AVAILAVLE)
                 return None
-            try:
-                return await self._async_get_meter_info(measure_queue)
-            except TimeoutError:
-                self._set_base_error(VALIDATION_ERROR_TIMEOUT_READ_MESSAGE)
-                return None
-            except Exception:
-                _LOGGER.exception("Unexpected error when reading MQTT")
-                self._set_base_error(VALIDATION_ERROR_UNKNOWN)
-                return None
+            return await self._async_read_meter_info(measure_queue, "MQTT")
         finally:
             # No wait after unsubscribing: setup can subscribe to the same topic
             # again at once (amshan #32), as Home Assistant handles that since
@@ -769,9 +779,13 @@ class ConfigFlowValidation:
             self.errors[CONF_TCP_HOST] = VALIDATION_ERROR_HOST_CHECK
 
     def _validate_topics(self, user_input: dict[str, Any]) -> None:
-        # Input with no topic is checked as one empty topic, which MQTT does not
-        # accept
-        for topic in mqtt_topics(user_input[CONF_MQTT_TOPICS]) or [""]:
+        topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
+        if not topics:
+            self.errors[CONF_MQTT_TOPICS] = (
+                VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
+            )
+            return
+        for topic in topics:
             try:
                 mqtt.valid_subscribe_topic(topic)
             except probatio.Invalid:
@@ -809,20 +823,21 @@ class ConfigFlowValidation:
         else:
             assert_never(connection_type)
 
+        # The serial port has the key of the TCP port, but another text
+        names = (
+            {CONF_SERIAL_PORT: "serial_port"}
+            if connection_type == ConnectionType.SERIAL
+            else {}
+        )
         try:
             schema(user_input)
         except probatio.MultipleInvalid as ex:
             for err in ex.errors:
                 for element in err.path:
                     field = str(element)
-                    # The serial port has the key of the TCP port, but another text
-                    name = (
-                        "serial_port"
-                        if connection_type == ConnectionType.SERIAL
-                        and field == CONF_SERIAL_PORT
-                        else field
+                    self.errors[field] = VALIDATION_ERROR_VOLUPTUOUS_BASE + names.get(
+                        field, field
                     )
-                    self.errors[field] = VALIDATION_ERROR_VOLUPTUOUS_BASE + name
 
     def validate_connection_type_input(
         self, user_input: dict[str, Any]
