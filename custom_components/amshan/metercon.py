@@ -99,6 +99,14 @@ def is_network_connection(config: Mapping[str, Any]) -> bool:
     return scheme in NETWORK_SERIAL_URL_SCHEMES
 
 
+def mqtt_topics(value: str) -> list[str]:
+    """Return the MQTT topics of a list separated by commas.
+
+    Without blanks around them, empty ones and repeats, in the order entered.
+    """
+    return list(dict.fromkeys(x.strip() for x in value.split(",") if x.strip()))
+
+
 def redact_serial_port(port: str) -> str:
     """Return the serial port without the secrets a URL can have, for logging.
 
@@ -190,7 +198,7 @@ async def async_setup_meter_mqtt_subscriptions(
         for meter_message in get_meter_messages(mqtt_message):
             measure_queue.put_nowait(meter_message)
 
-    topics = {x.strip() for x in config[CONF_MQTT_TOPICS].split(",")}
+    topics = mqtt_topics(config[CONF_MQTT_TOPICS])
 
     # Let Home Assistant try again when MQTT is not set up or not enabled yet.
     # A fixed message, as MQTT's error texts are not loaded until it is set up.

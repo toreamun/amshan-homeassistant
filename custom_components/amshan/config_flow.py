@@ -54,6 +54,7 @@ from .metercon import (
     get_connection_factory,
     get_meter_messages,
     is_network_connection,
+    mqtt_topics,
     redact_serial_port,
 )
 
@@ -282,11 +283,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         elif connection_type == ConnectionType.NETWORK:
             config[CONF_TCP_PORT] = int(config[CONF_TCP_PORT])
         elif connection_type == ConnectionType.MQTT:
-            # strip empty elements
-            topics = [
-                x.strip() for x in config[CONF_MQTT_TOPICS].split(",") if x.strip()
-            ]
-            config[CONF_MQTT_TOPICS] = ",".join(topics)
+            config[CONF_MQTT_TOPICS] = ",".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
 
         meter_info = await self._validator.async_validate_connection_input(
             self.hass,
@@ -379,14 +376,7 @@ def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> 
         return _tcp_url_key(port) or (ConnectionType.SERIAL, port)
     if connection_type == ConnectionType.NETWORK:
         return _network_key(config[CONF_TCP_HOST], int(config[CONF_TCP_PORT]))
-    return (
-        ConnectionType.MQTT,
-        frozenset(
-            topic.strip()
-            for topic in config[CONF_MQTT_TOPICS].split(",")
-            if topic.strip()
-        ),
-    )
+    return (ConnectionType.MQTT, frozenset(mqtt_topics(config[CONF_MQTT_TOPICS])))
 
 
 def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
@@ -727,7 +717,7 @@ class ConfigFlowValidation:
             for meter_message in get_meter_messages(mqtt_message):
                 measure_queue.put_nowait(meter_message)
 
-        topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}
+        topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
         unsubscribers: list[CALLBACK_TYPE] = []
         try:
             try:
@@ -779,9 +769,9 @@ class ConfigFlowValidation:
             self.errors[CONF_TCP_HOST] = VALIDATION_ERROR_HOST_CHECK
 
     def _validate_topics(self, user_input: dict[str, Any]) -> None:
-        # Input with no topic gives one empty topic, which MQTT does not accept
-        topics = {x.strip() for x in user_input[CONF_MQTT_TOPICS].split(",")}
-        for topic in topics:
+        # Input with no topic is checked as one empty topic, which MQTT does not
+        # accept
+        for topic in mqtt_topics(user_input[CONF_MQTT_TOPICS]) or [""]:
             try:
                 mqtt.valid_subscribe_topic(topic)
             except probatio.Invalid:
