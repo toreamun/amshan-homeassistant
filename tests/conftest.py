@@ -21,6 +21,40 @@ def warn_again_about_tibber_pulse_envelopes() -> None:
     tibber_pulse._NOT_UNDERSTOOD.logged = False  # noqa: SLF001
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Take usb as set up in the tests with Home Assistant."""
+    for item in items:
+        # Right after hass, before fixtures that set up an entry, and not in an
+        # autouse fixture, which would make hass before the recorder fixtures that
+        # must come first. A usefixtures marker added now would not be used. The
+        # tests list hass before the fixtures that set up an entry.
+        fixturenames = getattr(item, "fixturenames", None)
+        if fixturenames is not None and "hass" in fixturenames:
+            fixturenames.insert(fixturenames.index("hass") + 1, "usb_set_up")
+
+
+@pytest.fixture
+def usb_set_up(hass: HomeAssistant) -> None:
+    """Take usb, a dependency of amshan, as set up.
+
+    Setting it up would set up http, which opens a socket. The tests use nothing
+    of usb that needs it set up.
+    """
+    hass.config.components.add("usb")
+
+
+@pytest.fixture(autouse=True)
+def no_by_id_links() -> Generator[None]:
+    """Find no by-id link, whatever links the host running the tests has.
+
+    A test that needs a link patches get_serial_by_id itself.
+    """
+    with patch(
+        "homeassistant.components.usb.get_serial_by_id", side_effect=lambda port: port
+    ):
+        yield
+
+
 @pytest.fixture
 def expected_lingering_timers(request: pytest.FixtureRequest) -> bool:
     """Only warn about timers left behind in tests with MQTT.

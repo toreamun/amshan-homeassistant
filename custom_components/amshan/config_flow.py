@@ -6,6 +6,7 @@ import errno
 from ipaddress import ip_address
 import logging
 import math
+import os
 import socket
 from typing import TYPE_CHECKING, Any, assert_never, override
 from urllib.parse import SplitResult, urlsplit
@@ -15,10 +16,10 @@ import probatio
 import serialx
 
 from homeassistant import config_entries
-from homeassistant.components import mqtt
+from homeassistant.components import mqtt, usb
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.data_entry_flow import section
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.util.network import is_host_valid, is_ip_address
 
@@ -84,6 +85,8 @@ MAX_CLOSE_WAIT_TIME = 2.0
 MAX_BAUD_RATE = 4_000_000
 MIN_BAUD_RATE = 50
 
+# Links to serial ports that do not change when an adapter is plugged in again
+SERIAL_BY_ID_FOLDER = "/dev/serial/by-id/"
 # The section of the serial settings, which most adapters do not need changed
 SECTION_ADVANCED = "advanced"
 # 2400 for M-Bus from the meter, 115200 for P1 and readers such as the OSS
@@ -279,12 +282,19 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._validator.validate_input(connection_type, config)
         meter_info = None
         if not self._validator.errors:
+            if connection_type == ConnectionType.SERIAL:
+                config[CONF_SERIAL_PORT] = await self._async_port_by_id(
+                    config[CONF_SERIAL_PORT]
+                )
+
             # A connection of an entry without a unique id is that entry's alone,
             # whatever meter would be read. It is not tried, as a try could take
             # the connection from the entry: ser2net takes one client by default.
             if any(
                 entry.unique_id is None
-                for entry in self._entries_on_connection(connection_type, config)
+                for entry in await self._async_entries_on_connection(
+                    connection_type, config
+                )
             ):
                 return self.async_abort(reason="already_configured")
 
@@ -303,7 +313,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # connection nobody uses. Either may be the same meter, set up once from
             # a list with its meter id and once from a list without it. Meters with
             # a meter id can share a connection, as it can carry several meters.
-            on_connection = self._entries_on_connection(connection_type, config)
+            on_connection = await self._async_entries_on_connection(
+                connection_type, config
+            )
             if meter_info.unique_id:
                 await self.async_set_unique_id(meter_info.unique_id)
                 self._abort_if_unique_id_configured()
@@ -325,16 +337,44 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return None
 
-    def _entries_on_connection(
+    async def _async_port_by_id(self, port: str) -> str:
+        """Return the by-id link of a device file, as /dev/ttyUSB0 may change.
+
+        The number of a USB adapter can change when it is plugged in again or the
+        host starts, while its link in /dev/serial/by-id follows the adapter. A
+        port without a link, and a serial port URL, are returned as they are.
+        """
+        if not port.startswith("/dev/") or port.startswith(SERIAL_BY_ID_FOLDER):
+            return port
+        try:
+            return await self.hass.async_add_executor_job(usb.get_serial_by_id, port)
+        except OSError as ex:
+            # The folder cannot be read, or is removed with the last adapter
+            _LOGGER.debug("No by-id link of %s could be read: %r", port, ex)
+            return port
+
+    async def _async_entries_on_connection(
         self, connection_type: ConnectionType, config: dict[str, Any]
     ) -> list[config_entries.ConfigEntry]:
         # Across connection types, as a serial port URL can be a network connection
         key = _connection_key(connection_type, config)
-        return [
-            entry
+        entries = [
+            (entry, _entry_connection_key(entry))
             for entry in self._async_current_entries(include_ignore=False)
-            if _entry_connection_key(entry) == key
         ]
+
+        # A local port by the device file it leads to: entries stored before
+        # ports were stored by id have /dev/ttyUSB0, and the list gives the link
+        ports = {
+            port
+            for port in map(_local_port, [key, *(k for _, k in entries)])
+            if port is not None
+        }
+        if ports:
+            device_files = await self.hass.async_add_executor_job(_device_files, ports)
+            key = _by_device_file(key, device_files)
+            entries = [(e, _by_device_file(k, device_files)) for e, k in entries]
+        return [entry for entry, entry_key in entries if entry_key == key]
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
@@ -354,6 +394,30 @@ def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> 
     if connection_type == ConnectionType.NETWORK:
         return _network_key(config[CONF_TCP_HOST], int(config[CONF_TCP_PORT]))
     return (ConnectionType.MQTT, frozenset(mqtt_topics(config[CONF_MQTT_TOPICS])))
+
+
+def _local_port(key: object) -> str | None:
+    """Return the device file of the key of a local serial port, else None."""
+    if (
+        isinstance(key, tuple)
+        and len(key) == 2  # noqa: PLR2004
+        and key[0] == ConnectionType.SERIAL
+        and isinstance(key[1], str)
+        and key[1].startswith("/dev/")
+    ):
+        return key[1]
+    return None
+
+
+def _device_files(ports: set[str]) -> dict[str, str]:
+    """Return the device file each port leads to, with its links followed."""
+    return {port: os.path.realpath(port) for port in ports}
+
+
+def _by_device_file(key: object, device_files: dict[str, str]) -> object:
+    """Return the key of a local port by the device file it leads to."""
+    port = _local_port(key)
+    return key if port is None else (ConnectionType.SERIAL, device_files[port])
 
 
 def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
@@ -553,6 +617,9 @@ def _connection_error(ex: Exception, config: Mapping[str, Any]) -> str:  # noqa:
         if isinstance(ex, PermissionError):
             return VALIDATION_ERROR_SERIAL_PERMISSION_DENIED
         return VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL
+    if isinstance(ex, ConfigEntryNotReady) and is_network_connection(config):
+        # The serial proxy of an ESPHome device that is not loaded yet
+        return VALIDATION_ERROR_CONNECT
     if CONF_TCP_HOST in config:
         # Not a serial port, so no error of one
         return VALIDATION_ERROR_UNKNOWN
@@ -592,7 +659,12 @@ def _log_connection_error(ex: Exception, config: Mapping[str, Any], error: str) 
     errors that led to it, can have the URL with the secrets in it.
     """
     name = _connection_name(config)
-    explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE
+
+    # The text of an entry that is not ready tells why, such as that ESPHome has
+    # not loaded yet
+    explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE or isinstance(
+        ex, ConfigEntryNotReady
+    )
     if _has_secrets(config):
         kind = type(ex).__name__
         if isinstance(ex, OSError) and ex.errno is not None:

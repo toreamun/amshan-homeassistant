@@ -41,7 +41,7 @@
           "port": "Serial port"
         },
         "data_description": {
-          "port": "Choose the adapter in the list, or enter a port: /dev/serial/by-id/…, socket://HOST:PORT (ser2net, raw TCP; stored as a network connection) or rfc2217://HOST:PORT."
+          "port": "Choose the adapter in the list, which also has ESPHome devices with a serial proxy. Or enter a port: /dev/ttyUSB0 (stored as /dev/serial/by-id/… when the adapter has such a link), socket://HOST:PORT (ser2net, raw TCP; stored as a network connection) or rfc2217://HOST:PORT."
         },
         "sections": {
           "advanced": {

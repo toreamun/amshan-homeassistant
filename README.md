@@ -119,7 +119,7 @@ Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx
 
 URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Fjern oppføringen og sett opp måleren på nytt med enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
 
-Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, foreslår integrasjonen den første porten under `/dev/serial/by-id` som den kan åpne og låse. Porter som er låst av et annet program, blir ikke foreslått, og innstillingene deres blir ikke endret av søket.
+Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, velger du den i lista, som også har ESPHome-enheter med serieproxy, eller skriver den inn. Ingen port åpnes før du sender skjemaet. En port som skrives inn som `/dev/ttyUSB0`, lagres som lenken under `/dev/serial/by-id/` når adapteren har en slik lenke, fordi nummeret kan endre seg når adapteren kobles til på nytt. En ren `socket://VERT:PORT` uten noe mer lagres som en nettverkstilkobling (TCP/IP).
 
 ## Serieenhet på en annen maskin
 

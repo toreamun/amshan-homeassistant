@@ -2,8 +2,9 @@
 
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 import errno
+import inspect
 import json
 import logging
 import math
@@ -40,10 +41,13 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from homeassistant.components import mqtt
+
+# The real function, imported before the tests patch it
+from homeassistant.components.usb import get_serial_by_id as real_get_serial_by_id
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, section
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import selector
 
 from . import (
@@ -142,6 +146,9 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
         result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 0.5}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    # The entry is loaded again with the options, so its tasks end with the test
+    await hass.async_block_till_done()
     # Other stored options are kept
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
 
@@ -292,6 +299,9 @@ async def test_options_flow_stores_a_whole_interval_as_whole_seconds(
         result["flow_id"],
         {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 20.0},
     )
+
+    # The entry is loaded again with the options, so its tasks end with the test
+    await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     interval = entry.options[CONF_OPTIONS_LIVE_ENERGY_INTERVAL]
@@ -1030,6 +1040,48 @@ async def test_network_connection_error_is_not_shown_as_a_serial_error(
     errors = await _async_device_connection_error(config, error)
 
     assert errors == {"base": "cannot_connect"}
+
+
+async def test_esphome_serial_proxy_before_esphome_has_loaded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A serial proxy of an ESPHome device that is not loaded yet cannot connect.
+
+    The usb integration has the URL type until ESPHome is loaded, and raises
+    what Home Assistant raises for an entry that is not ready. It is logged
+    without a traceback, as its text tells the cause.
+    """
+    config = _serial_config("esphome-hass://esphome/01JESPHOMEENTRY?port_name=han")
+    error = ConfigEntryNotReady("ESPHome has not loaded yet")
+
+    errors = await _async_device_connection_error(config, error)
+
+    assert errors == {"base": "cannot_connect"}
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        tcp_data()[CONF_CONNECTION_CONFIG],
+        _serial_config("esphome-hass://esphome/01JESPHOMEENTRY?port_name=han"),
+    ],
+    ids=["tcp", "esphome-hass"],
+)
+async def test_other_home_assistant_error_on_a_network_connection_is_unknown(
+    config: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Only an ESPHome device that is not loaded yet shows that it cannot connect.
+
+    Another error of Home Assistant is unexpected, and logged with its traceback.
+    """
+    errors = await _async_device_connection_error(
+        config, HomeAssistantError("Something else")
+    )
+
+    assert errors == {"base": "unknown"}
+    [record] = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert record.exc_info
 
 
 async def test_serial_url_without_a_port_number_is_a_serial_error() -> None:
@@ -3211,3 +3263,215 @@ async def test_network_flow_without_meter_id_on_another_port(
         result = await _async_network_flow(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+BY_ID = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K1234-if00-port0"
+
+
+def _by_id_of_usb0(dev_path: str) -> str:
+    """Stand in for usb.get_serial_by_id with a by-id link to /dev/ttyUSB0 only."""
+    return BY_ID if dev_path == "/dev/ttyUSB0" else dev_path
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_a_typed_port_by_id(
+    hass: HomeAssistant,
+) -> None:
+    """A port typed as /dev/ttyUSB0 is stored by the link that does not change.
+
+    The number of a USB adapter can change when it is plugged in again or the
+    host starts, and the by-id link follows the adapter.
+    """
+    with patch(
+        "homeassistant.components.usb.get_serial_by_id", side_effect=_by_id_of_usb0
+    ):
+        result = await _async_serial_flow_with_meter(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == BY_ID
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_a_typed_port_without_a_link_as_typed(
+    hass: HomeAssistant,
+) -> None:
+    """A port with no by-id link, as in a container without it, is kept."""
+    with patch(
+        "homeassistant.components.usb.get_serial_by_id", side_effect=_by_id_of_usb0
+    ):
+        result = await _async_serial_flow_with_meter(
+            hass, KAIFA_LONG, port="/dev/ttyAMA0"
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == "/dev/ttyAMA0"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_looks_up_no_link_for_a_url(
+    hass: HomeAssistant,
+) -> None:
+    """A serial port URL is no device file, so no link is looked up."""
+    with patch("homeassistant.components.usb.get_serial_by_id") as get_serial_by_id:
+        result = await _async_serial_flow_with_meter(
+            hass, KAIFA_LONG, port="rfc2217://192.0.2.10:2217"
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == "rfc2217://192.0.2.10:2217"
+    get_serial_by_id.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_with_a_typed_port_in_use_by_id(
+    hass: HomeAssistant,
+) -> None:
+    """A typed port is compared by its link with the ports in use.
+
+    The earlier entry has no unique id, so its port is its own whatever meter is
+    read.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config(BY_ID),
+        },
+    ).add_to_hass(hass)
+
+    with patch(
+        "homeassistant.components.usb.get_serial_by_id", side_effect=_by_id_of_usb0
+    ):
+        result = await _async_serial_flow_with_meter(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+def _old_serial_entry(hass: HomeAssistant, port: str) -> None:
+    """Add an entry without a unique id, so its port is its own."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config(port),
+        },
+    ).add_to_hass(hass)
+
+
+def _usb0_links() -> AbstractContextManager[Any]:
+    """Patch a host where BY_ID is a link to /dev/ttyUSB0."""
+    realpath = os.path.realpath
+
+    def _realpath(path: Any, *args: Any, **kwargs: Any) -> Any:
+        return "/dev/ttyUSB0" if path == BY_ID else realpath(path, *args, **kwargs)
+
+    stack = ExitStack()
+    stack.enter_context(
+        patch(
+            "homeassistant.components.usb.get_serial_by_id",
+            side_effect=_by_id_of_usb0,
+        )
+    )
+    stack.enter_context(patch("os.path.realpath", side_effect=_realpath))
+    return stack
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    ("stored", "entered"),
+    [("/dev/ttyUSB0", "/dev/ttyUSB0"), ("/dev/ttyUSB0", BY_ID)],
+    ids=["typed", "chosen-by-id"],
+)
+async def test_serial_flow_on_a_port_stored_before_by_id(
+    hass: HomeAssistant, stored: str, entered: str
+) -> None:
+    """An entry stored as /dev/ttyUSB0 has the port its by-id link leads to.
+
+    Entries stored before ports were stored by id have the device file. The
+    port is compared by the device file it leads to, typed or chosen in the list,
+    before it is tried, as the earlier entry may have it open.
+    """
+    _old_serial_entry(hass, stored)
+
+    with _usb0_links():
+        result = await _async_serial_flow(
+            hass, AssertionError("The port is tried"), port=entered
+        )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_on_another_port_than_one_stored_before_by_id(
+    hass: HomeAssistant,
+) -> None:
+    """An entry on another device file stops no setup."""
+    _old_serial_entry(hass, "/dev/ttyUSB1")
+
+    with _usb0_links():
+        result = await _async_serial_flow_with_meter(hass, KAIFA_SHORT)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == BY_ID
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError(errno.EACCES, "Permission denied"),
+        # The folder is removed with the last adapter, between the check and the read
+        FileNotFoundError(errno.ENOENT, "No such file or directory"),
+    ],
+    ids=["no-access", "folder-gone"],
+)
+async def test_serial_flow_stores_the_port_as_typed_when_no_link_can_be_read(
+    hass: HomeAssistant, error: OSError
+) -> None:
+    """A by-id folder that cannot be read leaves the port as it was typed."""
+    with patch("homeassistant.components.usb.get_serial_by_id", side_effect=error):
+        result = await _async_serial_flow_with_meter(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == "/dev/ttyUSB0"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_a_port_with_blanks_by_id(
+    hass: HomeAssistant,
+) -> None:
+    """The blanks are removed before the link is looked up."""
+    with patch(
+        "homeassistant.components.usb.get_serial_by_id", side_effect=_by_id_of_usb0
+    ):
+        result = await _async_serial_flow_with_meter(
+            hass, KAIFA_LONG, port=" /dev/ttyUSB0\t"
+        )
+
+    assert result["data"][CONF_CONNECTION_CONFIG]["port"] == BY_ID
+
+
+def test_get_serial_by_id_is_a_function_that_keeps_a_port_without_a_link(
+    tmp_path: Path,
+) -> None:
+    """The function of usb the flow calls in the executor, as the tests patch it."""
+    port = str(tmp_path / "ttyUSB0")
+
+    assert not inspect.iscoroutinefunction(real_get_serial_by_id)
+    assert real_get_serial_by_id(port) == port
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_serial_port_description_tells_of_esphome_and_by_id(language: str) -> None:
+    """The list also has ESPHome devices, and a typed port is stored by its link."""
+    port = _translations(language)["config"]["step"]["serial_connection"][
+        "data_description"
+    ]["port"]
+
+    assert "ESPHome" in port
+    assert "/dev/ttyUSB0" in port
+    assert "/dev/serial/by-id/" in port
