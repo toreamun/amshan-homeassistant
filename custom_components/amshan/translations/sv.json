@@ -23,6 +23,9 @@
             "invalid_subscribe_topic": "Ogiltigt ämnesnamn"
         },
         "step": {
+            "read_meter": {
+                "title": "Läser elmätaren"
+            },
             "network_connection": {
                 "title": "Anslut till nätverksenhet",
                 "description": "Värd och port för en enhet som skickar data från mätaren över TCP, som ser2net eller en ESPHome stream server. Baudhastighet och paritet ställs in i den enheten. Den släpper ofta bara in en klient åt gången, så ett annat program som läser samma port kan stoppa avläsningarna. För en URL som rfc2217://, välj ”USB-adapter eller serieport” i menyn.",
@@ -86,6 +89,11 @@
                     "hass_mqtt_connection": "En läsare som skickar data till en MQTT-broker, som Tibber Pulse"
                 }
             }
+        },
+        "progress": {
+            "connect": "Ansluter till {connection}.",
+            "wait_for_data": "Väntar på data från elmätaren på {connection}.",
+            "wait_for_meter_id": "Fick data från elmätaren ({meter}). Letar efter mätar-ID:t."
         }
     },
     "options": {

@@ -8,7 +8,7 @@ import logging
 import math
 import os
 import socket
-from typing import TYPE_CHECKING, Any, assert_never, override
+from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, override
 from urllib.parse import SplitResult, urlsplit
 
 from han import autodecoder, common as han_type, obis_map
@@ -63,7 +63,7 @@ from .metercon import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Mapping
+    from collections.abc import Callable, Collection, Mapping
 
     from homeassistant.config_entries import ConfigFlowResult
 
@@ -206,6 +206,20 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Initialize AmsHanConfigFlow class."""
         self._validator = ConfigFlowValidation()
 
+        # What was entered in the form, shown again if reading the meter fails
+        self._form_step = ""
+        self._entered: dict[str, Any] | None = None
+
+        # The connection to read, the task reading it, and the meter it read
+        self._connection_type = ConnectionType.SERIAL
+        self._config: dict[str, Any] = {}
+        self._read_task: asyncio.Task[MeterInfo | None] | None = None
+        self._meter_info: MeterInfo | None = None
+        self._removed = False
+
+        # The phase of the reading shown in the progress
+        self._phase = Phase("", {})
+
     @staticmethod
     @callback
     @override
@@ -233,34 +247,16 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the serial_connection step."""
-        if user_input:
-            entry_result = await self._async_try_create_entry(
-                ConnectionType.SERIAL, user_input
-            )
-            if entry_result:
-                return entry_result
-
-        return self.async_show_form(
-            step_id="serial_connection",
-            data_schema=self.add_suggested_values_to_schema(SERIAL_SCHEMA, user_input),
-            errors=self._validator.errors,
+        return await self._async_form_step(
+            "serial_connection", ConnectionType.SERIAL, SERIAL_SCHEMA, user_input
         )
 
     async def async_step_network_connection(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle the network_connection step."""
-        if user_input:
-            entry_result = await self._async_try_create_entry(
-                ConnectionType.NETWORK, user_input
-            )
-            if entry_result:
-                return entry_result
-
-        return self.async_show_form(
-            step_id="network_connection",
-            data_schema=self.add_suggested_values_to_schema(NETWORK_SCHEMA, user_input),
-            errors=self._validator.errors,
+        return await self._async_form_step(
+            "network_connection", ConnectionType.NETWORK, NETWORK_SCHEMA, user_input
         )
 
     async def async_step_hass_mqtt_connection(
@@ -273,28 +269,55 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._validator.errors = {
                 VALIDATION_ERROR_BASE: VALIDATION_ERROR_MQTT_NOT_AVAILAVLE
             }
-        elif user_input:
-            entry_result = await self._async_try_create_entry(
-                ConnectionType.MQTT, user_input
+            return self.async_show_form(
+                step_id="hass_mqtt_connection",
+                data_schema=self.add_suggested_values_to_schema(
+                    MQTT_SCHEMA, user_input or self._entered
+                ),
+                errors=self._validator.errors,
             )
-            if entry_result:
-                return entry_result
+        return await self._async_form_step(
+            "hass_mqtt_connection", ConnectionType.MQTT, MQTT_SCHEMA, user_input
+        )
+
+    async def _async_form_step(
+        self,
+        step_id: str,
+        form_type: ConnectionType,
+        schema: probatio.Schema,
+        user_input: dict[str, Any] | None,
+    ) -> ConfigFlowResult:
+        """Check what was entered, and read the meter, or show the form.
+
+        Without input, the form is shown with what was entered before, as after
+        reading the meter failed.
+        """
+        if user_input:
+            self._form_step = step_id
+            self._entered = user_input
+            if result := await self._async_check_input(form_type, user_input):
+                return result
 
         return self.async_show_form(
-            step_id="hass_mqtt_connection",
-            data_schema=self.add_suggested_values_to_schema(MQTT_SCHEMA, user_input),
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or self._entered
+            ),
             errors=self._validator.errors,
         )
 
-    async def _async_try_create_entry(
-        self, connection_type: ConnectionType, user_input: dict[str, Any]
+    async def _async_check_input(
+        self, form_type: ConnectionType, user_input: dict[str, Any]
     ) -> ConfigFlowResult | None:
-        form_type = connection_type
-        connection_type, config = _stored_form(connection_type, user_input)
+        """Check the input without connecting, and then read the meter.
+
+        Return the progress of reading the meter, an abort, or None to show the
+        form with the errors.
+        """
+        connection_type, config = _stored_form(form_type, user_input)
 
         # Checked first, as finding the entries on the connection needs valid input
         self._validator.validate_input(connection_type, config)
-        meter_info = None
         if not self._validator.errors:
             if connection_type == ConnectionType.SERIAL:
                 config[CONF_SERIAL_PORT] = await self._async_port_by_id(
@@ -312,44 +335,153 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ):
                 return self.async_abort(reason="already_configured")
 
-            meter_info = await self._validator.async_validate_connection_input(
-                self.hass,
-                connection_type,
-                config,
+            await self._validator.async_check_connection_input(
+                self.hass, connection_type, config
             )
+
+        if not self._validator.errors:
+            if self._read_task is not None:
+                # A form sent while this one was checked reads the meter already.
+                # The entry is to have the connection that is read.
+                return await self.async_step_read_meter()
+            self._connection_type = connection_type
+            self._config = config
+            self._phase = ConfigFlowValidation.first_phase(connection_type, config)
+            return await self.async_step_read_meter()
+
         if form_type != connection_type:
             # A plain socket:// URL in the serial port field, stored as network
             self._validator.show_errors_on_the_serial_port()
-
-        if not self._validator.errors and meter_info:
-            # Without a unique id, the connection tells the meter: an entry without
-            # one has its connection to itself, and a meter without one gets a
-            # connection nobody uses. Either may be the same meter, set up once from
-            # a list with its meter id and once from a list without it. Meters with
-            # a meter id can share a connection, as it can carry several meters.
-            on_connection = await self._async_entries_on_connection(
-                connection_type, config
-            )
-            if meter_info.unique_id:
-                await self.async_set_unique_id(meter_info.unique_id)
-                self._abort_if_unique_id_configured()
-
-                # Checked again, for an entry made while the meter was read
-                if any(entry.unique_id is None for entry in on_connection):
-                    return self.async_abort(reason="already_configured")
-            elif on_connection:
-                return self.async_abort(reason="already_configured")
-
-            return self.async_create_entry(
-                title=f"{meter_info.name} ({connection_type.name.lower()})",
-                data={
-                    CONF_CONNECTION_TYPE: connection_type.value,
-                    CONF_CONNECTION_CONFIG: config,
-                    CONF_METER_INFO: meter_info.as_dict(),
-                },
-            )
-
         return None
+
+    async def async_step_read_meter(
+        self,
+        user_input: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> ConfigFlowResult:
+        """Show progress while the meter is read, then go on or back to the form.
+
+        The step is called again when the reading is done, and also while it goes
+        on, as when the frontend loads the flow again. One task reads the meter.
+        """
+        if self._read_task is None:
+            # Not started at once. A task done before the progress is shown would
+            # make this step return progress_done at once, and Home Assistant then
+            # calls the form step with the same input, which would read again.
+            # A background task, so that Home Assistant cancels it early when it
+            # stops.
+            self._read_task = self.hass.async_create_background_task(
+                self._async_read_meter(), "amshan read meter", eager_start=False
+            )
+        if not self._read_task.done():
+            return self.async_show_progress(
+                step_id="read_meter",
+                progress_action=self._phase.action,
+                description_placeholders=self._phase.placeholders,
+                progress_task=self._read_task,
+            )
+
+        task, self._read_task = self._read_task, None
+        if task.cancelled():
+            # As when Home Assistant stops while the flow lives
+            _LOGGER.warning(
+                "Reading the meter on %s was cancelled",
+                ConfigFlowValidation.first_phase(
+                    self._connection_type, self._config
+                ).placeholders["connection"],
+            )
+            self._validator.errors = {VALIDATION_ERROR_BASE: VALIDATION_ERROR_UNKNOWN}
+            return self.async_show_progress_done(next_step_id=self._form_step)
+        self._meter_info = task.result()
+        if self._meter_info is None and not self._validator.errors:
+            _LOGGER.error("Reading the meter gave neither a meter nor an error")
+            self._validator.errors[VALIDATION_ERROR_BASE] = VALIDATION_ERROR_UNKNOWN
+        if self._validator.errors or self._meter_info is None:
+            return self.async_show_progress_done(next_step_id=self._form_step)
+        return self.async_show_progress_done(next_step_id="finish")
+
+    @callback
+    @override
+    def async_remove(self) -> None:
+        """Note that the flow is closed, so that no reading begins after.
+
+        Home Assistant cancels the reading once it is shown as progress. A flow
+        closed while its input is checked is removed before the reading is made.
+        """
+        self._removed = True
+
+    async def _async_read_meter(self) -> MeterInfo | None:
+        """Read the meter, and show each phase of it."""
+        if self._removed:
+            return None
+        try:
+            return await self._validator.async_read_meter(
+                self.hass, self._connection_type, self._config, self._phase_changed
+            )
+        except Exception as ex:
+            # Shown in the form, as the flow would otherwise wait for this task
+            # forever. The name is the port, host or topics, without secrets.
+            name = ConfigFlowValidation.first_phase(
+                self._connection_type, self._config
+            ).placeholders["connection"]
+            if _has_secrets(self._config):
+                # No traceback: the text of the error can have the URL with the
+                # secrets in it
+                _LOGGER.error(  # noqa: TRY400
+                    "Unexpected error (%s) when reading the meter on %s. The text "
+                    "of the error is left out, as the port has secrets",
+                    type(ex).__name__,
+                    name,
+                )
+            else:
+                _LOGGER.exception("Unexpected error when reading the meter on %s", name)
+            self._validator.errors = {VALIDATION_ERROR_BASE: VALIDATION_ERROR_UNKNOWN}
+            return None
+
+    @callback
+    def _phase_changed(self, phase: Phase) -> None:
+        """Show the next phase. The frontend loads the flow again to show it.
+
+        No progress value is sent, so the frontend shows a spinner and no percent.
+        The time used of a phase would say only how near the reading is to giving
+        up, as a meter that sends is read in a second or two.
+        """
+        self._phase = phase
+        self.async_notify_flow_changed()
+
+    async def async_step_finish(
+        self,
+        user_input: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> ConfigFlowResult:
+        """Make the entry of the meter that was read, unless it has one."""
+        # read_meter goes on here only with the meter it read
+        assert self._meter_info is not None  # noqa: S101
+        meter_info = self._meter_info
+        connection_type, config = self._connection_type, self._config
+
+        # Without a unique id, the connection tells the meter: an entry without
+        # one has its connection to itself, and a meter without one gets a
+        # connection nobody uses. Either may be the same meter, set up once from
+        # a list with its meter id and once from a list without it. Meters with
+        # a meter id can share a connection, as it can carry several meters.
+        on_connection = await self._async_entries_on_connection(connection_type, config)
+        if meter_info.unique_id:
+            await self.async_set_unique_id(meter_info.unique_id)
+            self._abort_if_unique_id_configured()
+
+            # Checked again, for an entry made while the meter was read
+            if any(entry.unique_id is None for entry in on_connection):
+                return self.async_abort(reason="already_configured")
+        elif on_connection:
+            return self.async_abort(reason="already_configured")
+
+        return self.async_create_entry(
+            title=f"{meter_info.name} ({connection_type.name.lower()})",
+            data={
+                CONF_CONNECTION_TYPE: connection_type.value,
+                CONF_CONNECTION_CONFIG: config,
+                CONF_METER_INFO: meter_info.as_dict(),
+            },
+        )
 
     async def _async_port_by_id(self, port: str) -> str:
         """Return the by-id link of a device file, as /dev/ttyUSB0 may change.
@@ -650,7 +782,10 @@ def _connection_error(ex: Exception, config: Mapping[str, Any]) -> str:  # noqa:
 
 
 def _connection_name(config: Mapping[str, Any]) -> str:
-    """Return the port or host of the connection for the log, without secrets."""
+    """Return the port or host of the connection, without secrets.
+
+    It is shown in the log, and in the progress of the config flow.
+    """
     if CONF_TCP_HOST in config:
         return f"{config[CONF_TCP_HOST]}:{config.get(CONF_TCP_PORT)}"
     # A serial port URL can have a key or a password, such as esphome://
@@ -702,12 +837,46 @@ def _log_connection_error(ex: Exception, config: Mapping[str, Any], error: str) 
         )
 
 
+class Phase(NamedTuple):
+    """A phase of reading the meter: the key of its text, and its placeholders."""
+
+    action: str
+    placeholders: dict[str, str]
+
+
+def _wait_for_data(connection: str) -> Phase:
+    return Phase("wait_for_data", {"connection": connection})
+
+
+def _wait_for_meter_id(meter: str) -> Phase:
+    return Phase("wait_for_meter_id", {"meter": meter})
+
+
 class ConfigFlowValidation:
     """ConfigFlow input validation."""
 
     def __init__(self) -> None:
         """Initialize ConfigFlowValidation class."""
         self.errors: dict[str, Any] = {}
+
+        # Told of each phase while the meter is read
+        self._on_phase: Callable[[Phase], None] | None = None
+
+    @staticmethod
+    def first_phase(
+        connection_type: ConnectionType, config: Mapping[str, Any]
+    ) -> Phase:
+        """Return the phase that reading the meter begins with.
+
+        MQTT has no connection of its own to make, so it begins waiting for data.
+        """
+        if connection_type == ConnectionType.MQTT:
+            return _wait_for_data(", ".join(mqtt_topics(config[CONF_MQTT_TOPICS])))
+        return Phase("connect", {"connection": _connection_name(config)})
+
+    def _phase(self, phase: Phase) -> None:
+        if self._on_phase is not None:
+            self._on_phase(phase)
 
     def _set_base_error(self, error_key: str) -> None:
         """Show an error unrelated to a specific field.
@@ -765,6 +934,7 @@ class ConfigFlowValidation:
                         return meter_info
                     if without_meter_id is None:
                         deadline = loop.time() + MAX_FRAME_WAIT_TIME
+                        self._phase(_wait_for_meter_id(meter_info.name))
                     without_meter_id = meter_info
                 else:
                     _LOGGER.debug("Decoded measure data is missing required info")
@@ -810,7 +980,10 @@ class ConfigFlowValidation:
     async def _async_validate_device_connection(
         self, user_input: dict[str, Any]
     ) -> MeterInfo | None:
-        """Try to connect and get meter information to validate connection data."""
+        """Try to connect and get meter information to validate connection data.
+
+        Tells the phase of waiting for data once connected.
+        """
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
         connection_factory = get_connection_factory(user_input, measure_queue)
 
@@ -840,6 +1013,7 @@ class ConfigFlowValidation:
         meter_info = None
         closed = False
         try:
+            self._phase(_wait_for_data(name))
             meter_info = await self._async_read_meter_info(
                 measure_queue, f"HAN-port {name}"
             )
@@ -1015,13 +1189,13 @@ class ConfigFlowValidation:
                     else VALIDATION_ERROR_VOLUPTUOUS_BASE + "serial_port"
                 )
 
-    async def async_validate_connection_input(
+    async def async_check_connection_input(
         self,
         hass: HomeAssistant,
         connection_type: ConnectionType,
         user_input: dict[str, Any],
-    ) -> MeterInfo | None:
-        """Check the host or the topics, and try the connection.
+    ) -> None:
+        """Check the host or the topics, without connecting.
 
         The input is to have passed validate_input.
         """
@@ -1030,16 +1204,25 @@ class ConfigFlowValidation:
         elif connection_type == ConnectionType.MQTT:
             self._validate_topics(user_input)
 
-        if not self.errors and connection_type in (
-            ConnectionType.NETWORK,
-            ConnectionType.SERIAL,
-        ):
+    async def async_read_meter(
+        self,
+        hass: HomeAssistant,
+        connection_type: ConnectionType,
+        user_input: dict[str, Any],
+        on_phase: Callable[[Phase], None] | None = None,
+    ) -> MeterInfo | None:
+        """Try the connection and read the meter, or return None with an error set.
+
+        The input is to have passed async_check_connection_input. on_phase is told
+        of each phase after the first, which first_phase gives.
+        """
+        self._on_phase = on_phase
+        try:
+            if connection_type == ConnectionType.MQTT:
+                return await self._async_validate_mqtt_connection(hass, user_input)
             return await self._async_validate_device_connection(user_input)
-
-        if not self.errors and connection_type == ConnectionType.MQTT:
-            return await self._async_validate_mqtt_connection(hass, user_input)
-
-        return None
+        finally:
+            self._on_phase = None
 
 
 # Without a default, an omitted value fails instead of replacing the stored.
