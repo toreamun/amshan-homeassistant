@@ -135,7 +135,7 @@ MQTT_SCHEMA = probatio.Schema(
 # stores them as numbers, as before.
 _SERIAL_DEFAULTS: dict[str, Any] = {
     CONF_SERIAL_BAUDRATE: BAUD_RATES[0],
-    CONF_SERIAL_PARITY: "N",
+    CONF_SERIAL_PARITY: "E",
     CONF_SERIAL_BYTESIZE: "8",
     CONF_SERIAL_STOPBITS: "1",
     CONF_SERIAL_XONXOFF: False,

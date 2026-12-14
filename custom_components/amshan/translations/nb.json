@@ -58,7 +58,7 @@
             },
             "data_description": {
               "baudrate": "2400 for en M-Bus-adapter på måleren, 115200 for P1 og lesere som OSS-brikken. Du kan også skrive inn en annen verdi.",
-              "parity": "Ingen (N) for de fleste adaptere. Noen trenger partall (E) eller oddetall (O).",
+              "parity": "Prøv partall (E) for en M-Bus-adapter på HAN-porten. Kommer det ikke data, prøv ingen (N) eller oddetall (O), siden målere og adaptere varierer. P1 bruker ingen (N).",
               "bytesize": "8 for HAN-porten.",
               "stopbits": "1 for HAN-porten.",
               "xonxoff": "Av for HAN-porten.",

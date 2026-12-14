@@ -2196,8 +2196,9 @@ async def test_serial_flow_sets_up_a_real_port(
         "custom_components.amshan.metercon.han_serial.create_serial_message_connection",
         side_effect=open_serial,
     ):
+        # No parity, as it cannot be set on a pseudo terminal
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"port": entered}
+            result["flow_id"], {"port": entered, "advanced": {"parity": "N"}}
         )
         try:
             assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2499,14 +2500,20 @@ async def test_mqtt_flow_sent_again_once_mqtt_is_set_up(
 # The form gives the baud rate, byte size and stop bits as text
 ADVANCED_DEFAULTS = {
     "baudrate": "2400",
-    "parity": "N",
+    "parity": "E",
     "bytesize": "8",
     "stopbits": "1",
     "xonxoff": False,
     "rtscts": False,
     "dsrdtr": False,
 }
-SERIAL_INPUT = {"port": "/dev/ttyUSB0", "advanced": ADVANCED_DEFAULTS}
+
+# The input that gives SERIAL_CONFIG. It has no parity, as tests open SERIAL_CONFIG
+# on a pseudo terminal, where parity cannot be set.
+SERIAL_INPUT = {
+    "port": "/dev/ttyUSB0",
+    "advanced": {**ADVANCED_DEFAULTS, "parity": "N"},
+}
 
 
 async def _async_serial_flow_with_meter(
@@ -2526,12 +2533,43 @@ async def _async_serial_flow_with_meter(
         )
 
 
+@pytest.mark.parametrize(
+    ("user_input", "parity"),
+    [
+        ({"port": "/dev/ttyUSB0"}, "E"),
+        ({"port": "/dev/ttyUSB0", "advanced": {}}, "E"),
+        ({"port": "/dev/ttyUSB0", "advanced": {"parity": "N"}}, "N"),
+    ],
+    ids=["left-out", "empty", "only-parity"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_the_defaults_of_what_was_not_entered(
+    hass: HomeAssistant, user_input: dict[str, Any], parity: str
+) -> None:
+    """A section left out, empty or with some fields is stored with the defaults."""
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG] == {
+        **_serial_config("/dev/ttyUSB0"),
+        "parity": parity,
+    }
+
+
 async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     hass: HomeAssistant,
 ) -> None:
     """The port is chosen or entered, and the rest are in a collapsed section.
 
-    The section has the defaults an earlier version suggested.
+    The section has the defaults an earlier version suggested, except for the
+    parity: even, since some M-Bus adapters read nothing with none.
     """
     result = await _async_form(hass, "serial_connection")
 
@@ -2546,7 +2584,10 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     baudrate = advanced.schema.schema["baudrate"]
     assert baudrate.config["options"] == ["2400", "115200"]
     assert baudrate.config["custom_value"] is True
-    assert result["data_schema"]({"port": "/dev/ttyUSB0"}) == SERIAL_INPUT
+    assert result["data_schema"]({"port": "/dev/ttyUSB0"}) == {
+        "port": "/dev/ttyUSB0",
+        "advanced": ADVANCED_DEFAULTS,
+    }
     with pytest.raises(probatio.Invalid):
         result["data_schema"]({})
 
@@ -2695,6 +2736,21 @@ async def test_serial_form_shows_the_defaults_in_the_section(
     assert advanced["default"] == {
         field["name"]: field["default"] for field in advanced["schema"]
     }
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_parity_description_tells_what_to_try(language: str) -> None:
+    """Even is the default, the other two are named, and P1 uses none.
+
+    Meters and adapters vary, so the description tells what to try, and P1 at
+    115200 baud sends with no parity.
+    """
+    parity = _translations(language)["config"]["step"]["serial_connection"]["sections"][
+        "advanced"
+    ]["data_description"]["parity"]
+
+    assert all(f"({option})" in parity for option in ("E", "N", "O"))
+    assert "P1" in parity
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
