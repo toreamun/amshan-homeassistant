@@ -64,9 +64,8 @@ def pty() -> Generator[tuple[int, str]]:
 
 
 @pytest.fixture
-def by_id(tmp_path: Path) -> Generator[Path]:
-    """Make an empty folder that the config flow searches for serial ports."""
+def by_id(tmp_path: Path) -> Path:
+    """Make an empty folder for links to serial ports, as /dev/serial/by-id."""
     folder = tmp_path / "by-id"
     folder.mkdir()
-    with patch("custom_components.amshan.config_flow.Path", return_value=folder):
-        yield folder
+    return folder

@@ -18,35 +18,64 @@
             "voluptuous_port": "Måste vara ett giltigt portnummer (mellan 1 och 65535)",
             "voluptuous_baudrate": "Måste vara en baudhastighet från 50 till 4000000",
             "voluptuous_serial_port": "Måste vara ett enhetsnamn som /dev/serial/by-id/…, eller en URL som socket://VÄRD:PORT",
-            "voluptuous_mqtt_topics": "Måste vara ett eller flera MQTT-ämnen, åtskilda med kommatecken",
+            "voluptuous_mqtt_topics": "Måste vara ett eller flera MQTT-ämnen",
             "mqtt_not_available": "Kontrollera att MQTT-integrationen är konfigurerad och aktiverad",
             "invalid_subscribe_topic": "Ogiltigt ämnesnamn"
         },
         "step": {
             "network_connection": {
+                "title": "Anslut till nätverksenhet",
+                "description": "Värd och port för en enhet som skickar data från mätaren över TCP, som ser2net eller en ESPHome stream server. Baudhastighet och paritet ställs in i den enheten. Den släpper ofta bara in en klient åt gången, så ett annat program som läser samma port kan stoppa avläsningarna. För en URL som rfc2217://, välj ”USB-adapter eller serieport” i menyn.",
                 "data": {
-                    "host": "Värdadress (namn eller IP)",
-                    "port": "TCP/IP portnummer"
+                    "host": "Värd",
+                    "port": "Port"
                 },
-                "title": "Anslut till nätverksvärd"
+                "data_description": {
+                    "host": "Enhetens namn eller IP-adress.",
+                    "port": "TCP-porten som är inställd i enheten, till exempel i inställningarna för ser2net."
+                }
             },
             "serial_connection": {
+                "title": "Anslut till serieport",
                 "data": {
-                    "baudrate": "Baud rate som 2400, 9600, eller 115200 etc.",
-                    "bytesize": "Antal databitar",
-                    "dsrdtr": "Slå på (DSR/DTR) flödeskontroll",
-                    "parity": "Paritetskontroll",
-                    "port": "Namn seriell enhet",
-                    "rtscts": "Slå på (RTS/CTS) flödeskontroll",
-                    "stopbits": "Antal stopbitar",
-                    "xonxoff": "Slå på mjukvarubaserad flödeskontroll"
+                    "port": "Serieport"
                 },
-                "title": "Anslut till seriell enhet"
+                "data_description": {
+                    "port": "Välj adaptern i listan, eller skriv en port: /dev/serial/by-id/…, socket://VÄRD:PORT (ser2net, rå TCP; sparas som nätverksanslutning) eller rfc2217://VÄRD:PORT."
+                },
+                "sections": {
+                    "advanced": {
+                        "name": "Avancerat",
+                        "description": "De flesta adaptrar fungerar med dessa inställningar. De gäller USB-adaptrar och RFC 2217. För ser2net och ESPHome ställs baudhastighet och paritet in där.",
+                        "data": {
+                            "baudrate": "Baudhastighet",
+                            "parity": "Paritet",
+                            "bytesize": "Databitar",
+                            "stopbits": "Stoppbitar",
+                            "xonxoff": "Mjukvaruflödeskontroll (XON/XOFF)",
+                            "rtscts": "Hårdvaruflödeskontroll (RTS/CTS)",
+                            "dsrdtr": "Hårdvaruflödeskontroll (DSR/DTR)"
+                        },
+                        "data_description": {
+                            "baudrate": "2400 för en M-Bus-adapter på mätaren, 115200 för P1 och läsare som OSS. Du kan också skriva ett annat värde.",
+                            "parity": "Ingen (N) för de flesta adaptrar. Vissa behöver jämn (E) eller udda (O).",
+                            "bytesize": "8 för HAN-porten.",
+                            "stopbits": "1 för HAN-porten.",
+                            "xonxoff": "Av för HAN-porten.",
+                            "rtscts": "Av för HAN-porten.",
+                            "dsrdtr": "Av för HAN-porten."
+                        }
+                    }
+                }
             },
             "hass_mqtt_connection": {
                 "title": "Prenumera på MQTT topic(s)",
+                "description": "Ämnen där en läsare publicerar rådata från mätaren, som Tibber Pulse. Användarnamn och lösenord till brokern anges i MQTT-integrationen.",
                 "data": {
-                    "mqtt_topics": "MQTT topic(s) kommaseparerat"
+                    "mqtt_topics": "MQTT-ämnen"
+                },
+                "data_description": {
+                    "mqtt_topics": "Ett ämne i varje fält, till exempel pulse/publish. Undvik ämnen med #, som även tar med andra meddelanden. Använd ämnet som läsaren publicerar på, inte det den prenumererar på."
                 }
             },
             "user": {
@@ -198,6 +227,15 @@
                         "name": "Tidpunkt för senaste avläsning"
                     }
                 }
+            }
+        }
+    },
+    "selector": {
+        "parity": {
+            "options": {
+                "N": "Ingen (N)",
+                "E": "Jämn (E)",
+                "O": "Udda (O)"
             }
         }
     }
