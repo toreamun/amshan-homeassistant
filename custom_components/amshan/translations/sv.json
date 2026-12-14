@@ -58,7 +58,7 @@
                         },
                         "data_description": {
                             "baudrate": "2400 för en M-Bus-adapter på mätaren, 115200 för P1 och läsare som OSS. Du kan också skriva ett annat värde.",
-                            "parity": "Ingen (N) för de flesta adaptrar. Vissa behöver jämn (E) eller udda (O).",
+                            "parity": "Prova jämn (E) för en M-Bus-adapter på HAN-porten. Kommer det ingen data, prova ingen (N) eller udda (O), eftersom mätare och adaptrar varierar. P1 använder ingen (N).",
                             "bytesize": "8 för HAN-porten.",
                             "stopbits": "1 för HAN-porten.",
                             "xonxoff": "Av för HAN-porten.",

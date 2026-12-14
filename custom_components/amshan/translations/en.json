@@ -58,7 +58,7 @@
             },
             "data_description": {
               "baudrate": "2400 for an M-Bus adapter on the meter, 115200 for P1 and readers such as the OSS. Another value can be entered.",
-              "parity": "None (N) for most adapters. Some need even (E) or odd (O).",
+              "parity": "Try even (E) for an M-Bus adapter on the HAN port. If no data comes, try none (N) or odd (O), as meters and adapters vary. P1 uses none (N).",
               "bytesize": "8 for the HAN port.",
               "stopbits": "1 for the HAN port.",
               "xonxoff": "Off for the HAN port.",
