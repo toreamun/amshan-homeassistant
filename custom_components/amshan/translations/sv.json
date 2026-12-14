@@ -41,12 +41,12 @@
                     "port": "Serieport"
                 },
                 "data_description": {
-                    "port": "Välj adaptern i listan, som också har ESPHome-enheter med serieproxy. Eller skriv en port: /dev/ttyUSB0 (sparas som /dev/serial/by-id/… när adaptern har en sådan länk), socket://VÄRD:PORT (ser2net, rå TCP; sparas som nätverksanslutning) eller rfc2217://VÄRD:PORT."
+                    "port": "Välj adaptern i listan. Där finns också ESPHome-enheter med serieproxy. Du kan också ange en port, som /dev/ttyUSB0, socket://VÄRD:PORT (rå TCP, till exempel ser2net) eller rfc2217://VÄRD:PORT."
                 },
                 "sections": {
                     "advanced": {
                         "name": "Avancerat",
-                        "description": "De flesta adaptrar fungerar med dessa inställningar. De gäller USB-adaptrar och RFC 2217. För ser2net och ESPHome ställs baudhastighet och paritet in där.",
+                        "description": "Standardvärdena är valda för en M-Bus-adapter på HAN-porten. De gäller USB-adaptrar, RFC 2217 och ESPHome-serieproxy. För ser2net ställs de in i ser2net.",
                         "data": {
                             "baudrate": "Baudhastighet",
                             "parity": "Paritet",
@@ -57,13 +57,8 @@
                             "dsrdtr": "Hårdvaruflödeskontroll (DSR/DTR)"
                         },
                         "data_description": {
-                            "baudrate": "2400 för en M-Bus-adapter på mätaren, 115200 för P1 och läsare som OSS. Du kan också skriva ett annat värde.",
-                            "parity": "Prova jämn (E) för en M-Bus-adapter på HAN-porten. Kommer det ingen data, prova ingen (N) eller udda (O), eftersom mätare och adaptrar varierar. P1 använder ingen (N).",
-                            "bytesize": "8 för HAN-porten.",
-                            "stopbits": "1 för HAN-porten.",
-                            "xonxoff": "Av för HAN-porten.",
-                            "rtscts": "Av för HAN-porten.",
-                            "dsrdtr": "Av för HAN-porten."
+                            "baudrate": "2400 för en M-Bus-adapter på HAN-porten, 115200 för P1 och läsare som OSS-kretsen. Du kan också skriva ett annat värde.",
+                            "parity": "Prova jämn (E) för en M-Bus-adapter på HAN-porten. Kommer det ingen data, prova ingen (N) eller udda (O), eftersom mätare och adaptrar varierar. P1 använder ingen (N)."
                         }
                     }
                 }

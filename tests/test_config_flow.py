@@ -3595,13 +3595,27 @@ async def _async_forms(hass: HomeAssistant) -> dict[tuple[str, str], probatio.Sc
     return forms
 
 
+# Fields of the serial form whose value tells all there is, by step and section.
+# The description of the section says what the defaults are chosen for.
+FIELDS_WITHOUT_DESCRIPTION = {
+    ("config", "serial_connection", "advanced"): {
+        "bytesize",
+        "stopbits",
+        "xonxoff",
+        "rtscts",
+        "dsrdtr",
+    },
+}
+
+
 @pytest.mark.usefixtures("mqtt_mock")
 async def test_every_field_of_the_forms_has_a_name_and_a_description(
     hass: HomeAssistant,
 ) -> None:
     """Each field, also in a section, has a name and a description in each language.
 
-    The fields are taken from the forms, so a new field without texts is found.
+    The fields are taken from the forms, so a new field without texts is found. The
+    fields in FIELDS_WITHOUT_DESCRIPTION have a name and no description.
     """
     forms = await _async_forms(hass)
 
@@ -3616,25 +3630,44 @@ async def test_every_field_of_the_forms_has_a_name_and_a_description(
                     if not in_section.get("name"):
                         missing.append(f"{language} {flow} {step} {key}: name")
                     fields = [(in_section, str(k)) for k in value.schema.schema]
+                    without = FIELDS_WITHOUT_DESCRIPTION.get((flow, step, str(key)))
                 else:
                     fields = [(texts, str(key))]
-                missing.extend(
-                    f"{language} {flow} {step} {field}: {part}"
-                    for where, field in fields
-                    for part in ("data", "data_description")
-                    if not where.get(part, {}).get(field)
-                )
+                    without = None
+                for where, field in fields:
+                    if not where.get("data", {}).get(field):
+                        missing.append(f"{language} {flow} {step} {field}: data")
+                    descriptions = where.get("data_description", {})
+                    if without and field in without:
+                        if field in descriptions:
+                            missing.append(
+                                f"{language} {flow} {step} {field}: has a description"
+                            )
+                    elif not descriptions.get(field):
+                        missing.append(
+                            f"{language} {flow} {step} {field}: data_description"
+                        )
 
     assert not missing
 
 
+def test_bit_fields_have_norwegian_names() -> None:
+    """Data bits and stop bits have Norwegian plurals in Bokmål."""
+    names = _translations("nb")["config"]["step"]["serial_connection"]["sections"][
+        "advanced"
+    ]["data"]
+
+    assert (names["bytesize"], names["stopbits"]) == ("Databiter", "Stoppbiter")
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_serial_port_description_tells_of_esphome_and_by_id(language: str) -> None:
-    """The list also has ESPHome devices, and a typed port is stored by its link."""
+def test_serial_port_description_tells_of_esphome_and_the_urls(language: str) -> None:
+    """The list also has ESPHome devices, and a port can be a device or a URL."""
     port = _translations(language)["config"]["step"]["serial_connection"][
         "data_description"
     ]["port"]
 
     assert "ESPHome" in port
     assert "/dev/ttyUSB0" in port
-    assert "/dev/serial/by-id/" in port
+    assert "socket://" in port
+    assert "rfc2217://" in port

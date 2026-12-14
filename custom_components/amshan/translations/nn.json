@@ -41,12 +41,12 @@
           "port": "Serieport"
         },
         "data_description": {
-          "port": "Vel adapteren i lista, som også har ESPHome-einingar med serieproxy. Eller skriv inn ein port: /dev/ttyUSB0 (blir lagra som /dev/serial/by-id/… når adapteren har ei slik lenkje), socket://VERT:PORT (ser2net, rå TCP; blir lagra som nettverkstilkopling) eller rfc2217://VERT:PORT."
+          "port": "Vel adapteren i lista. Der står òg ESPHome-einingar med serieproxy. Du kan òg skriva inn ein port, som /dev/ttyUSB0, socket://VERT:PORT (rå TCP, til dømes ser2net) eller rfc2217://VERT:PORT."
         },
         "sections": {
           "advanced": {
             "name": "Avansert",
-            "description": "Dei fleste adaptrane verkar med desse innstillingane. Dei gjeld USB-adaptrar og RFC 2217. For ser2net og ESPHome vert baudrate og paritet stilte inn der.",
+            "description": "Standardverdiane er valde for ein M-Bus-adapter på HAN-porten. Dei gjeld USB-adaptrar, RFC 2217 og ESPHome-serieproxy. For ser2net vert dei stilte inn i ser2net.",
             "data": {
               "baudrate": "Baudrate",
               "parity": "Paritet",
@@ -57,13 +57,8 @@
               "dsrdtr": "Maskinvareflytkontroll (DSR/DTR)"
             },
             "data_description": {
-              "baudrate": "2400 for ein M-Bus-adapter på målaren, 115200 for P1 og lesarar som OSS-brikka. Du kan òg skriva inn ein annan verdi.",
-              "parity": "Prøv partal (E) for ein M-Bus-adapter på HAN-porten. Kjem det ikkje data, prøv ingen (N) eller oddetal (O), sidan målarar og adaptrar varierer. P1 bruker ingen (N).",
-              "bytesize": "8 for HAN-porten.",
-              "stopbits": "1 for HAN-porten.",
-              "xonxoff": "Av for HAN-porten.",
-              "rtscts": "Av for HAN-porten.",
-              "dsrdtr": "Av for HAN-porten."
+              "baudrate": "2400 for ein M-Bus-adapter på HAN-porten, 115200 for P1 og lesarar som OSS-brikka. Du kan òg skriva inn ein annan verdi.",
+              "parity": "Prøv partal (E) for ein M-Bus-adapter på HAN-porten. Kjem det ikkje data, prøv ingen (N) eller oddetal (O), sidan målarar og adaptrar varierer. P1 bruker ingen (N)."
             }
           }
         }
