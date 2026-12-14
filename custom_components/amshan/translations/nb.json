@@ -23,6 +23,9 @@
       "invalid_subscribe_topic": "Ugyldig emnenavn"
     },
     "step": {
+      "read_meter": {
+        "title": "Leser strømmåleren"
+      },
       "network_connection": {
         "title": "Koble til nettverksenhet",
         "description": "Vert og port for en enhet som sender dataene fra måleren over TCP, som ser2net eller en ESPHome stream server. Baudrate og paritet stilles inn i den enheten. Den slipper ofte inn én klient om gangen, så et annet program som leser samme port, kan stoppe avlesningene. Har du en URL som rfc2217://, velger du «USB-adapter eller serieport» i menyen.",
@@ -86,6 +89,11 @@
           "hass_mqtt_connection": "En leser som sender dataene til en MQTT-megler, som Tibber Pulse"
         }
       }
+    },
+    "progress": {
+      "connect": "Kobler til {connection}.",
+      "wait_for_data": "Venter på data fra strømmåleren på {connection}.",
+      "wait_for_meter_id": "Fikk data fra strømmåleren ({meter}). Ser etter måler-ID-en."
     }
   },
   "options": {
