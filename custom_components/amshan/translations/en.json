@@ -41,12 +41,12 @@
           "port": "Serial port"
         },
         "data_description": {
-          "port": "Choose the adapter in the list, which also has ESPHome devices with a serial proxy. Or enter a port: /dev/ttyUSB0 (stored as /dev/serial/by-id/… when the adapter has such a link), socket://HOST:PORT (ser2net, raw TCP; stored as a network connection) or rfc2217://HOST:PORT."
+          "port": "Choose the adapter in the list. ESPHome devices with a serial proxy are also there. You can also enter a port, such as /dev/ttyUSB0, socket://HOST:PORT (raw TCP, such as ser2net) or rfc2217://HOST:PORT."
         },
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "Most adapters work with these settings. They apply to USB adapters and RFC 2217. For ser2net and ESPHome, the baud rate and parity are set there.",
+            "description": "The defaults are chosen for an M-Bus adapter on the HAN port. They apply to USB adapters, RFC 2217 and ESPHome serial proxies. For ser2net, they are set in ser2net.",
             "data": {
               "baudrate": "Baud rate",
               "parity": "Parity",
@@ -57,13 +57,8 @@
               "dsrdtr": "Hardware flow control (DSR/DTR)"
             },
             "data_description": {
-              "baudrate": "2400 for an M-Bus adapter on the meter, 115200 for P1 and readers such as the OSS. Another value can be entered.",
-              "parity": "Try even (E) for an M-Bus adapter on the HAN port. If no data comes, try none (N) or odd (O), as meters and adapters vary. P1 uses none (N).",
-              "bytesize": "8 for the HAN port.",
-              "stopbits": "1 for the HAN port.",
-              "xonxoff": "Off for the HAN port.",
-              "rtscts": "Off for the HAN port.",
-              "dsrdtr": "Off for the HAN port."
+              "baudrate": "2400 for an M-Bus adapter on the HAN port, 115200 for P1 and readers such as the OSS chip. Another value can be entered.",
+              "parity": "Try even (E) for an M-Bus adapter on the HAN port. If no data comes, try none (N) or odd (O), as meters and adapters vary. P1 uses none (N)."
             }
           }
         }
