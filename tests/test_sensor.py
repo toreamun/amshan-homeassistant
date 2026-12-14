@@ -155,6 +155,33 @@ async def test_short_frame_alone_creates_no_entities(
     assert not er.async_entries_for_config_entry(entity_registry, tcp_entry.entry_id)
 
 
+async def test_entities_come_with_the_first_long_frame_after_short_ones(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Entities are made when a long frame comes, after any number of short ones.
+
+    A Kaifa meter sends a short list every two seconds and a long one every ten,
+    so the first frames of a new entry are often short.
+    """
+    for _ in range(5):
+        await async_receive(hass, tcp_entry, KAIFA_SHORT)
+    assert not er.async_entries_for_config_entry(entity_registry, tcp_entry.entry_id)
+
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    assert_no_errors(caplog)
+    assert er.async_entries_for_config_entry(entity_registry, tcp_entry.entry_id)
+    assert hass.states.get("sensor.kaifa_voltage_l1").state == "234.2"
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
+
+    await async_receive(hass, tcp_entry, KAIFA_SHORT)
+
+    assert hass.states.get("sensor.kaifa_active_power_import").state == "4417"
+
+
 @pytest.mark.parametrize(
     "registered_unit",
     [
