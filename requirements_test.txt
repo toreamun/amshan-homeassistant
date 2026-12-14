@@ -11,3 +11,6 @@ hypothesis
 amshan[serialx]==2.4.0
 # The version in package_constraints.txt of Home Assistant 2026.11 and 2026.12
 serialx==1.15.1
+# usb, a dependency of amshan, needs this. The version Home Assistant 2026.11
+# and 2026.12 use.
+aiousbwatcher==1.1.2

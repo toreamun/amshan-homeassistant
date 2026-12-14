@@ -51,8 +51,9 @@ _LOGGER: logging.Logger = logging.getLogger(__name__)
 TCP_SERIAL_URL_SCHEMES = frozenset({"socket", "tcp", "rfc2217"})
 
 # The URL types of serialx that go over the network. esphome:// is only there
-# when aioesphomeapi is installed.
-NETWORK_SERIAL_URL_SCHEMES = TCP_SERIAL_URL_SCHEMES | {"esphome"}
+# when aioesphomeapi is installed. esphome-hass:// is an ESPHome serial proxy as
+# Home Assistant lists it in the port selector, through its ESPHome integration.
+NETWORK_SERIAL_URL_SCHEMES = TCP_SERIAL_URL_SCHEMES | {"esphome", "esphome-hass"}
 
 # The user name and password before the host of a URL, as in
 # rfc2217://user:password@host:2217. It ends at the last @ before the path.

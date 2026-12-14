@@ -227,6 +227,11 @@ def test_manifest_names_the_loggers_of_its_libraries() -> None:
     assert _manifest()["loggers"] == ["han", "serialx"]
 
 
+def test_manifest_depends_on_usb() -> None:
+    """The port selector lists the ports through usb, so usb is set up first."""
+    assert "usb" in _manifest()["dependencies"]
+
+
 def test_manifest_integration_type_is_device() -> None:
     """Each entry is one meter, so the integration is a device integration."""
     assert _manifest()["integration_type"] == "device"

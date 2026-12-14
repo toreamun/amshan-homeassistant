@@ -120,7 +120,7 @@ The integration opens serial ports with [serialx](https://github.com/puddly/seri
 
 The URL types of pyserial that serialx does not have, such as `hwgrep://` and `spy://`, are no longer supported. **When upgrading:** an entry set up with such a URL no longer connects. Remove the entry and set the meter up again with the device name, on Linux the one under `/dev/serial/by-id/`.
 
-If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, the integration suggests the first port under `/dev/serial/by-id` that it can open and lock. Ports locked by another program are not suggested, and the search does not change their settings.
+If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, you choose it in the list, which also has ESPHome devices with a serial proxy, or enter it. No port is opened until you submit the form. A port entered as `/dev/ttyUSB0` is stored as its link under `/dev/serial/by-id/` when the adapter has one, as the number can change when the adapter is plugged in again. A plain `socket://HOST:PORT` with nothing more is stored as a network (TCP/IP) connection.
 
 ## Remote serial device
 

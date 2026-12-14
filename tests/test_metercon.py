@@ -441,6 +441,8 @@ async def test_serial_connection_locks_the_port() -> None:
         ("TCP://192.0.2.10:3001", True),
         ("rfc2217://192.0.2.10:3001", True),
         ("esphome://192.0.2.10/?port_name=han", True),
+        # An ESPHome serial proxy as Home Assistant lists it in the port selector
+        ("esphome-hass://esphome/01JESPHOMEENTRY?port_name=han", True),
         # serialx skips blanks before the URL, as from a paste
         (" socket://192.0.2.10:3001", True),
         ("\tsocket://192.0.2.10:3001", True),
@@ -611,8 +613,10 @@ def test_every_network_url_type_of_serialx_is_known() -> None:
     }
     assert registered, "serialx has no register of URL types where it was"
     assert registered - local <= NETWORK_SERIAL_URL_SCHEMES
-    # esphome:// is only registered when aioesphomeapi is installed
-    assert NETWORK_SERIAL_URL_SCHEMES - {"esphome"} <= registered
+
+    # esphome:// is only registered when aioesphomeapi is installed, and
+    # esphome-hass:// by the usb and esphome integrations of Home Assistant
+    assert NETWORK_SERIAL_URL_SCHEMES - {"esphome", "esphome-hass"} <= registered
 
 
 @pytest.mark.parametrize(

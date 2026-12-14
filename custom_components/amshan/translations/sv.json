@@ -41,7 +41,7 @@
                     "port": "Serieport"
                 },
                 "data_description": {
-                    "port": "Välj adaptern i listan, eller skriv en port: /dev/serial/by-id/…, socket://VÄRD:PORT (ser2net, rå TCP; sparas som nätverksanslutning) eller rfc2217://VÄRD:PORT."
+                    "port": "Välj adaptern i listan, som också har ESPHome-enheter med serieproxy. Eller skriv en port: /dev/ttyUSB0 (sparas som /dev/serial/by-id/… när adaptern har en sådan länk), socket://VÄRD:PORT (ser2net, rå TCP; sparas som nätverksanslutning) eller rfc2217://VÄRD:PORT."
                 },
                 "sections": {
                     "advanced": {
