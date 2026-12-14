@@ -18,35 +18,64 @@
       "voluptuous_port": "Må være et gyldig portnummer (mellom 1 og 65535)",
       "voluptuous_baudrate": "Må være en baudrate fra 50 til 4000000",
       "voluptuous_serial_port": "Må være et enhetsnavn som /dev/serial/by-id/…, eller en URL som socket://VERT:PORT",
-      "voluptuous_mqtt_topics": "Må være ett eller flere MQTT-emner, skilt med komma",
+      "voluptuous_mqtt_topics": "Må være ett eller flere MQTT-emner",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert",
       "invalid_subscribe_topic": "Ugyldig emnenavn"
     },
     "step": {
       "network_connection": {
+        "title": "Koble til nettverksenhet",
+        "description": "Vert og port for en enhet som sender dataene fra måleren over TCP, som ser2net eller en ESPHome stream server. Baudrate og paritet stilles inn i den enheten. Den slipper ofte inn én klient om gangen, så et annet program som leser samme port, kan stoppe avlesningene. Har du en URL som rfc2217://, velger du «USB-adapter eller serieport» i menyen.",
         "data": {
-          "host": "Nettadresse (DNS-navn eller IP-adresse)",
-          "port": "TCP/IP portnummer"
+          "host": "Vert",
+          "port": "Port"
         },
-        "title": "Koble til nettverksenhet"
+        "data_description": {
+          "host": "Navnet eller IP-adressen til enheten.",
+          "port": "TCP-porten som er satt opp i enheten, for eksempel i oppsettet til ser2net."
+        }
       },
       "serial_connection": {
+        "title": "Koble til serieport",
         "data": {
-          "baudrate": "Baudrate, for eksempel 2400, 9600 eller 115200",
-          "bytesize": "Antall databits",
-          "dsrdtr": "Aktiver DSR/DTR-flytkontroll",
-          "parity": "Paritetsjekk",
-          "port": "Serieport",
-          "rtscts": "Aktiver RTS/CTS-flytkontroll",
-          "stopbits": "Antall stoppbits",
-          "xonxoff": "Aktiver programvareflytkontroll"
+          "port": "Serieport"
         },
-        "title": "Koble til serieport"
+        "data_description": {
+          "port": "Velg adapteren i lista, eller skriv inn en port: /dev/serial/by-id/…, socket://VERT:PORT (ser2net, rå TCP; lagres som nettverkstilkobling) eller rfc2217://VERT:PORT."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avansert",
+            "description": "De fleste adaptere virker med disse innstillingene. De gjelder USB-adaptere og RFC 2217. For ser2net og ESPHome stilles baudrate og paritet inn der.",
+            "data": {
+              "baudrate": "Baudrate",
+              "parity": "Paritet",
+              "bytesize": "Databits",
+              "stopbits": "Stoppbits",
+              "xonxoff": "Programvareflytkontroll (XON/XOFF)",
+              "rtscts": "Maskinvareflytkontroll (RTS/CTS)",
+              "dsrdtr": "Maskinvareflytkontroll (DSR/DTR)"
+            },
+            "data_description": {
+              "baudrate": "2400 for en M-Bus-adapter på måleren, 115200 for P1 og lesere som OSS-brikken. Du kan også skrive inn en annen verdi.",
+              "parity": "Ingen (N) for de fleste adaptere. Noen trenger partall (E) eller oddetall (O).",
+              "bytesize": "8 for HAN-porten.",
+              "stopbits": "1 for HAN-porten.",
+              "xonxoff": "Av for HAN-porten.",
+              "rtscts": "Av for HAN-porten.",
+              "dsrdtr": "Av for HAN-porten."
+            }
+          }
+        }
       },
       "hass_mqtt_connection": {
         "title": "Abonner på MQTT emne(r)",
+        "description": "Emner der en leser publiserer rådataene fra måleren, som Tibber Pulse. Brukernavn og passord til megleren settes i MQTT-integrasjonen.",
         "data": {
-          "mqtt_topics": "MQTT emne(r) separert med komma"
+          "mqtt_topics": "MQTT-emner"
+        },
+        "data_description": {
+          "mqtt_topics": "Ett emne i hvert felt, for eksempel pulse/publish. Unngå emner med #, som også tar med andre meldinger. Bruk emnet leseren sender på, ikke det den tar imot på."
         }
       },
       "user": {
@@ -198,6 +227,15 @@
             "name": "Tidspunkt for siste avlesning"
           }
         }
+      }
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "N": "Ingen (N)",
+        "E": "Partall (E)",
+        "O": "Oddetall (O)"
       }
     }
   }

@@ -18,39 +18,68 @@
       "voluptuous_port": "Må vera eit gyldig portnummer (mellom 1 og 65535)",
       "voluptuous_baudrate": "Må vera ein baudrate frå 50 til 4000000",
       "voluptuous_serial_port": "Må vera eit einingsnamn som /dev/serial/by-id/…, eller ein URL som socket://VERT:PORT",
-      "voluptuous_mqtt_topics": "Må vera eitt eller fleire MQTT-emne, skilde med komma",
+      "voluptuous_mqtt_topics": "Må vera eitt eller fleire MQTT-emne",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er sett opp og aktivert",
       "invalid_subscribe_topic": "Ugyldig emnenamn"
     },
     "step": {
       "network_connection": {
+        "title": "Kople til nettverkseining",
+        "description": "Vert og port for ei eining som sender dataa frå målaren over TCP, som ser2net eller ein ESPHome stream server. Baudrate og paritet vert stilte inn i den eininga. Ho slepper ofte inn éin klient om gongen, så eit anna program som les same port, kan stoppa avlesingane. Har du ein URL som rfc2217://, vel du «USB-adapter eller serieport» i menyen.",
         "data": {
-          "host": "Nettadresse (DNS-namn eller IP-adresse)",
-          "port": "TCP/IP portnummer"
+          "host": "Vert",
+          "port": "Port"
         },
-        "title": "Kople til nettverkseining"
+        "data_description": {
+          "host": "Namnet eller IP-adressa til eininga.",
+          "port": "TCP-porten som er sett opp i eininga, til dømes i oppsettet til ser2net."
+        }
       },
       "serial_connection": {
+        "title": "Kople til serieport",
         "data": {
-          "baudrate": "Baudrate, for eksempel 2400, 9600 eller 115200",
-          "bytesize": "Antal databits",
-          "dsrdtr": "Aktiver hardware (DSR/DTR) flytkontroll",
-          "parity": "Paritetsjekk",
-          "port": "Serieport",
-          "rtscts": "Aktiver hardware (RTS/CTS) flytkontroll",
-          "stopbits": "Antal stoppbits",
-          "xonxoff": "Aktiver software flytkontroll"
+          "port": "Serieport"
         },
-        "title": "Kople til serieport"
+        "data_description": {
+          "port": "Vel adapteren i lista, eller skriv inn ein port: /dev/serial/by-id/…, socket://VERT:PORT (ser2net, rå TCP; blir lagra som nettverkstilkopling) eller rfc2217://VERT:PORT."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avansert",
+            "description": "Dei fleste adaptrane verkar med desse innstillingane. Dei gjeld USB-adaptrar og RFC 2217. For ser2net og ESPHome vert baudrate og paritet stilte inn der.",
+            "data": {
+              "baudrate": "Baudrate",
+              "parity": "Paritet",
+              "bytesize": "Databitar",
+              "stopbits": "Stoppbitar",
+              "xonxoff": "Programvareflytkontroll (XON/XOFF)",
+              "rtscts": "Maskinvareflytkontroll (RTS/CTS)",
+              "dsrdtr": "Maskinvareflytkontroll (DSR/DTR)"
+            },
+            "data_description": {
+              "baudrate": "2400 for ein M-Bus-adapter på målaren, 115200 for P1 og lesarar som OSS-brikka. Du kan òg skriva inn ein annan verdi.",
+              "parity": "Ingen (N) for dei fleste adaptrane. Nokre treng partal (E) eller oddetal (O).",
+              "bytesize": "8 for HAN-porten.",
+              "stopbits": "1 for HAN-porten.",
+              "xonxoff": "Av for HAN-porten.",
+              "rtscts": "Av for HAN-porten.",
+              "dsrdtr": "Av for HAN-porten."
+            }
+          }
+        }
       },
       "hass_mqtt_connection": {
         "title": "Abonner på MQTT emne(r)",
+        "description": "Emne der ein lesar publiserer rådataa frå målaren, som Tibber Pulse. Brukarnamn og passord til meklaren vert sette i MQTT-integrasjonen.",
         "data": {
-          "mqtt_topics": "MQTT emne(r) separert med komma"
+          "mqtt_topics": "MQTT-emne"
+        },
+        "data_description": {
+          "mqtt_topics": "Eitt emne i kvart felt, til dømes pulse/publish. Unngå emne med #, som òg tek med andre meldingar. Bruk emnet lesaren sender på, ikkje det han tek imot på."
         }
       },
       "user": {
-        "title": "Vel korleis måleren er kopla til",
+        "title": "Vel korleis målaren er kopla til",
         "menu_options": {
           "serial_connection": "USB-adapter eller serieport",
           "network_connection": "Nettverk",
@@ -58,7 +87,7 @@
         },
         "menu_option_descriptions": {
           "serial_connection": "Ein M-Bus-adapter på USB, ein serieport, ein ESPHome-serieproxy, eller ein serieport over nettverket gjeven som URL, som rfc2217://",
-          "network_connection": "Ein TCP-tenar som sender dataa frå måleren, som ser2net eller ESPHome stream server",
+          "network_connection": "Ein TCP-tenar som sender dataa frå målaren, som ser2net eller ESPHome stream server",
           "hass_mqtt_connection": "Ein lesar som sender dataa til ein MQTT-meklar, som Tibber Pulse"
         }
       }
@@ -198,6 +227,15 @@
             "name": "Tidspunkt for siste avlesing"
           }
         }
+      }
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "N": "Ingen (N)",
+        "E": "Partal (E)",
+        "O": "Oddetal (O)"
       }
     }
   }

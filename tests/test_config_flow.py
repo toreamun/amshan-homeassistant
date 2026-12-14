@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 
 from han import autodecoder
 from han.serial_connection_factory import create_serial_message_connection
+import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
@@ -25,11 +26,7 @@ import pytest_socket
 import serialx
 
 from custom_components.amshan import ConnectionType, config_flow, metercon
-from custom_components.amshan.config_flow import (
-    AmsHanConfigFlow,
-    ConfigFlowValidation,
-    _connection_key,
-)
+from custom_components.amshan.config_flow import ConfigFlowValidation, _connection_key
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -45,8 +42,9 @@ from custom_components.amshan.const import (
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.data_entry_flow import FlowResultType, InvalidData, section
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import selector
 
 from . import (
     COMPONENT,
@@ -148,13 +146,30 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
 
 
+async def _async_form(hass: HomeAssistant, step: str) -> ConfigFlowResult:
+    """Choose a connection type in the menu, and return the form of it."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+
+
 def _suggested_scale_factor(result: ConfigFlowResult) -> Any:
     return _suggested(result, CONF_OPTIONS_SCALE_FACTOR)
 
 
 def _suggested(result: ConfigFlowResult, key: str) -> Any:
-    [field] = [x for x in result["data_schema"].schema if str(x) == key]
-    return (field.description or {}).get("suggested_value")
+    return _suggested_values(result["data_schema"])[key]
+
+
+def _suggested_values(schema: probatio.Schema) -> dict[str, Any]:
+    """Return the suggested value of each field of a form, None for no value."""
+    return {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in schema.schema
+    }
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -182,6 +197,9 @@ async def test_options_flow_changes_live_energy_interval(hass: HomeAssistant) ->
         CONF_OPTIONS_SCALE_FACTOR: 2.0,
         CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30,
     }
+
+    # The entry is loaded again with the options, so its tasks end with the test
+    await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 30
@@ -232,6 +250,36 @@ async def test_options_flow_rejects_live_energy_interval_with_decimals(
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize("interval", [math.nan, "nan"], ids=["nan", "nan-text"])
+async def test_options_flow_rejects_live_energy_interval_that_is_not_a_number(
+    hass: HomeAssistant, interval: Any
+) -> None:
+    """NaN, which the number field lets through, is rejected.
+
+    The form shows the stored interval again, as JSON cannot hold NaN.
+    """
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data=tcp_data(),
+        options={CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30},
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: interval},
+    )
+
+    assert result["errors"] == {
+        CONF_OPTIONS_LIVE_ENERGY_INTERVAL: "invalid_live_energy_interval"
+    }
+    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 30
+    assert entry.options == {CONF_OPTIONS_LIVE_ENERGY_INTERVAL: 30}
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
 async def test_options_flow_stores_a_whole_interval_as_whole_seconds(
     hass: HomeAssistant,
 ) -> None:
@@ -255,7 +303,7 @@ async def test_options_flow_stores_a_whole_interval_as_whole_seconds(
     ("scale_factor", "interval", "error_key"),
     [
         (0.0, 120, CONF_OPTIONS_SCALE_FACTOR),
-        (2.0, 5, CONF_OPTIONS_LIVE_ENERGY_INTERVAL),
+        (2.0, 10.5, CONF_OPTIONS_LIVE_ENERGY_INTERVAL),
     ],
 )
 async def test_options_flow_shows_both_values_again_after_an_error(
@@ -412,12 +460,7 @@ async def _async_network_flow(
     error: Exception | None = None,
 ) -> dict:
     """Run the config flow for a network connection to a meter."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "network_connection"}
-    )
+    result = await _async_form(hass, "network_connection")
     assert result["step_id"] == "network_connection"
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
@@ -426,6 +469,290 @@ async def _async_network_flow(
         return await hass.config_entries.flow.async_configure(
             result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
         )
+
+
+@pytest.mark.parametrize(
+    ("port", "host"),
+    [
+        ("socket://192.0.2.10:3001", "192.0.2.10"),
+        (" socket://192.0.2.10:3001\t", "192.0.2.10"),
+        ("socket://[2001:db8::1]:3001", "2001:db8::1"),
+        ("socket://meter.lan:3001", "meter.lan"),
+    ],
+    ids=["ipv4", "blanks", "ipv6", "name"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_a_plain_socket_url_as_a_network_entry(
+    hass: HomeAssistant, port: str, host: str
+) -> None:
+    """A socket:// URL with just a host and port is a network connection.
+
+    It is stored as one, as if it was entered as a network connection.
+    """
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.10", 3001))]
+    with patch.object(hass.loop, "getaddrinfo", return_value=addresses):
+        result = await _async_serial_flow_with_meter(hass, KAIFA_LONG, port=port)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (network)"
+    assert result["data"] == {
+        CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value,
+        CONF_CONNECTION_CONFIG: {CONF_TCP_HOST: host, CONF_TCP_PORT: 3001},
+        CONF_METER_INFO: KAIFA_METER_INFO,
+    }
+
+
+@pytest.mark.parametrize(
+    "port",
+    [
+        "socket://192.0.2.10:3001?logging=debug",
+        "socket://192.0.2.10:3001/",
+        "socket://user@192.0.2.10:3001",
+        "socket://:secret@192.0.2.10:3001",
+        "socket://192.0.2.10:3001#meter",
+        "tcp://192.0.2.10:3001",
+        "rfc2217://192.0.2.10:3001",
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_other_serial_port_urls_as_entered(
+    hass: HomeAssistant, port: str
+) -> None:
+    """A URL with more than a host and port is stored as the serial port entered.
+
+    Nothing that was entered is left out.
+    """
+    result = await _async_serial_flow_with_meter(hass, KAIFA_LONG, port=port)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Kaifa MA304H3E (serial)"
+    assert result["data"][CONF_CONNECTION_TYPE] == ConnectionType.SERIAL.value
+    assert result["data"][CONF_CONNECTION_CONFIG] == _serial_config(port)
+
+
+@pytest.mark.parametrize(
+    ("port", "error"),
+    [
+        ("socket://192.0.2.10:0", "voluptuous_serial_port"),
+        ("socket://meter lan:3001", "voluptuous_serial_port"),
+        ("socket://no-such-host.invalid:3001", "host_check"),
+    ],
+    ids=["port-zero", "invalid-host", "unknown-host"],
+)
+async def test_serial_flow_shows_an_error_of_a_plain_socket_url_on_the_port(
+    hass: HomeAssistant, port: str, error: str
+) -> None:
+    """An error in the host or port of the URL is shown on the serial port field."""
+    with patch.object(
+        hass.loop,
+        "getaddrinfo",
+        side_effect=socket.gaierror(socket.EAI_NONAME, "Name or service not known"),
+    ):
+        result = await _async_serial_flow_with_meter(hass, KAIFA_LONG, port=port)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "serial_connection"
+    assert result["errors"] == {"port": error}
+
+
+@pytest.mark.parametrize(
+    "port",
+    [
+        "socket://192.0.2.10:99999",
+        "socket://[meter]:3001",
+        "socket://192.0.2.10",
+        "socket://192.0.2.10:+3001",
+    ],
+    ids=["port-too-high", "host-in-brackets", "no-port", "port-with-sign"],
+)
+async def test_serial_flow_shows_an_error_of_a_socket_url_that_cannot_be_read(
+    hass: HomeAssistant, port: str
+) -> None:
+    """A socket:// URL that cannot be read is tried as a serial port.
+
+    It is not taken as a network connection. serialx refuses it as it opens it,
+    which shows the general error of a serial port.
+    """
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(None, error=ValueError("Invalid port")),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**SERIAL_INPUT, "port": port}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "serial_exception_general"}
+    assert _suggested(result, "port") == port
+
+
+async def test_serial_flow_shows_errors_of_both_host_and_port_once_on_the_port(
+    hass: HomeAssistant,
+) -> None:
+    """Errors in both the host and the port of the URL give one error on the port."""
+    result = await _async_serial_flow_with_meter(
+        hass, KAIFA_LONG, port="socket://meter lan:0"
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"port": "voluptuous_serial_port"}
+
+
+async def test_serial_flow_shows_the_socket_url_again_after_an_error(
+    hass: HomeAssistant,
+) -> None:
+    """The form shown again has the URL as entered, not a host and port."""
+    result = await _async_serial_flow_with_meter(
+        hass, KAIFA_LONG, port="socket://192.0.2.10:0"
+    )
+
+    assert result["errors"] == {"port": "voluptuous_serial_port"}
+    assert _suggested(result, "port") == "socket://192.0.2.10:0"
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_stores_a_plain_socket_url_without_the_advanced_settings(
+    hass: HomeAssistant,
+) -> None:
+    """The settings of the serial port are not used, so they are not checked.
+
+    The server at the host sets the baud rate and parity of the meter.
+    """
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {
+                "port": "socket://192.0.2.10:3001",
+                "advanced": {**ADVANCED_DEFAULTS, "baudrate": "fast"},
+            },
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG] == {
+        CONF_TCP_HOST: "192.0.2.10",
+        CONF_TCP_PORT: 3001,
+    }
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_on_the_same_socket_url_as_an_entry_without_unique_id(
+    hass: HomeAssistant,
+) -> None:
+    """A socket:// URL in use by an earlier serial entry is in use.
+
+    The URL entered now is taken as a network connection, and the earlier entry
+    has the URL as its serial port. It is refused before the URL is tried, as
+    the earlier entry has no unique id.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config("socket://192.0.2.10:3001"),
+        },
+    ).add_to_hass(hass)
+
+    result = await _async_serial_flow(
+        hass, AssertionError("The URL is tried"), port="socket://192.0.2.10:3001"
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_network_form_has_a_host_and_a_port(hass: HomeAssistant) -> None:
+    """The host is text, and the port a whole number from 1 to 65535."""
+    result = await _async_form(hass, "network_connection")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "network_connection"
+    schema = result["data_schema"].schema
+    assert isinstance(schema["host"], selector.TextSelector)
+    port = schema["port"]
+    assert isinstance(port, selector.NumberSelector)
+    assert port.config["min"] == 1
+    assert port.config["max"] == 65535
+    assert port.config["step"] == 1
+    assert port.config["mode"] == selector.NumberSelectorMode.BOX
+    with pytest.raises(probatio.Invalid):
+        result["data_schema"]({})
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_network_flow_stores_the_port_as_a_whole_number(
+    hass: HomeAssistant,
+) -> None:
+    """The number field gives a float, which is stored as the whole number."""
+    result = await _async_form(hass, "network_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "port": 3001.0}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    port = result["data"][CONF_CONNECTION_CONFIG][CONF_TCP_PORT]
+    assert port == 3001
+    assert type(port) is int
+
+
+@pytest.mark.parametrize("port", [3001.5, "nan"])
+async def test_network_flow_refuses_a_port_that_is_not_a_whole_number(
+    hass: HomeAssistant, port: float | str
+) -> None:
+    """A port with decimals is an error, and is not cut to another port.
+
+    The number field lets the text "nan" through as a number that is not one.
+    """
+    result = await _async_form(hass, "network_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory"
+    ) as get_connection_factory:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "port": port}
+        )
+
+    assert result["errors"] == {"port": "voluptuous_port"}
+    get_connection_factory.assert_not_called()
+
+
+async def test_network_form_keeps_what_was_entered_after_an_error(
+    hass: HomeAssistant,
+) -> None:
+    """The form shown again with an error has the host and port entered."""
+    result = await _async_form(hass, "network_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(
+            None, error=ConnectionRefusedError(errno.ECONNREFUSED, "Refused")
+        ),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.10", "port": 3002}
+        )
+
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert _suggested_values(result["data_schema"]) == {
+        "host": "192.0.2.10",
+        "port": 3002,
+    }
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_network_form_explains_what_to_enter(language: str) -> None:
+    """The step names ser2net, and that a URL such as rfc2217:// is a serial port."""
+    step = _translations(language)["config"]["step"]["network_connection"]
+
+    assert "ser2net" in step["description"]
+    assert "rfc2217://" in step["description"]
 
 
 @pytest.mark.parametrize("delay", [0, 0.05], ids=["at-once", "while-waiting"])
@@ -526,204 +853,14 @@ async def test_network_flow_os_error(hass: HomeAssistant, error: OSError) -> Non
     assert result["errors"] == {"base": "cannot_connect"}
 
 
-async def test_serial_flow_without_serial_by_id(
-    hass: HomeAssistant, tmp_path: Path
-) -> None:
-    """The serial form opens with no port suggested when there is no by-id folder."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    with patch(
-        "custom_components.amshan.config_flow.Path",
-        return_value=tmp_path / "missing",
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "serial_connection"}
-        )
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "serial_connection"
-    assert result["errors"] == {}
-    assert result["data_schema"]({})["port"] == ""
-
-
-@pytest.mark.parametrize(
-    ("entries", "error", "expected"),
-    [
-        (["usb-meter"], None, "usb-meter"),
-        (["usb-meter"], OSError(errno.EBUSY, "Locked by another process"), None),
-        (["usb-meter"], PermissionError(errno.EACCES, "Permission denied"), None),
-        (["usb-meter"], serialx.SerialException("Not a serial port"), None),
-        # The search only suggests a port, so no error may stop the form
-        (["usb-meter"], RuntimeError("termios2 speed fields are zero"), None),
-        (["usb-meter"], ValueError("Invalid setting"), None),
-        ([], None, None),
-        (["not-a-link"], None, None),
-    ],
-    ids=[
-        "opens",
-        "busy",
-        "no-access",
-        "serial-error",
-        "runtime-error",
-        "value-error",
-        "empty",
-        "no-symlink",
-    ],
-)
-def test_first_available_serial(
-    tmp_path: Path,
-    entries: list[str],
-    error: Exception | None,
-    expected: str | None,
-) -> None:
-    """The first symlink in the by-id folder that can be opened is suggested."""
-    by_id = tmp_path / "by-id"
-    by_id.mkdir()
-    device = tmp_path / "ttyUSB0"
-    device.touch()
-    for name in entries:
-        if name == "not-a-link":
-            (by_id / name).touch()
-        else:
-            (by_id / name).symlink_to(device)
-    port = MagicMock()
-    port.__enter__.side_effect = error
-
-    with (
-        patch("custom_components.amshan.config_flow.Path", return_value=by_id),
-        patch(
-            "custom_components.amshan.config_flow.serialx.serial_for_url",
-            return_value=port,
-        ) as serial_for_url,
-    ):
-        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-    assert result == (str(by_id / expected) if expected else None)
-    if expected:
-        # Opened with a lock, as making the port object does not open it
-        serial_for_url.assert_called_once_with(str(by_id / expected), exclusive=True)
-        port.__enter__.assert_called_once_with()
-        port.__exit__.assert_called_once_with(None, None, None)
-
-
-def test_first_available_serial_skips_busy_port(tmp_path: Path) -> None:
-    """A busy port is skipped, and the next one that opens is suggested and closed."""
-    by_id = tmp_path / "by-id"
-    by_id.mkdir()
-    for name in ("usb-a", "usb-b"):
-        (by_id / name).symlink_to(tmp_path)
-    busy, free = MagicMock(), MagicMock()
-    busy.__enter__.side_effect = OSError(errno.EBUSY, "Locked by another process")
-
-    with (
-        patch("custom_components.amshan.config_flow.Path", return_value=by_id),
-        patch(
-            "custom_components.amshan.config_flow.serialx.serial_for_url",
-            side_effect=[busy, free],
-        ) as serial_for_url,
-    ):
-        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-    # The folder order is not fixed, so the second device tried is the one to suggest
-    assert serial_for_url.call_count == 2
-    assert result == serial_for_url.call_args_list[1].args[0]
-    free.__enter__.assert_called_once_with()
-    free.__exit__.assert_called_once_with(None, None, None)
-
-
-def test_first_available_serial_skips_port_that_does_not_close(
-    tmp_path: Path,
-) -> None:
-    """A port that opens but fails when it is closed is not suggested."""
-    by_id = tmp_path / "by-id"
-    by_id.mkdir()
-    (by_id / "usb-meter").symlink_to(tmp_path)
-    port = MagicMock()
-    port.__exit__.side_effect = OSError(errno.EIO, "Input/output error")
-
-    with (
-        patch("custom_components.amshan.config_flow.Path", return_value=by_id),
-        patch(
-            "custom_components.amshan.config_flow.serialx.serial_for_url",
-            return_value=port,
-        ),
-    ):
-        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-    assert result is None
-
-
-@pytest.mark.skipif(
-    sys.platform != "linux", reason="Counts the open files of the process on Linux"
-)
-def test_first_available_serial_leaves_no_file_open(
-    tmp_path: Path, by_id: Path
-) -> None:
-    """A device that opens as a file but is no serial port is closed again."""
-    not_a_port = tmp_path / "ttyUSB0"
-    not_a_port.touch()
-    (by_id / "usb-meter").symlink_to(not_a_port)
-    # Keep the port objects, as serialx closes the file of one that is deleted
-    ports = []
-
-    def serial_for_url(*args: Any, **kwargs: Any) -> Any:
-        ports.append(port := real_serial_for_url(*args, **kwargs))
-        return port
-
-    real_serial_for_url = serialx.serial_for_url
-    open_files = set(Path("/proc/self/fd").iterdir())
-
-    with patch(
-        "custom_components.amshan.config_flow.serialx.serial_for_url", serial_for_url
-    ):
-        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-    assert result is None
-    assert len(ports) == 1
-    assert set(Path("/proc/self/fd").iterdir()) == open_files
-
-
-@pytest.mark.parametrize(
-    ("error", "level"),
-    [
-        (OSError(errno.EBUSY, "Locked by another process"), logging.DEBUG),
-        (serialx.SerialException("Not a serial port"), logging.DEBUG),
-        # An error that is not about the port, such as a changed serialx
-        (TypeError("unexpected keyword argument 'exclusive'"), logging.WARNING),
-    ],
-    ids=["busy", "serial-error", "type-error"],
-)
-def test_first_available_serial_logs_an_unexpected_error_as_a_warning(
-    by_id: Path, caplog: pytest.LogCaptureFixture, error: Exception, level: int
-) -> None:
-    """A port that cannot be opened is logged for debugging, other errors are shown."""
-    caplog.set_level(logging.DEBUG)
-    (by_id / "usb-meter").symlink_to(by_id)
-
-    with patch(
-        "custom_components.amshan.config_flow.serialx.serial_for_url",
-        side_effect=error,
-    ):
-        result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-    assert result is None
-    [record] = [
-        r for r in caplog.records if r.name == "custom_components.amshan.config_flow"
-    ]
-    assert record.levelno == level
-    assert "usb-meter" in record.getMessage()
-
-
 @pytest.mark.skipif(
     sys.platform != "linux" or os.geteuid() == 0,
     reason="Needs a port the user may not open, and root may open any port",
 )
-async def test_serial_port_without_access(pty: tuple[int, str], by_id: Path) -> None:
+async def test_serial_port_without_access(pty: tuple[int, str]) -> None:
     """A real port the user may not open shows how to get access."""
     _, port = pty
     os.chmod(port, 0)  # noqa: PTH101
-    (by_id / "usb-meter").symlink_to(port)
     validation = ConfigFlowValidation()
 
     result = await validation._async_validate_device_connection(  # noqa: SLF001
@@ -732,59 +869,6 @@ async def test_serial_port_without_access(pty: tuple[int, str], by_id: Path) -> 
 
     assert result is None
     assert validation.errors == {"base": "serial_permission_denied"}
-    assert AmsHanConfigFlow._try_get_first_available_serial() is None  # noqa: SLF001
-
-
-@pytest.mark.skipif(
-    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
-)
-def test_first_available_serial_suggests_a_port_that_opens(tmp_path: Path) -> None:
-    """A port that is there and free is suggested, and one that is gone is not."""
-    controller, device = os.openpty()
-    by_id = tmp_path / "by-id"
-    by_id.mkdir()
-    gone = by_id / "usb-gone"
-    gone.symlink_to(tmp_path / "ttyUSB0")
-    try:
-        with patch("custom_components.amshan.config_flow.Path", return_value=by_id):
-            # Only a device that is unplugged, whose link udev has not removed yet
-            assert AmsHanConfigFlow._try_get_first_available_serial() is None  # noqa: SLF001
-
-            gone.unlink()
-            (by_id / "usb-meter").symlink_to(os.ttyname(device))
-            result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-        assert result == str(by_id / "usb-meter")
-        # The port is closed again, so that it can be opened and locked
-        with serialx.serial_for_url(os.ttyname(device), exclusive=True):
-            pass
-    finally:
-        os.close(device)
-        os.close(controller)
-
-
-@pytest.mark.skipif(
-    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
-)
-def test_first_available_serial_leaves_port_in_use_alone(tmp_path: Path) -> None:
-    """A port in use is not suggested, and its settings are not changed."""
-    termios = pytest.importorskip("termios")
-    controller, device = os.openpty()
-    by_id = tmp_path / "by-id"
-    by_id.mkdir()
-    (by_id / "usb-meter").symlink_to(os.ttyname(device))
-    in_use = serialx.serial_for_url(os.ttyname(device), baudrate=2400, exclusive=True)
-    in_use.open()
-    try:
-        with patch("custom_components.amshan.config_flow.Path", return_value=by_id):
-            result = AmsHanConfigFlow._try_get_first_available_serial()  # noqa: SLF001
-
-        assert result is None
-        assert termios.tcgetattr(in_use.fileno())[4] == termios.B2400
-    finally:
-        in_use.close()
-        os.close(device)
-        os.close(controller)
 
 
 def _serial_config(port: str) -> dict[str, Any]:
@@ -963,15 +1047,7 @@ async def _async_serial_flow(
     hass: HomeAssistant, error: Exception, port: str = "/dev/ttyUSB0"
 ) -> dict:
     """Run the config flow for a serial port that fails with error."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    with patch(
-        "custom_components.amshan.config_flow.Path", return_value=Path("missing")
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "serial_connection"}
-        )
+    result = await _async_form(hass, "serial_connection")
     assert result["step_id"] == "serial_connection"
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
@@ -980,6 +1056,21 @@ async def _async_serial_flow(
         return await hass.config_entries.flow.async_configure(
             result["flow_id"], {"port": port}
         )
+
+
+async def test_serial_flow_shows_a_failed_connection_of_a_plain_socket_url(
+    hass: HomeAssistant,
+) -> None:
+    """A plain socket:// URL that cannot connect shows the network error."""
+    result = await _async_serial_flow(
+        hass,
+        ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused"),
+        port="socket://192.0.2.10:3001",
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "serial_connection"
+    assert result["errors"] == {"base": "cannot_connect"}
 
 
 @pytest.mark.parametrize(
@@ -1032,12 +1123,7 @@ def test_serial_errors_have_a_text_in_each_language(language: str) -> None:
 
 async def _async_network_flow_with_host(hass: HomeAssistant, host: str) -> dict:
     """Run the config flow for a network connection to the given host."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "network_connection"}
-    )
+    result = await _async_form(hass, "network_connection")
     config = {**tcp_data()[CONF_CONNECTION_CONFIG], "host": host}
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
@@ -1143,22 +1229,49 @@ def test_host_schema(host: str, errors: dict[str, str]) -> None:
     assert validation.errors == errors
 
 
-async def _async_mqtt_flow(hass: HomeAssistant, topics: str) -> dict:
+async def _async_mqtt_flow(hass: HomeAssistant, topics: list[str]) -> dict:
     """Run the config flow for MQTT.
 
     MQTT is marked as loaded. It is set up only with the mqtt_mock fixture.
     """
     hass.config.components.add("mqtt")
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "hass_mqtt_connection"}
-    )
+    result = await _async_form(hass, "hass_mqtt_connection")
     assert result["step_id"] == "hass_mqtt_connection"
     return await hass.config_entries.flow.async_configure(
         result["flow_id"], {"mqtt_topics": topics}
     )
+
+
+async def test_mqtt_form_takes_one_topic_in_each_field(hass: HomeAssistant) -> None:
+    """The topics are a list of text fields."""
+    hass.config.components.add("mqtt")
+    result = await _async_form(hass, "hass_mqtt_connection")
+
+    topics = result["data_schema"].schema["mqtt_topics"]
+    assert isinstance(topics, selector.TextSelector)
+    assert topics.config["multiple"] is True
+    with pytest.raises(probatio.Invalid):
+        result["data_schema"]({"mqtt_topics": "han/a,han/b"})
+
+
+async def test_mqtt_form_keeps_what_was_entered_after_an_error(
+    hass: HomeAssistant,
+) -> None:
+    """The form shown again with an error has the topics entered."""
+    result = await _async_mqtt_flow(hass, ["han/meter", "han/#/meter"])
+
+    assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
+    [key] = result["data_schema"].schema
+    assert key.description == {"suggested_value": ["han/meter", "han/#/meter"]}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_mqtt_form_explains_what_to_enter(language: str) -> None:
+    """The description of the topics has an example."""
+    step = _translations(language)["config"]["step"]["hass_mqtt_connection"]
+
+    assert "pulse/publish" in step["data_description"]["mqtt_topics"]
+    assert step["description"]
 
 
 MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
@@ -1200,7 +1313,8 @@ async def test_mqtt_flow_creates_entry(
         mqtt_mock,
         "han/a",
         read_fixture_bytes(KAIFA_LONG),
-        entered=" han/b , ,han/a,han/b,",
+        # Blanks, an empty field, and topics separated by a comma in one field
+        entered=[" han/b ", "", "han/a, han/b,"],
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -1215,7 +1329,7 @@ async def test_mqtt_flow_creates_entry(
 
 async def test_mqtt_flow_rejects_an_invalid_topic(hass: HomeAssistant) -> None:
     """A topic MQTT cannot subscribe to is shown as an error on the topic field."""
-    result = await _async_mqtt_flow(hass, "han/meter, han/#/meter")
+    result = await _async_mqtt_flow(hass, ["han/meter", "han/#/meter"])
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"mqtt_topics": "invalid_subscribe_topic"}
@@ -1227,7 +1341,7 @@ async def test_mqtt_flow_mqtt_not_set_up(hass: HomeAssistant) -> None:
         "homeassistant.components.mqtt.async_subscribe",
         wraps=mqtt.async_subscribe,
     ) as subscribe:
-        result = await _async_mqtt_flow(hass, "han/meter")
+        result = await _async_mqtt_flow(hass, ["han/meter"])
 
     # The error comes from Home Assistant when subscribing, not from an earlier check
     subscribe.assert_called_once()
@@ -1242,7 +1356,7 @@ async def test_mqtt_flow_failed_subscription_unsubscribes(hass: HomeAssistant) -
         "homeassistant.components.mqtt.async_subscribe",
         side_effect=[unsubscribe, HomeAssistantError("MQTT is not enabled")],
     ) as subscribe:
-        result = await _async_mqtt_flow(hass, "han/a, han/b")
+        result = await _async_mqtt_flow(hass, ["han/a, han/b"])
 
     assert subscribe.await_count == 2
     assert result["errors"] == {"base": "mqtt_not_available"}
@@ -1255,13 +1369,13 @@ async def _async_mqtt_flow_receiving(
     subscribe_topic: str,
     payload: bytes,
     topic: str | None = None,
-    entered: str | None = None,
+    entered: list[str] | None = None,
 ) -> dict:
     """Run the config flow for MQTT, and send payload once it has subscribed.
 
     The topics entered are subscribe_topic, unless entered is given.
     """
-    flow = asyncio.create_task(_async_mqtt_flow(hass, entered or subscribe_topic))
+    flow = asyncio.create_task(_async_mqtt_flow(hass, entered or [subscribe_topic]))
 
     # Polled, so that a flow that ends without subscribing does not hang the test
     async with asyncio.timeout(5):
@@ -1830,24 +1944,16 @@ async def test_serial_flow_removes_blanks_around_the_port(hass: HomeAssistant) -
         configs.append(config)
         return fake(config, queue)
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    with patch(
-        "custom_components.amshan.config_flow.Path", return_value=Path("missing")
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "serial_connection"}
-        )
+    result = await _async_form(hass, "serial_connection")
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
         get_connection_factory,
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"port": " socket://meter.lan:3001\t"}
+            result["flow_id"], {"port": " rfc2217://meter.lan:3001\t"}
         )
 
-    assert [config["port"] for config in configs] == ["socket://meter.lan:3001"]
+    assert [config["port"] for config in configs] == ["rfc2217://meter.lan:3001"]
     # A network URL, so the error is that of a connection
     assert result["errors"] == {"base": "cannot_connect"}
 
@@ -1855,16 +1961,19 @@ async def test_serial_flow_removes_blanks_around_the_port(hass: HomeAssistant) -
 @pytest.mark.parametrize(
     ("baudrate", "errors"),
     [
-        (49, {"baudrate": "voluptuous_baudrate"}),
+        (49, {"advanced": "voluptuous_baudrate"}),
         (50, {}),
         (2400, {}),
         (4_000_000, {}),
-        (4_000_001, {"baudrate": "voluptuous_baudrate"}),
-        (24_000_000_000, {"baudrate": "voluptuous_baudrate"}),
+        (4_000_001, {"advanced": "voluptuous_baudrate"}),
+        (24_000_000_000, {"advanced": "voluptuous_baudrate"}),
     ],
 )
 def test_baud_rate_schema(baudrate: int, errors: dict[str, str]) -> None:
-    """The baud rate field takes a rate a serial port can have."""
+    """The baud rate field takes a rate a serial port can have.
+
+    An error is shown on the section the field is in.
+    """
     validation = ConfigFlowValidation()
 
     validation._validate_schema(  # noqa: SLF001
@@ -1872,29 +1981,6 @@ def test_baud_rate_schema(baudrate: int, errors: dict[str, str]) -> None:
     )
 
     assert validation.errors == errors
-
-
-async def test_serial_flow_with_a_baud_rate_out_of_range(hass: HomeAssistant) -> None:
-    """A baud rate out of range is an error of the field, before any port is opened."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    with patch(
-        "custom_components.amshan.config_flow.Path", return_value=Path("missing")
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "serial_connection"}
-        )
-    with patch(
-        "custom_components.amshan.config_flow.get_connection_factory"
-    ) as get_connection_factory:
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"port": "/dev/ttyUSB0", "baudrate": 24_000_000_000}
-        )
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"baudrate": "voluptuous_baudrate"}
-    get_connection_factory.assert_not_called()
 
 
 def test_every_error_of_the_config_flow_has_a_text() -> None:
@@ -1925,7 +2011,8 @@ def test_every_error_of_the_config_flow_has_a_text() -> None:
         (
             ConnectionType.SERIAL,
             {CONF_SERIAL_PORT: "/dev/ttyUSB0", "baudrate": 1},
-            "baudrate",
+            # The section, as the form shows no error of a field inside it
+            "advanced",
             "voluptuous_baudrate",
         ),
         (
@@ -1993,7 +2080,7 @@ async def test_device_connection_leaves_the_serial_port_free(
 async def test_serial_flow_sets_up_a_real_port(
     hass: HomeAssistant, pty: tuple[int, str], by_id: Path
 ) -> None:
-    """The whole flow with a real port: found, tried, and opened by the new entry."""
+    """The whole flow with a real port: entered, tried, and opened by the new entry."""
     controller, port = pty
     (by_id / "usb-meter").symlink_to(port)
     outcomes: list[str] = []
@@ -2012,20 +2099,14 @@ async def test_serial_flow_sets_up_a_real_port(
         os.write(controller, read_fixture_bytes(KAIFA_LONG))
         return result
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "serial_connection"}
-    )
-    suggested = result["data_schema"]({})["port"]
-    assert suggested == str(by_id / "usb-meter")
+    result = await _async_form(hass, "serial_connection")
+    entered = str(by_id / "usb-meter")
     with patch(
         "custom_components.amshan.metercon.han_serial.create_serial_message_connection",
         side_effect=open_serial,
     ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"port": suggested}
+            result["flow_id"], {"port": entered}
         )
         try:
             assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2278,12 +2359,7 @@ async def test_device_connection_with_a_meter_that_does_not_close(
 
 async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
     """Choosing MQTT before the MQTT integration is loaded shows that it is missing."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "hass_mqtt_connection"}
-    )
+    result = await _async_form(hass, "hass_mqtt_connection")
 
     # The form, so that it can be sent again once MQTT is set up
     assert result["type"] is FlowResultType.FORM
@@ -2293,34 +2369,62 @@ async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
     # Sent while MQTT is still missing, it is not tried
     with patch("homeassistant.components.mqtt.async_subscribe") as subscribe:
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {CONF_MQTT_TOPICS: "han/meter"}
+            result["flow_id"], {CONF_MQTT_TOPICS: ["han/meter"]}
         )
 
     assert result["errors"] == {"base": "mqtt_not_available"}
     subscribe.assert_not_called()
 
 
-# The form gives the byte size and stop bits as text
-SERIAL_INPUT = {**_serial_config("/dev/ttyUSB0"), "bytesize": "8", "stopbits": "1"}
+@pytest.mark.usefixtures("skip_entry_setup")
+async def test_mqtt_flow_sent_again_once_mqtt_is_set_up(
+    hass: HomeAssistant, mqtt_mock: MqttMockHAClient
+) -> None:
+    """The form shown while MQTT is missing creates the entry once it is there."""
+    hass.config.components.remove("mqtt")
+    result = await _async_form(hass, "hass_mqtt_connection")
+    assert result["errors"] == {"base": "mqtt_not_available"}
+
+    hass.config.components.add("mqtt")
+    flow = asyncio.create_task(
+        hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_MQTT_TOPICS: ["han/a"]}
+        )
+    )
+
+    # Polled, so that a flow that ends without subscribing does not hang the test
+    async with asyncio.timeout(5):
+        while not mqtt_mock.is_active_subscription("han/a"):
+            if flow.done():
+                break
+            await asyncio.sleep(0)
+    async_fire_mqtt_message(hass, "han/a", read_fixture_bytes(KAIFA_LONG))
+    result = await flow
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG] == {CONF_MQTT_TOPICS: "han/a"}
+
+
+# The form gives the baud rate, byte size and stop bits as text
+ADVANCED_DEFAULTS = {
+    "baudrate": "2400",
+    "parity": "N",
+    "bytesize": "8",
+    "stopbits": "1",
+    "xonxoff": False,
+    "rtscts": False,
+    "dsrdtr": False,
+}
+SERIAL_INPUT = {"port": "/dev/ttyUSB0", "advanced": ADVANCED_DEFAULTS}
 
 
 async def _async_serial_flow_with_meter(
     hass: HomeAssistant,
-    tmp_path: Path,
     fixture: str | list[str] | None,
     port: str = "/dev/ttyUSB0",
 ) -> dict:
     """Run the config flow for a serial port, with a fake connection to a meter."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    with patch(
-        "custom_components.amshan.config_flow.Path",
-        return_value=tmp_path / "missing",
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "serial_connection"}
-        )
+    result = await _async_form(hass, "serial_connection")
     assert result["step_id"] == "serial_connection"
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
@@ -2331,13 +2435,178 @@ async def _async_serial_flow_with_meter(
         )
 
 
+async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
+    hass: HomeAssistant,
+) -> None:
+    """The port is chosen or entered, and the rest are in a collapsed section.
+
+    The section has the defaults an earlier version suggested.
+    """
+    result = await _async_form(hass, "serial_connection")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "serial_connection"
+    assert result["errors"] == {}
+    schema = result["data_schema"].schema
+    assert isinstance(schema["port"], selector.SerialPortSelector)
+    advanced = schema["advanced"]
+    assert isinstance(advanced, section)
+    assert advanced.options == {"collapsed": True}
+    baudrate = advanced.schema.schema["baudrate"]
+    assert baudrate.config["options"] == ["2400", "115200"]
+    assert baudrate.config["custom_value"] is True
+    assert result["data_schema"]({"port": "/dev/ttyUSB0"}) == SERIAL_INPUT
+    with pytest.raises(probatio.Invalid):
+        result["data_schema"]({})
+
+
+async def test_serial_form_opens_no_port(hass: HomeAssistant, by_id: Path) -> None:
+    """Showing the form opens no port, as a port may be in use by a reader.
+
+    An earlier version tried the ports it found in the by-id folder with Path,
+    to suggest one. The folder here has a port, so that search would find it if
+    it came back, and the test would fail.
+    """
+    (by_id / "usb-meter").symlink_to(by_id)
+    with (
+        patch(
+            "custom_components.amshan.config_flow.Path",
+            return_value=by_id,
+            create=True,
+        ),
+        patch("serialx.serial_for_url") as serial_for_url,
+    ):
+        await _async_form(hass, "serial_connection")
+
+    serial_for_url.assert_not_called()
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
-async def test_serial_flow_creates_entry(hass: HomeAssistant, tmp_path: Path) -> None:
+async def test_serial_flow_stores_the_advanced_settings_as_before(
+    hass: HomeAssistant,
+) -> None:
+    """The settings of the section are stored next to the port, as numbers.
+
+    An entry has the same data as one set up by an earlier version.
+    """
+    result = await _async_form(hass, "serial_connection")
+    advanced = {
+        "baudrate": "115200",
+        "parity": "E",
+        "bytesize": "7",
+        "stopbits": "1.5",
+        "xonxoff": True,
+        "rtscts": True,
+        "dsrdtr": True,
+    }
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"port": "/dev/ttyUSB0", "advanced": advanced}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG] == {
+        "port": "/dev/ttyUSB0",
+        "baudrate": 115200,
+        "parity": "E",
+        "bytesize": 7,
+        "stopbits": 1.5,
+        "xonxoff": True,
+        "rtscts": True,
+        "dsrdtr": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("baudrate", "stored"), [("9600", 9600), (" 38400 ", 38400)], ids=["", "blanks"]
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_takes_a_baud_rate_of_its_own(
+    hass: HomeAssistant, baudrate: str, stored: int
+) -> None:
+    """A baud rate that is not in the list can be entered."""
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"port": "/dev/ttyUSB0", "advanced": {"baudrate": baudrate}},
+        )
+
+    assert result["data"][CONF_CONNECTION_CONFIG]["baudrate"] == stored
+
+
+@pytest.mark.parametrize(
+    "baudrate", ["fast", "", "2400.5", "0", "-2400", "24000000000"]
+)
+async def test_serial_flow_refuses_a_baud_rate_that_is_not_a_number(
+    hass: HomeAssistant, baudrate: str
+) -> None:
+    """A baud rate that is not a whole number in range is an error of the section.
+
+    On the section, as the form shows no error of a field inside a section. No
+    port is opened.
+    """
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory"
+    ) as get_connection_factory:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"port": "/dev/ttyUSB0", "advanced": {"baudrate": baudrate}},
+        )
+
+    assert result["errors"] == {"advanced": "voluptuous_baudrate"}
+    get_connection_factory.assert_not_called()
+
+
+async def test_serial_form_keeps_what_was_entered_after_an_error(
+    hass: HomeAssistant,
+) -> None:
+    """The form shown again with an error has the port and settings entered."""
+    result = await _async_form(hass, "serial_connection")
+    advanced = {**ADVANCED_DEFAULTS, "baudrate": "115200", "parity": "E"}
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(None, error=FileNotFoundError(errno.ENOENT, "Gone")),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"port": "/dev/ttyUSB7", "advanced": advanced}
+        )
+
+    assert result["errors"] == {"base": "serial_exception_errno_2"}
+    assert _suggested(result, "port") == "/dev/ttyUSB7"
+    assert _suggested_values(result["data_schema"].schema["advanced"].schema) == (
+        advanced
+    )
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_serial_form_has_texts_for_the_section_and_the_parity(language: str) -> None:
+    """The section has a description, and each parity a name.
+
+    The name and description of each field are checked for all forms together.
+    """
+    step = _translations(language)["config"]["step"]["serial_connection"]
+
+    assert step["sections"]["advanced"]["description"]
+    parity = _translations(language)["selector"]["parity"]["options"]
+    assert sorted(parity) == ["E", "N", "O"]
+    assert all(parity.values())
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_creates_entry(hass: HomeAssistant) -> None:
     """A serial port that receives a meter frame creates an entry.
 
     The byte size and stop bits come from the form as text, and are stored as numbers.
     """
-    result = await _async_serial_flow_with_meter(hass, tmp_path, KAIFA_LONG)
+    result = await _async_serial_flow_with_meter(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (serial)"
@@ -2419,14 +2688,18 @@ async def test_mqtt_flow_shows_an_unexpected_error_while_reading(
 async def test_mqtt_flow_without_messages_times_out(hass: HomeAssistant) -> None:
     """MQTT topics without meter messages show an error after waiting."""
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
-        result = await _async_mqtt_flow(hass, "han/meter")
+        result = await _async_mqtt_flow(hass, ["han/meter"])
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "timeout_read_messages"}
 
 
-@pytest.mark.parametrize("topics", ["", " ", " , ,"])
-async def test_mqtt_flow_rejects_no_topic(hass: HomeAssistant, topics: str) -> None:
+@pytest.mark.parametrize(
+    "topics", [[], [""], [" ", " , ,"]], ids=["none", "empty", "blank"]
+)
+async def test_mqtt_flow_rejects_no_topic(
+    hass: HomeAssistant, topics: list[str]
+) -> None:
     """Input without a topic is shown as an error on the topic field."""
     result = await _async_mqtt_flow(hass, topics)
 
@@ -2450,7 +2723,7 @@ async def test_network_flow_without_meter_id_on_a_connection_in_use(
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_serial_flow_without_meter_id_on_a_port_in_use(
-    hass: HomeAssistant, tmp_path: Path
+    hass: HomeAssistant,
 ) -> None:
     """A meter without a meter id is not added again on the same serial port.
 
@@ -2469,7 +2742,7 @@ async def test_serial_flow_without_meter_id_on_a_port_in_use(
     ).add_to_hass(hass)
 
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
-        result = await _async_serial_flow_with_meter(hass, tmp_path, KAIFA_SHORT)
+        result = await _async_serial_flow_with_meter(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -2583,14 +2856,14 @@ async def test_network_flow_without_meter_id_on_a_serial_url_to_the_same_host(
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_serial_flow_without_meter_id_on_a_network_connection_in_use(
-    hass: HomeAssistant, tmp_path: Path
+    hass: HomeAssistant,
 ) -> None:
     """A serial port URL to a host and port in use as a network entry is in use."""
     MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
 
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
         result = await _async_serial_flow_with_meter(
-            hass, tmp_path, KAIFA_SHORT, port="socket://192.0.2.10:3001"
+            hass, KAIFA_SHORT, port="socket://192.0.2.10:3001"
         )
 
     assert result["type"] is FlowResultType.ABORT
@@ -2648,12 +2921,7 @@ async def test_network_flow_can_be_tried_again_after_an_unexpected_error(
     hass: HomeAssistant,
 ) -> None:
     """After an unexpected error while reading, the same form can be sent again."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "network_connection"}
-    )
+    result = await _async_form(hass, "network_connection")
     for fail in (True, False):
         with (
             patch(
@@ -2688,7 +2956,6 @@ async def test_network_flow_can_be_tried_again_after_an_unexpected_error(
 )
 async def test_serial_flow_with_meter_id_on_a_network_connection_in_use(
     hass: HomeAssistant,
-    tmp_path: Path,
     unique_id: str | None,
     expected: FlowResultType,
 ) -> None:
@@ -2701,7 +2968,7 @@ async def test_serial_flow_with_meter_id_on_a_network_connection_in_use(
     ).add_to_hass(hass)
 
     result = await _async_serial_flow_with_meter(
-        hass, tmp_path, KAIFA_LONG, port="socket://192.0.2.10:3001"
+        hass, KAIFA_LONG, port="socket://192.0.2.10:3001"
     )
 
     assert result["type"] is expected
@@ -2711,7 +2978,7 @@ async def test_serial_flow_with_meter_id_on_a_network_connection_in_use(
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_serial_flow_without_meter_id_on_a_network_connection_by_ipv6(
-    hass: HomeAssistant, tmp_path: Path
+    hass: HomeAssistant,
 ) -> None:
     """An IPv6 address in a serial port URL is the address of a network entry."""
     data = tcp_data()
@@ -2720,7 +2987,7 @@ async def test_serial_flow_without_meter_id_on_a_network_connection_by_ipv6(
 
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
         result = await _async_serial_flow_with_meter(
-            hass, tmp_path, KAIFA_SHORT, port="socket://[2001:DB8:0::1]:3001"
+            hass, KAIFA_SHORT, port="socket://[2001:DB8:0::1]:3001"
         )
 
     assert result["type"] is FlowResultType.ABORT

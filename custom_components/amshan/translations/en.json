@@ -18,35 +18,64 @@
       "voluptuous_port": "Must be a valid port number (between 1 and 65535)",
       "voluptuous_baudrate": "Must be a baud rate from 50 to 4000000",
       "voluptuous_serial_port": "Must be a device name such as /dev/serial/by-id/…, or a URL such as socket://HOST:PORT",
-      "voluptuous_mqtt_topics": "Must be one or more MQTT topics, separated by commas",
+      "voluptuous_mqtt_topics": "Must be one or more MQTT topics",
       "mqtt_not_available": "Check that the MQTT integration is set up and enabled",
       "invalid_subscribe_topic": "Invalid topic name"
     },
     "step": {
       "network_connection": {
+        "title": "Connect to network device",
+        "description": "The host and port of a device that sends the data from the meter over TCP, such as ser2net or an ESPHome stream server. The baud rate and parity are set in that device. It often lets one client in at a time, so another program reading the same port may stop the readings. For a URL such as rfc2217://, choose “USB adapter or serial port” in the menu.",
         "data": {
-          "host": "Host address (name or IP)",
-          "port": "TCP/IP port number"
+          "host": "Host",
+          "port": "Port"
         },
-        "title": "Connect to network host"
+        "data_description": {
+          "host": "The name or IP address of the device.",
+          "port": "The TCP port set up in the device, such as in the configuration of ser2net."
+        }
       },
       "serial_connection": {
+        "title": "Connect to serial port",
         "data": {
-          "baudrate": "Baud rate such as 2400, 9600, or 115200 etc.",
-          "bytesize": "Number of data bits",
-          "dsrdtr": "Enable hardware (DSR/DTR) flow control",
-          "parity": "Parity checking",
-          "port": "Serial device name",
-          "rtscts": "Enable hardware (RTS/CTS) flow control",
-          "stopbits": "Number of stop bits",
-          "xonxoff": "Enable software flow control"
+          "port": "Serial port"
         },
-        "title": "Connect to serial device"
+        "data_description": {
+          "port": "Choose the adapter in the list, or enter a port: /dev/serial/by-id/…, socket://HOST:PORT (ser2net, raw TCP; stored as a network connection) or rfc2217://HOST:PORT."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Most adapters work with these settings. They apply to USB adapters and RFC 2217. For ser2net and ESPHome, the baud rate and parity are set there.",
+            "data": {
+              "baudrate": "Baud rate",
+              "parity": "Parity",
+              "bytesize": "Data bits",
+              "stopbits": "Stop bits",
+              "xonxoff": "Software flow control (XON/XOFF)",
+              "rtscts": "Hardware flow control (RTS/CTS)",
+              "dsrdtr": "Hardware flow control (DSR/DTR)"
+            },
+            "data_description": {
+              "baudrate": "2400 for an M-Bus adapter on the meter, 115200 for P1 and readers such as the OSS. Another value can be entered.",
+              "parity": "None (N) for most adapters. Some need even (E) or odd (O).",
+              "bytesize": "8 for the HAN port.",
+              "stopbits": "1 for the HAN port.",
+              "xonxoff": "Off for the HAN port.",
+              "rtscts": "Off for the HAN port.",
+              "dsrdtr": "Off for the HAN port."
+            }
+          }
+        }
       },
       "hass_mqtt_connection": {
         "title": "Subscribe to MQTT topic(s)",
+        "description": "Topics where a reader publishes the raw data from the meter, such as a Tibber Pulse. The user name and password of the broker are set in the MQTT integration.",
         "data": {
-          "mqtt_topics": "MQTT topic(s) separated by comma"
+          "mqtt_topics": "MQTT topics"
+        },
+        "data_description": {
+          "mqtt_topics": "One topic in each field, such as pulse/publish. Avoid topics with #, which also take other messages. Use the topic the reader publishes to, not the one it subscribes to."
         }
       },
       "user": {
@@ -198,6 +227,15 @@
             "name": "Time of last reading"
           }
         }
+      }
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "N": "None (N)",
+        "E": "Even (E)",
+        "O": "Odd (O)"
       }
     }
   }

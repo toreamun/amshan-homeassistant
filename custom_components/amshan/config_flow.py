@@ -1,15 +1,14 @@
 """Config flow for AMS HAN meter integration."""
 
 import asyncio
+import contextlib
 import errno
 from ipaddress import ip_address
 import logging
 import math
-import os
-from pathlib import Path
 import socket
 from typing import TYPE_CHECKING, Any, assert_never, override
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from han import autodecoder, common as han_type, obis_map
 import probatio
@@ -18,8 +17,9 @@ import serialx
 from homeassistant import config_entries
 from homeassistant.components import mqtt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.util.network import is_host_valid, is_ip_address
 
 from . import (
@@ -59,7 +59,7 @@ from .metercon import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
 
     from homeassistant.config_entries import ConfigFlowResult
 
@@ -83,6 +83,83 @@ MAX_CLOSE_WAIT_TIME = 2.0
 # The highest baud rate Linux has a name for (B4000000)
 MAX_BAUD_RATE = 4_000_000
 MIN_BAUD_RATE = 50
+
+# The section of the serial settings, which most adapters do not need changed
+SECTION_ADVANCED = "advanced"
+# 2400 for M-Bus from the meter, 115200 for P1 and readers such as the OSS
+BAUD_RATES = ["2400", "115200"]
+
+
+def _dropdown(
+    options: list[str],
+    translation_key: str | None = None,
+    *,
+    custom_value: bool = False,
+) -> selector.SelectSelector:
+    config = selector.SelectSelectorConfig(
+        options=options,
+        custom_value=custom_value,
+        mode=selector.SelectSelectorMode.DROPDOWN,
+    )
+    if translation_key:
+        config["translation_key"] = translation_key
+    return selector.SelectSelector(config)
+
+
+NETWORK_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_TCP_HOST): selector.TextSelector(),
+        probatio.Required(CONF_TCP_PORT): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=1, max=65535, step=1, mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+    }
+)
+
+MQTT_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_MQTT_TOPICS): selector.TextSelector(
+            selector.TextSelectorConfig(multiple=True)
+        ),
+    }
+)
+
+SERIAL_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_SERIAL_PORT): selector.SerialPortSelector(),
+        probatio.Optional(SECTION_ADVANCED, default={}): section(
+            probatio.Schema(
+                {
+                    probatio.Optional(
+                        CONF_SERIAL_BAUDRATE, default=BAUD_RATES[0]
+                    ): _dropdown(BAUD_RATES, custom_value=True),
+                    probatio.Optional(CONF_SERIAL_PARITY, default="N"): _dropdown(
+                        ["N", "E", "O"], "parity"
+                    ),
+                    # Byte size and stop bits are text, as a dropdown has text
+                    # options. _stored_form stores them as numbers, as before.
+                    probatio.Optional(CONF_SERIAL_BYTESIZE, default="8"): _dropdown(
+                        ["5", "6", "7", "8"]
+                    ),
+                    probatio.Optional(CONF_SERIAL_STOPBITS, default="1"): _dropdown(
+                        ["1", "1.5", "2"]
+                    ),
+                    probatio.Optional(
+                        CONF_SERIAL_XONXOFF, default=False
+                    ): selector.BooleanSelector(),
+                    probatio.Optional(
+                        CONF_SERIAL_RTSCTS, default=False
+                    ): selector.BooleanSelector(),
+                    probatio.Optional(
+                        CONF_SERIAL_DSRDTR, default=False
+                    ): selector.BooleanSelector(),
+                }
+            ),
+            {"collapsed": True},
+        ),
+    }
+)
 
 # Error codes
 # Use the key base if you want to show an error unrelated to a specific field.
@@ -145,55 +222,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if entry_result:
                 return entry_result
-        else:
-            # set defaults
-            port = await self.hass.async_add_executor_job(
-                self._try_get_first_available_serial
-            )
-
-            user_input = {
-                CONF_SERIAL_PORT: port or "",
-                CONF_SERIAL_BAUDRATE: 2400,
-                CONF_SERIAL_PARITY: "N",
-                CONF_SERIAL_BYTESIZE: "8",
-                CONF_SERIAL_STOPBITS: "1",
-                CONF_SERIAL_XONXOFF: False,
-                CONF_SERIAL_RTSCTS: False,
-                CONF_SERIAL_DSRDTR: False,
-            }
 
         return self.async_show_form(
             step_id="serial_connection",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(
-                        CONF_SERIAL_PORT, default=user_input[CONF_SERIAL_PORT]
-                    ): cv.string,
-                    probatio.Optional(
-                        CONF_SERIAL_BAUDRATE, default=user_input[CONF_SERIAL_BAUDRATE]
-                    ): cv.positive_int,
-                    probatio.Optional(
-                        CONF_SERIAL_PARITY, default=user_input[CONF_SERIAL_PARITY]
-                    ): probatio.In(["N", "E", "O"]),
-                    # use string as workaround gui bug
-                    probatio.Optional(
-                        CONF_SERIAL_BYTESIZE, default=user_input[CONF_SERIAL_BYTESIZE]
-                    ): probatio.In(["5", "6", "7", "8"]),
-                    # use string as workaround gui bug
-                    probatio.Optional(
-                        CONF_SERIAL_STOPBITS, default=user_input[CONF_SERIAL_STOPBITS]
-                    ): probatio.In(["1", "1.5", "2"]),
-                    probatio.Optional(
-                        CONF_SERIAL_XONXOFF, default=user_input[CONF_SERIAL_XONXOFF]
-                    ): cv.boolean,
-                    probatio.Optional(
-                        CONF_SERIAL_RTSCTS, default=user_input[CONF_SERIAL_RTSCTS]
-                    ): cv.boolean,
-                    probatio.Optional(
-                        CONF_SERIAL_DSRDTR, default=user_input[CONF_SERIAL_DSRDTR]
-                    ): cv.boolean,
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(SERIAL_SCHEMA, user_input),
             errors=self._validator.errors,
         )
 
@@ -207,25 +239,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if entry_result:
                 return entry_result
-        else:
-            # set defaults
-            user_input = {
-                CONF_TCP_HOST: "",
-                CONF_TCP_PORT: None,
-            }
 
         return self.async_show_form(
             step_id="network_connection",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(
-                        CONF_TCP_HOST, default=user_input[CONF_TCP_HOST]
-                    ): cv.string,
-                    probatio.Required(
-                        CONF_TCP_PORT, default=user_input[CONF_TCP_PORT]
-                    ): cv.positive_int,
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(NETWORK_SCHEMA, user_input),
             errors=self._validator.errors,
         )
 
@@ -245,49 +262,40 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if entry_result:
                 return entry_result
-        if not user_input:
-            user_input = {CONF_MQTT_TOPICS: ""}
 
         return self.async_show_form(
             step_id="hass_mqtt_connection",
-            data_schema=probatio.Schema(
-                {
-                    probatio.Required(
-                        CONF_MQTT_TOPICS, default=user_input[CONF_MQTT_TOPICS]
-                    ): cv.string,
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(MQTT_SCHEMA, user_input),
             errors=self._validator.errors,
         )
 
     async def _async_try_create_entry(
         self, connection_type: ConnectionType, user_input: dict[str, Any]
     ) -> ConfigFlowResult | None:
-        config = dict(user_input)  # create a copy to be able to make changes
-        if connection_type == ConnectionType.SERIAL:
-            # serialx skips blanks before a URL, so they are not part of the port
-            config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
-            config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
-            config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
-        elif connection_type == ConnectionType.NETWORK:
-            config[CONF_TCP_PORT] = int(config[CONF_TCP_PORT])
-        elif connection_type == ConnectionType.MQTT:
-            config[CONF_MQTT_TOPICS] = ",".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
+        form_type = connection_type
+        connection_type, config = _stored_form(connection_type, user_input)
 
-        # A connection of an entry without a unique id is that entry's alone,
-        # whatever meter would be read. It is not tried, as a try could take the
-        # connection from the entry: ser2net takes one client by default.
-        if any(
-            entry.unique_id is None
-            for entry in self._entries_on_connection(connection_type, config)
-        ):
-            return self.async_abort(reason="already_configured")
+        # Checked first, as finding the entries on the connection needs valid input
+        self._validator.validate_input(connection_type, config)
+        meter_info = None
+        if not self._validator.errors:
+            # A connection of an entry without a unique id is that entry's alone,
+            # whatever meter would be read. It is not tried, as a try could take
+            # the connection from the entry: ser2net takes one client by default.
+            if any(
+                entry.unique_id is None
+                for entry in self._entries_on_connection(connection_type, config)
+            ):
+                return self.async_abort(reason="already_configured")
 
-        meter_info = await self._validator.async_validate_connection_input(
-            self.hass,
-            connection_type,
-            config,
-        )
+            meter_info = await self._validator.async_validate_connection_input(
+                self.hass,
+                connection_type,
+                config,
+            )
+        if form_type != connection_type:
+            # A plain socket:// URL in the serial port field, stored as network
+            self._validator.show_errors_on_the_serial_port()
 
         if not self._validator.errors and meter_info:
             # Without a unique id, the connection tells the meter: an entry without
@@ -330,38 +338,6 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
-
-    @staticmethod
-    def _try_get_first_available_serial() -> str | None:
-        try:
-            # udev links only USB serial devices (ttyUSB, ttyACM) here,
-            # so the folder is often missing
-            with os.scandir(Path("/dev/serial/by-id")) as entries:
-                devices = [entry.path for entry in entries if entry.is_symlink()]
-        except OSError:
-            return None
-
-        for device in devices:
-            try:
-                # Open to test if port is available: entering the port opens it,
-                # as making the port object does not. The lock comes before
-                # serialx sets up the port, so a port locked by another reader,
-                # such as this integration, is left alone.
-                with serialx.serial_for_url(device, exclusive=True):
-                    pass
-            except (OSError, serialx.SerialException, ValueError, RuntimeError) as ex:
-                _LOGGER.debug("Serial port %s is not suggested: %r", device, ex)
-            except Exception:
-                # Skip the port whatever the error is, as it is only a suggestion
-                _LOGGER.warning(
-                    "Unexpected error when trying serial port %s",
-                    device,
-                    exc_info=True,
-                )
-            else:
-                return device
-
-        return None
 
 
 def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
@@ -408,14 +384,18 @@ def _tcp_url_key(port: str) -> tuple[ConnectionType, str, int] | None:
     None for a local port, for another URL type, and for a URL without a host or
     a valid port. esphome:// is left out: its port is that of the ESPHome API.
     """
+    found = _url_host_and_port(port, TCP_SERIAL_URL_SCHEMES)
+    return _network_key(found[1], found[2]) if found else None
+
+
+def _url_host_and_port(
+    port: str, schemes: Collection[str]
+) -> tuple[SplitResult, str, int] | None:
+    """Return a URL of one of the schemes, with its host and valid port, or None."""
     try:
         url = urlsplit(port)
-        if (
-            url.scheme in TCP_SERIAL_URL_SCHEMES
-            and url.hostname
-            and url.port is not None
-        ):
-            return _network_key(url.hostname, url.port)
+        if url.scheme in schemes and url.hostname and url.port is not None:
+            return url, url.hostname, url.port
     except ValueError:
         # A host in brackets that is not an IPv6 address, or a port that is not
         # a number from 0 to 65535
@@ -429,6 +409,80 @@ def _host_key(host: str) -> str:
         return ip_address(host).compressed
     except ValueError:
         return host.lower()
+
+
+def _stored_form(
+    connection_type: ConnectionType, user_input: dict[str, Any]
+) -> tuple[ConnectionType, dict[str, Any]]:
+    """Return the connection type and config to store, from the form input.
+
+    A serial port that is a plain socket:// URL is a network connection. The
+    serial settings of the section are stored next to the port, as numbers, and
+    the topics as text separated by commas, as before.
+    """
+    config = dict(user_input)  # create a copy to be able to make changes
+    if connection_type == ConnectionType.SERIAL:
+        # Stored next to the port, as before the section
+        config.update(config.pop(SECTION_ADVANCED, {}))
+        # serialx skips blanks before a URL, so they are not part of the port
+        config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
+        address = _plain_socket_url_address(config[CONF_SERIAL_PORT])
+        if address:
+            # A TCP connection, and stored as one. serialx uses only the host
+            # and port of such a URL.
+            connection_type = ConnectionType.NETWORK
+            config = {CONF_TCP_HOST: address[0], CONF_TCP_PORT: address[1]}
+        else:
+            # A baud rate that is not a number is left for the validation
+            with contextlib.suppress(ValueError):
+                config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
+            config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
+            config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
+    elif connection_type == ConnectionType.NETWORK:
+        # A port with decimals is refused by the validation, not cut to another
+        config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
+    elif connection_type == ConnectionType.MQTT:
+        # One topic in each field, or more separated by commas. Stored as text
+        # separated by commas, as before the list.
+        config[CONF_MQTT_TOPICS] = ",".join(
+            mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
+        )
+    return connection_type, config
+
+
+def _plain_socket_url_address(port: str) -> tuple[str, int] | None:
+    """Return the host and port of a socket:// URL with nothing more than those.
+
+    None for any other port, and for a URL with a path, query, user, password or
+    fragment, which is stored as it was entered. A port of 0 is returned, for the
+    network validation to refuse.
+    """
+    found = _url_host_and_port(port, ("socket",))
+    if found is None:
+        return None
+    url, host, tcp_port = found
+    if url.path or url.query or url.fragment or "@" in url.netloc:
+        return None
+    return host, tcp_port
+
+
+def _as_whole_number(value: Any) -> Any:
+    """Return a float without decimals as an int, as a number field gives floats.
+
+    Any other value is returned as it is; the validation refuses those that are
+    not whole numbers.
+    """
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _whole_number(value: Any) -> Any:
+    """Refuse a number with decimals, which cv.port would cut to a whole number."""
+    if isinstance(value, float) and not value.is_integer():
+        msg = "Not a whole number"
+        raise probatio.Invalid(msg)
+    return value
 
 
 def _host(value: Any) -> str:
@@ -803,6 +857,13 @@ class ConfigFlowValidation:
                     VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC
                 )
 
+    def validate_input(
+        self, connection_type: ConnectionType, user_input: dict[str, Any]
+    ) -> None:
+        """Validate user input from a connection step, without connecting."""
+        self.errors = {}
+        self._validate_schema(connection_type, user_input)
+
     def _validate_schema(
         self, connection_type: ConnectionType, user_input: dict[str, Any]
     ) -> None:
@@ -821,7 +882,9 @@ class ConfigFlowValidation:
             schema = probatio.Schema(
                 {
                     probatio.Required(CONF_TCP_HOST): _host,
-                    probatio.Required(CONF_TCP_PORT): cv.port,
+                    probatio.Required(CONF_TCP_PORT): probatio.All(
+                        _whole_number, cv.port
+                    ),
                 }
             )
         elif connection_type == ConnectionType.MQTT:
@@ -833,21 +896,37 @@ class ConfigFlowValidation:
         else:
             assert_never(connection_type)
 
-        # The serial port and the TCP port share the key "port", but not the text
-        names = (
-            {CONF_SERIAL_PORT: "serial_port"}
-            if connection_type == ConnectionType.SERIAL
-            else {}
-        )
+        names: dict[str, str] = {}
+        places: dict[str, str] = {}
+        if connection_type == ConnectionType.SERIAL:
+            # The serial port and the TCP port share the key "port", not the text
+            names = {CONF_SERIAL_PORT: "serial_port"}
+            # The form shows no error of a field inside a section, only of it
+            places = {CONF_SERIAL_BAUDRATE: SECTION_ADVANCED}
         try:
             schema(user_input)
         except probatio.MultipleInvalid as ex:
             for err in ex.errors:
                 for element in err.path:
                     field = str(element)
-                    self.errors[field] = VALIDATION_ERROR_VOLUPTUOUS_BASE + names.get(
-                        field, field
+                    self.errors[places.get(field, field)] = (
+                        VALIDATION_ERROR_VOLUPTUOUS_BASE + names.get(field, field)
                     )
+
+    def show_errors_on_the_serial_port(self) -> None:
+        """Show errors of the host and port of a socket:// URL on its field.
+
+        An invalid host or port gets the error of the serial port, as the field
+        holds both. A host that is not found keeps its own error.
+        """
+        for field in (CONF_TCP_HOST, CONF_TCP_PORT):
+            error = self.errors.pop(field, None)
+            if error:
+                self.errors[CONF_SERIAL_PORT] = (
+                    error
+                    if error == VALIDATION_ERROR_HOST_CHECK
+                    else VALIDATION_ERROR_VOLUPTUOUS_BASE + "serial_port"
+                )
 
     async def async_validate_connection_input(
         self,
@@ -855,14 +934,13 @@ class ConfigFlowValidation:
         connection_type: ConnectionType,
         user_input: dict[str, Any],
     ) -> MeterInfo | None:
-        """Validate user input from connection step and try connection."""
-        self.errors = {}
+        """Check the host or the topics, and try the connection.
 
-        self._validate_schema(connection_type, user_input)
-
-        if not self.errors and connection_type == ConnectionType.NETWORK:
+        The input is to have passed validate_input.
+        """
+        if connection_type == ConnectionType.NETWORK:
             await self._async_validate_host_address(hass.loop, user_input)
-        elif not self.errors and connection_type == ConnectionType.MQTT:
+        elif connection_type == ConnectionType.MQTT:
             self._validate_topics(user_input)
 
         if not self.errors and connection_type in (
@@ -875,6 +953,16 @@ class ConfigFlowValidation:
             return await self._async_validate_mqtt_connection(hass, user_input)
 
         return None
+
+
+# Without a default, an omitted value fails instead of replacing the stored.
+# The interval is optional: omitted, the stored one is kept.
+OPTIONS_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_OPTIONS_SCALE_FACTOR): probatio.Coerce(float),
+        probatio.Optional(CONF_OPTIONS_LIVE_ENERGY_INTERVAL): probatio.Coerce(float),
+    }
+)
 
 
 class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
@@ -897,9 +985,8 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             interval = user_input.get(CONF_OPTIONS_LIVE_ENERGY_INTERVAL)
             if interval is not None:
                 # Read as a number, so decimals are rejected and not cut away
-                if math.isfinite(interval) and interval == int(interval):
-                    interval = int(interval)
-                    user_input[CONF_OPTIONS_LIVE_ENERGY_INTERVAL] = interval
+                interval = _as_whole_number(interval)
+                user_input[CONF_OPTIONS_LIVE_ENERGY_INTERVAL] = interval
                 if not is_live_energy_interval(interval):
                     errors[CONF_OPTIONS_LIVE_ENERGY_INTERVAL] = (
                         "invalid_live_energy_interval"
@@ -912,20 +999,10 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
             if interval is not None and math.isfinite(interval):
                 suggested_interval = interval
 
-        # Without a default, an omitted value fails instead of replacing the stored.
-        # The interval is optional: omitted, the stored one is kept.
-        schema = probatio.Schema(
-            {
-                probatio.Required(CONF_OPTIONS_SCALE_FACTOR): probatio.Coerce(float),
-                probatio.Optional(CONF_OPTIONS_LIVE_ENERGY_INTERVAL): probatio.Coerce(
-                    float
-                ),
-            }
-        )
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                schema,
+                OPTIONS_SCHEMA,
                 {
                     CONF_OPTIONS_SCALE_FACTOR: suggested,
                     CONF_OPTIONS_LIVE_ENERGY_INTERVAL: suggested_interval,
