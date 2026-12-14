@@ -131,35 +131,45 @@ MQTT_SCHEMA = probatio.Schema(
     }
 )
 
+# Byte size and stop bits are text, as a dropdown has text options. _stored_form
+# stores them as numbers, as before.
+_SERIAL_DEFAULTS: dict[str, Any] = {
+    CONF_SERIAL_BAUDRATE: BAUD_RATES[0],
+    CONF_SERIAL_PARITY: "N",
+    CONF_SERIAL_BYTESIZE: "8",
+    CONF_SERIAL_STOPBITS: "1",
+    CONF_SERIAL_XONXOFF: False,
+    CONF_SERIAL_RTSCTS: False,
+    CONF_SERIAL_DSRDTR: False,
+}
+
+
+def _with_default(key: str) -> probatio.Optional:
+    """Return the key of a field in the section, with its default."""
+    return probatio.Optional(key, default=_SERIAL_DEFAULTS[key])
+
+
 SERIAL_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_SERIAL_PORT): selector.SerialPortSelector(),
-        probatio.Optional(SECTION_ADVANCED, default={}): section(
+        # The frontend shows the default of the section in its fields, and not
+        # the defaults of the fields. A copy each time, as the dict is shared.
+        probatio.Optional(SECTION_ADVANCED, default=_SERIAL_DEFAULTS.copy): section(
             probatio.Schema(
                 {
-                    probatio.Optional(
-                        CONF_SERIAL_BAUDRATE, default=BAUD_RATES[0]
-                    ): _dropdown(BAUD_RATES, custom_value=True),
-                    probatio.Optional(CONF_SERIAL_PARITY, default="N"): _dropdown(
+                    _with_default(CONF_SERIAL_BAUDRATE): _dropdown(
+                        BAUD_RATES, custom_value=True
+                    ),
+                    _with_default(CONF_SERIAL_PARITY): _dropdown(
                         ["N", "E", "O"], "parity"
                     ),
-                    # Byte size and stop bits are text, as a dropdown has text
-                    # options. _stored_form stores them as numbers, as before.
-                    probatio.Optional(CONF_SERIAL_BYTESIZE, default="8"): _dropdown(
+                    _with_default(CONF_SERIAL_BYTESIZE): _dropdown(
                         ["5", "6", "7", "8"]
                     ),
-                    probatio.Optional(CONF_SERIAL_STOPBITS, default="1"): _dropdown(
-                        ["1", "1.5", "2"]
-                    ),
-                    probatio.Optional(
-                        CONF_SERIAL_XONXOFF, default=False
-                    ): selector.BooleanSelector(),
-                    probatio.Optional(
-                        CONF_SERIAL_RTSCTS, default=False
-                    ): selector.BooleanSelector(),
-                    probatio.Optional(
-                        CONF_SERIAL_DSRDTR, default=False
-                    ): selector.BooleanSelector(),
+                    _with_default(CONF_SERIAL_STOPBITS): _dropdown(["1", "1.5", "2"]),
+                    _with_default(CONF_SERIAL_XONXOFF): selector.BooleanSelector(),
+                    _with_default(CONF_SERIAL_RTSCTS): selector.BooleanSelector(),
+                    _with_default(CONF_SERIAL_DSRDTR): selector.BooleanSelector(),
                 }
             ),
             {"collapsed": True},

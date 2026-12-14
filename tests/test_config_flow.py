@@ -48,7 +48,7 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, section
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers import selector
+from homeassistant.helpers import config_validation as cv, selector
 
 from . import (
     COMPONENT,
@@ -2675,6 +2675,26 @@ async def test_serial_form_keeps_what_was_entered_after_an_error(
     assert _suggested_values(result["data_schema"].schema["advanced"].schema) == (
         advanced
     )
+
+
+async def test_serial_form_shows_the_defaults_in_the_section(
+    hass: HomeAssistant,
+) -> None:
+    """The section has the defaults of its fields as its own default.
+
+    The frontend takes the default of a section as its data, and does not look at
+    the defaults of the fields in it. With an empty default, the fields show empty.
+    """
+    result = await _async_form(hass, "serial_connection")
+
+    fields = probatio.to_field_list(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    advanced = next(field for field in fields if field["name"] == "advanced")
+    assert advanced["default"] == ADVANCED_DEFAULTS
+    assert advanced["default"] == {
+        field["name"]: field["default"] for field in advanced["schema"]
+    }
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
