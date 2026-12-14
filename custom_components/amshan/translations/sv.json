@@ -96,6 +96,8 @@
     "options": {
         "step": {
             "init": {
+                "title": "Alternativ",
+                "description": "Mätaren laddas om när ändrade alternativ sparas. Anslutningen ändras inte här.",
                 "data": {
                     "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)",
                     "live_energy_interval": "Intervall för löpande energi (sekunder)"

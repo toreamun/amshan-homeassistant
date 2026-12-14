@@ -96,6 +96,8 @@
   "options": {
     "step": {
       "init": {
+        "title": "Alternativer",
+        "description": "Måleren lastes på nytt når endrede alternativer lagres. Tilkoblingen endres ikke her.",
         "data": {
           "scale_factor": "Forhold for strømtransformator (skaleringsfaktor)",
           "live_energy_interval": "Intervall for løpende energi (sekunder)"

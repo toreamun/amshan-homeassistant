@@ -96,6 +96,8 @@
   "options": {
     "step": {
       "init": {
+        "title": "Options",
+        "description": "The meter is loaded again when changed options are saved. The connection is not changed here.",
         "data": {
           "scale_factor": "Current transformer ratio (scale factor)",
           "live_energy_interval": "Interval for the live energy (seconds)"
