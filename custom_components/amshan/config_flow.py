@@ -17,6 +17,7 @@ import serialx
 
 from homeassistant import config_entries
 from homeassistant.components import mqtt, usb
+from homeassistant.const import UnitOfTime
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
@@ -49,6 +50,8 @@ from .const import (
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
+    LIVE_ENERGY_INTERVAL_MAX,
+    LIVE_ENERGY_INTERVAL_MIN,
 )
 from .metercon import (
     TCP_SERIAL_URL_SCHEMES,
@@ -1028,11 +1031,25 @@ class ConfigFlowValidation:
 
 
 # Without a default, an omitted value fails instead of replacing the stored.
-# The interval is optional: omitted, the stored one is kept.
+# The interval is optional: omitted, the stored one is kept. The scale
+# factor has no lower limit in the field, as it must be above 0, which a
+# limit cannot tell, and the error says so.
 OPTIONS_SCHEMA = probatio.Schema(
     {
-        probatio.Required(CONF_OPTIONS_SCALE_FACTOR): probatio.Coerce(float),
-        probatio.Optional(CONF_OPTIONS_LIVE_ENERGY_INTERVAL): probatio.Coerce(float),
+        probatio.Required(CONF_OPTIONS_SCALE_FACTOR): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                step="any", mode=selector.NumberSelectorMode.BOX
+            )
+        ),
+        probatio.Optional(CONF_OPTIONS_LIVE_ENERGY_INTERVAL): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=LIVE_ENERGY_INTERVAL_MIN,
+                max=LIVE_ENERGY_INTERVAL_MAX,
+                step=1,
+                unit_of_measurement=UnitOfTime.SECONDS,
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
     }
 )
 

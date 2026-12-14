@@ -212,25 +212,28 @@ async def test_options_flow_changes_live_energy_interval(hass: HomeAssistant) ->
     assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 30
 
 
-@pytest.mark.parametrize("interval", [9, 301])
+@pytest.mark.parametrize("interval", [9, 301, math.inf])
 async def test_options_flow_rejects_live_energy_interval_out_of_range(
     hass: HomeAssistant, interval: int
 ) -> None:
-    """The interval must be from 10 to 300 s, and the form shows the rejected value."""
+    """The interval must be from 10 to 300 s, which the number field checks.
+
+    The number field has the range, so a value out of range fails the schema of
+    the form before the step, and nothing is stored.
+    """
     entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
     entry.add_to_hass(hass)
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_OPTIONS_SCALE_FACTOR: 1.0, CONF_OPTIONS_LIVE_ENERGY_INTERVAL: interval},
-    )
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                CONF_OPTIONS_SCALE_FACTOR: 1.0,
+                CONF_OPTIONS_LIVE_ENERGY_INTERVAL: interval,
+            },
+        )
 
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {
-        CONF_OPTIONS_LIVE_ENERGY_INTERVAL: "invalid_live_energy_interval"
-    }
-    assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == interval
     assert entry.options == {}
 
 
@@ -363,6 +366,42 @@ async def test_options_flow_keeps_scale_factor_when_field_is_omitted(
         await hass.config_entries.options.async_configure(result["flow_id"], {})
 
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 40.0}
+
+
+async def test_options_form_has_number_fields(hass: HomeAssistant) -> None:
+    """The scale factor and the interval are number fields.
+
+    The scale factor has no limits in the field: 0 is no ratio either, so a lower
+    limit cannot tell what is allowed, and a meter may need a large factor. The
+    interval is from 10 to 300 whole seconds.
+    """
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    schema = result["data_schema"].schema
+    scale_factor = schema[CONF_OPTIONS_SCALE_FACTOR]
+    interval = schema[CONF_OPTIONS_LIVE_ENERGY_INTERVAL]
+    assert isinstance(scale_factor, selector.NumberSelector)
+    assert scale_factor.config["mode"] == selector.NumberSelectorMode.BOX
+    assert scale_factor.config["step"] == "any"
+    assert "min" not in scale_factor.config
+    assert "max" not in scale_factor.config
+    assert isinstance(interval, selector.NumberSelector)
+    assert interval.config["mode"] == selector.NumberSelectorMode.BOX
+    assert (interval.config["min"], interval.config["max"]) == (10, 300)
+    assert interval.config["step"] == 1
+    assert interval.config["unit_of_measurement"] == "s"
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_options_step_has_a_title_and_a_description(language: str) -> None:
+    """The options step has a title and a description in each language."""
+    step = _translations(language)["options"]["step"]["init"]
+
+    assert step["title"]
+    assert step["description"]
 
 
 async def test_options_flow_rejects_text_as_scale_factor(hass: HomeAssistant) -> None:
@@ -3463,6 +3502,54 @@ def test_get_serial_by_id_is_a_function_that_keeps_a_port_without_a_link(
 
     assert not inspect.iscoroutinefunction(real_get_serial_by_id)
     assert real_get_serial_by_id(port) == port
+
+
+async def _async_forms(hass: HomeAssistant) -> dict[tuple[str, str], probatio.Schema]:
+    """Return the schema of each form of the config and options flows."""
+    forms = {}
+    for step in ("serial_connection", "network_connection", "hass_mqtt_connection"):
+        result = await _async_form(hass, step)
+        assert result["step_id"] == step
+        forms["config", step] = result["data_schema"]
+
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    forms["options", result["step_id"]] = result["data_schema"]
+    return forms
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_every_field_of_the_forms_has_a_name_and_a_description(
+    hass: HomeAssistant,
+) -> None:
+    """Each field, also in a section, has a name and a description in each language.
+
+    The fields are taken from the forms, so a new field without texts is found.
+    """
+    forms = await _async_forms(hass)
+
+    missing = []
+    for language in LANGUAGES:
+        translations = _translations(language)
+        for (flow, step), schema in forms.items():
+            texts = translations[flow]["step"][step]
+            for key, value in schema.schema.items():
+                if isinstance(value, section):
+                    in_section = texts.get("sections", {}).get(str(key), {})
+                    if not in_section.get("name"):
+                        missing.append(f"{language} {flow} {step} {key}: name")
+                    fields = [(in_section, str(k)) for k in value.schema.schema]
+                else:
+                    fields = [(texts, str(key))]
+                missing.extend(
+                    f"{language} {flow} {step} {field}: {part}"
+                    for where, field in fields
+                    for part in ("data", "data_description")
+                    if not where.get(part, {}).get(field)
+                )
+
+    assert not missing
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

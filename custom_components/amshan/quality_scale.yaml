@@ -12,9 +12,7 @@ rules:
     comment: >-
       There is one platform and no coordinator, so the base entity stays in
       sensor.py.
-  config-flow:
-    status: todo
-    comment: The fields of the setup steps have no data_description.
+  config-flow: done
   config-flow-test-coverage: done
   dependency-transparency: done
   docs-actions:
