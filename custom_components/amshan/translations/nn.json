@@ -1,34 +1,37 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Eininga er allereie konfigurert"
+      "already_configured": "Denne målaren er allereie sett opp som «{title}» på {connection}.",
+      "connection_in_use": "«{title}» brukar allereie {connection}.\nDen oppføringa har ingen målar-ID, så tilkoplinga kan ikkje delast med ei anna oppføring.",
+      "meter_needs_own_connection": "Fann ingen målar-ID i dataa frå målaren, og «{title}» brukar allereie {connection}.\nEin målar utan målar-ID må ha ei tilkopling for seg sjølv."
     },
     "error": {
-      "cannot_connect": "Kunne ikkje kople til, ver vennleg og prøv igjen",
-      "timeout_connect": "Tidsavbrudd ved tilkopling",
-      "timeout_read_messages": "Tidsavbrudd ved lesing av data",
-      "serial_exception_general": "Kunne ikkje opna serieport. Sjå logg for meir informasjon",
-      "serial_exception_errno_2": "Kunne ikkje finna serieport",
-      "serial_permission_denied": "Home Assistant har ikkje tilgang til serieporten. I ein container må eininga gjevast til containeren. Køyrer Home Assistant rett på Linux, må brukaren som køyrer Home Assistant, ha tilgang til porten, vanlegvis ved å vera med i gruppa som eig han (ofte dialout)",
-      "serial_port_in_use": "Serieporten er i bruk av eit anna program eller av ei anna oppføring i denne integrasjonen. Berre éin kan lesa frå porten: stopp det andre programmet, eller fjern den andre oppføringa",
-      "serial_unsupported_url": "Serieporten er verken eit einingsnamn eller ein URL av ein type som er støtta. Bruk eit einingsnamn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT",
-      "unknown": "Ukjent feil",
-      "host_check": "Må vera eit gyldig DNS-namn eller ei IP-adresse",
-      "voluptuous_host": "Må vera eit gyldig DNS-namn eller ei IP-adresse, utan port (porten har eige felt)",
-      "voluptuous_port": "Må vera eit gyldig portnummer (mellom 1 og 65535)",
-      "voluptuous_baudrate": "Må vera ein baudrate frå 50 til 4000000",
+      "cannot_connect": "Kunne ikkje kopla til. Sjekk adressa, at eininga er på, og at ikkje eit anna program er kopla til henne. Prøv så igjen",
+      "timeout_connect": "Fekk ikkje kontakt innan 10 sekund. Sjekk at eininga er på og kan nåast, og prøv igjen",
+      "timeout_read_messages": "Fekk ingen data frå målaren som kunne lesast. Sjekk at lesaren er kopla til HAN-porten, og at nettselskapet har opna porten. Serieport: prøv ein annan paritet eller baudrate under Avansert. Nettverk: sjekk dei i eininga. MQTT: sjekk emna, og at lesaren sender rådata, ikkje JSON",
+      "serial_exception_general": "Kunne ikkje opna serieporten. Sjå loggen for meir informasjon",
+      "serial_exception_errno_2": "Fann ikkje serieporten. Sjekk at adapteren er kopla til, og vel han i lista eller sjekk namnet som vart skrive inn",
+      "serial_permission_denied": "Home Assistant har ikkje tilgang til serieporten. I ein container må eininga gjerast tilgjengeleg i containeren. Køyrer Home Assistant rett på Linux, må brukaren som køyrer Home Assistant, ha tilgang til porten, vanlegvis ved å vera med i gruppa som eig han (ofte dialout)",
+      "serial_port_in_use": "Serieporten er i bruk av eit anna program eller av ei anna oppføring i denne integrasjonen. Er målaren allereie sett opp, treng du ikkje gjera meir. Elles: stopp det andre programmet, eller slett eller deaktiver den andre oppføringa",
+      "serial_unsupported_url": "Serieporten er verken eit einingsnamn eller ein URL av ein type som er støtta. Bruk eit einingsnamn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT. Ein ESPHome-serieproxy vel du i lista",
+      "serial_port_not_released": "Målaren vart lesen, men serieporten vart ikkje frigjeven i tide. Prøv igjen om litt",
+      "unknown": "Uventa feil. Sjå loggen for meir informasjon",
+      "host_check": "Fann ikkje verten. Sjekk namnet, eller bruk IP-adressa",
+      "voluptuous_host": "Må vera eit gyldig vertsnamn eller ei IP-adresse, utan port (porten har eige felt)",
+      "voluptuous_port": "Må vera eit heilt tal frå 1 til 65535",
+      "voluptuous_baudrate": "Baudraten må vera eit heilt tal frå 50 til 4000000",
       "voluptuous_serial_port": "Må vera eit einingsnamn som /dev/serial/by-id/…, eller ein URL som socket://VERT:PORT",
       "voluptuous_mqtt_topics": "Må vera eitt eller fleire MQTT-emne",
-      "mqtt_not_available": "Sjekk at MQTT-integrasjonen er sett opp og aktivert",
-      "invalid_subscribe_topic": "Ugyldig emnenamn"
+      "mqtt_not_available": "Sjekk at MQTT-integrasjonen er sett opp og aktivert, og send skjemaet på nytt",
+      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjera eit heilt nivå i emnet, og # må stå sist"
     },
     "step": {
       "read_meter": {
-        "title": "Les straummålaren"
+        "title": "Lesing av straummålaren"
       },
       "network_connection": {
-        "title": "Kople til nettverkseining",
-        "description": "Vert og port for ei eining som sender dataa frå målaren over TCP, som ser2net eller ein ESPHome stream server. Baudrate og paritet vert stilte inn i den eininga. Ho slepper ofte inn éin klient om gongen, så eit anna program som les same port, kan stoppa avlesingane. Har du ein URL som rfc2217://, vel du «USB-adapter eller serieport» i menyen.",
+        "title": "Tilkopling til nettverkseining",
+        "description": "Vert og port for ei eining eller eit program som sender dataa frå målaren over TCP, som ser2net eller ein ESPHome stream server. Baudrate og paritet vert stilte inn der.\nOfte kan berre éin klient vera tilkopla om gongen. Eit anna program som les same port, kan då hindra Home Assistant i å få data.\nHar du ein URL som `rfc2217://`, vel du «USB-adapter eller serieport» i menyen.",
         "data": {
           "host": "Vert",
           "port": "Port"
@@ -39,7 +42,7 @@
         }
       },
       "serial_connection": {
-        "title": "Kople til serieport",
+        "title": "Tilkopling til serieport",
         "data": {
           "port": "Serieport"
         },
@@ -49,7 +52,7 @@
         "sections": {
           "advanced": {
             "name": "Avansert",
-            "description": "Standardverdiane er valde for ein M-Bus-adapter på HAN-porten. Dei gjeld USB-adaptrar, RFC 2217 og ESPHome-serieproxy. For ser2net vert dei stilte inn i ser2net.",
+            "description": "Standardverdiane passar for ein M-Bus-adapter på HAN-porten. Dei vert brukte for USB-adaptrar, rfc2217:// og ESPHome-serieproxy. For socket:// og tcp:// vert dei stilte inn i eininga i andre enden, til dømes ser2net.",
             "data": {
               "baudrate": "Baudrate",
               "parity": "Paritet",
@@ -61,14 +64,14 @@
             },
             "data_description": {
               "baudrate": "2400 for ein M-Bus-adapter på HAN-porten, 115200 for P1 og lesarar som OSS-brikka. Du kan òg skriva inn ein annan verdi.",
-              "parity": "Prøv partal (E) for ein M-Bus-adapter på HAN-porten. Kjem det ikkje data, prøv ingen (N) eller oddetal (O), sidan målarar og adaptrar varierer. P1 bruker ingen (N)."
+              "parity": "Prøv partal (E) for ein M-Bus-adapter på HAN-porten. Kjem det ikkje data, prøv ingen (N) eller oddetal (O), sidan målarar og adaptrar varierer. P1 brukar ingen (N)."
             }
           }
         }
       },
       "hass_mqtt_connection": {
-        "title": "Abonner på MQTT emne(r)",
-        "description": "Emne der ein lesar publiserer rådataa frå målaren, som Tibber Pulse. Brukarnamn og passord til meklaren vert sette i MQTT-integrasjonen.",
+        "title": "Abonner på MQTT-emne",
+        "description": "Emne der ein lesar, som Tibber Pulse, publiserer rådataa frå målaren, ikkje JSON.\nBrukarnamn og passord til meklaren vert sette i MQTT-integrasjonen.",
         "data": {
           "mqtt_topics": "MQTT-emne"
         },
@@ -80,7 +83,7 @@
         "title": "Vel korleis målaren er kopla til",
         "menu_options": {
           "serial_connection": "USB-adapter eller serieport",
-          "network_connection": "Nettverk",
+          "network_connection": "Nettverk (TCP)",
           "hass_mqtt_connection": "MQTT"
         },
         "menu_option_descriptions": {
@@ -92,28 +95,28 @@
     },
     "progress": {
       "connect": "Koplar til {connection}.",
-      "wait_for_data": "Ventar på data frå straummålaren på {connection}.",
-      "wait_for_meter_id": "Fekk data frå straummålaren ({meter}). Ser etter målar-ID-en."
+      "wait_for_data": "Ventar på data frå straummålaren på {connection}.\nUtan data gjev oppsettet opp etter drygt eitt minutt.",
+      "wait_for_meter_id": "Fekk data frå straummålaren ({meter}).\nSer etter målar-ID-en."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Alternativ",
-        "description": "Målaren blir lasta på nytt når endra alternativ blir lagra. Tilkoplinga blir ikkje endra her.",
+        "description": "Målaren vert lasta på nytt når endra alternativ vert lagra. Tilkoplinga vert ikkje endra her.",
         "data": {
           "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)",
           "live_energy_interval": "Intervall for løpande energi (sekund)"
         },
         "data_description": {
           "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Nokre slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Konfigurasjon → Tools → Statistics.",
-          "live_energy_interval": "Kor ofte sensorane for løpande energi blir skrivne medan effekt blir motteken, frå 10 til 300 sekund. Dei blir òg skrivne rett før kvart femte minutt og når ei timeavlesing blir brukt, så intervallet endrar energistatistikken lite. Eit kortare intervall oppdaterer verdien som blir vist oftare, men lagrar fleire tilstandar."
+          "live_energy_interval": "Kor ofte sensorane for løpande energi vert skrivne medan effekt vert motteken, frå 10 til 300 sekund. Dei vert òg skrivne rett før kvart femte minutt og når ei timeavlesing vert brukt, så intervallet endrar energistatistikken lite. Eit kortare intervall oppdaterer verdien som vert vist oftare, men lagrar fleire tilstandar."
         }
       }
     },
     "error": {
-      "invalid_scale_factor": "Må vere eit tal over 0",
-      "invalid_live_energy_interval": "Må vere eit heilt tal frå 10 til 300"
+      "invalid_scale_factor": "Må vera eit tal over 0",
+      "invalid_live_energy_interval": "Må vera eit heilt tal frå 10 til 300"
     }
   },
   "entity": {

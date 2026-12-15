@@ -1,26 +1,29 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Device is already configured"
+      "already_configured": "This meter is already set up as “{title}” on {connection}.",
+      "connection_in_use": "“{title}” already uses {connection}.\nThat entry has no meter ID, so the connection cannot be shared with another entry.",
+      "meter_needs_own_connection": "No meter ID was found in the data from the meter, and “{title}” already uses {connection}.\nA meter without a meter ID needs a connection of its own."
     },
     "error": {
-      "cannot_connect": "Failed to connect, please try again",
-      "timeout_connect": "Timeout connecting",
-      "timeout_read_messages": "Timeout reading data",
-      "serial_exception_general": "Could not open serial port. See log for details",
-      "serial_exception_errno_2": "Serial device not found",
+      "cannot_connect": "Could not connect. Check the address, that the device is on, and that no other program is connected to it. Then try again",
+      "timeout_connect": "No connection within 10 seconds. Check that the device is on and can be reached, and try again",
+      "timeout_read_messages": "No readable data came from the meter. Check that the reader is connected to the HAN port, and that the port has been opened. Serial port: try another parity or baud rate under Advanced. Network: check them in the device. MQTT: check the topics, and that the reader sends raw data, not JSON",
+      "serial_exception_general": "Could not open the serial port. See the log for details",
+      "serial_exception_errno_2": "Serial port not found. Check that the adapter is plugged in, and choose it in the list or check the name that was entered",
       "serial_permission_denied": "Home Assistant does not have access to the serial port. In a container, the device must be passed through to the container. When Home Assistant runs directly on Linux, the user running it needs access to the port, usually by being in the group that owns it (often dialout)",
-      "serial_port_in_use": "The serial port is in use by another program, or by another entry of this integration. Only one can read the port: stop the other one, or remove the other entry",
-      "serial_unsupported_url": "The serial port is not a device name or a URL of a supported type. Use a device name such as /dev/serial/by-id/…, or rfc2217://HOST:PORT, socket://HOST:PORT or tcp://HOST:PORT",
-      "unknown": "Unexpected error",
-      "host_check": "Must be a valid hostname or IP-address",
-      "voluptuous_host": "Must be a valid hostname or IP-address, without a port (the port has a field of its own)",
-      "voluptuous_port": "Must be a valid port number (between 1 and 65535)",
-      "voluptuous_baudrate": "Must be a baud rate from 50 to 4000000",
+      "serial_port_in_use": "The serial port is in use by another program, or by another entry of this integration. If the meter is already set up, nothing more is needed. Otherwise, stop the other program, or delete or disable the other entry",
+      "serial_unsupported_url": "The serial port is neither a device name nor a URL of a supported type. Use a device name such as /dev/serial/by-id/…, or rfc2217://HOST:PORT, socket://HOST:PORT or tcp://HOST:PORT. Choose an ESPHome serial proxy in the list",
+      "serial_port_not_released": "The meter was read, but the serial port was not released in time. Try again in a moment",
+      "unknown": "Unexpected error. See the log for details",
+      "host_check": "Host not found. Check the name, or use the IP address",
+      "voluptuous_host": "Must be a valid hostname or IP address, without a port (the port has a field of its own)",
+      "voluptuous_port": "Must be a whole number from 1 to 65535",
+      "voluptuous_baudrate": "The baud rate must be a whole number from 50 to 4000000",
       "voluptuous_serial_port": "Must be a device name such as /dev/serial/by-id/…, or a URL such as socket://HOST:PORT",
       "voluptuous_mqtt_topics": "Must be one or more MQTT topics",
-      "mqtt_not_available": "Check that the MQTT integration is set up and enabled",
-      "invalid_subscribe_topic": "Invalid topic name"
+      "mqtt_not_available": "Check that the MQTT integration is set up and enabled, and send the form again",
+      "invalid_subscribe_topic": "Invalid MQTT topic. + and # must be a whole level of the topic, and # must be last"
     },
     "step": {
       "read_meter": {
@@ -28,7 +31,7 @@
       },
       "network_connection": {
         "title": "Connect to network device",
-        "description": "The host and port of a device that sends the data from the meter over TCP, such as ser2net or an ESPHome stream server. The baud rate and parity are set in that device. It often lets one client in at a time, so another program reading the same port may stop the readings. For a URL such as rfc2217://, choose “USB adapter or serial port” in the menu.",
+        "description": "The host and port of a device or program that sends the data from the meter over TCP, such as ser2net or an ESPHome stream server. The baud rate and parity are set there.\nOften only one client can be connected at a time. Another program reading the same port can then keep Home Assistant from getting data.\nFor a URL such as `rfc2217://`, choose “USB adapter or serial port” in the menu.",
         "data": {
           "host": "Host",
           "port": "Port"
@@ -49,7 +52,7 @@
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "The defaults are chosen for an M-Bus adapter on the HAN port. They apply to USB adapters, RFC 2217 and ESPHome serial proxies. For ser2net, they are set in ser2net.",
+            "description": "The defaults suit an M-Bus adapter on the HAN port. They are used for USB adapters, rfc2217:// and ESPHome serial proxies. For socket:// and tcp://, they are set in the device at the other end, such as ser2net.",
             "data": {
               "baudrate": "Baud rate",
               "parity": "Parity",
@@ -67,8 +70,8 @@
         }
       },
       "hass_mqtt_connection": {
-        "title": "Subscribe to MQTT topic(s)",
-        "description": "Topics where a reader publishes the raw data from the meter, such as a Tibber Pulse. The user name and password of the broker are set in the MQTT integration.",
+        "title": "Subscribe to MQTT topics",
+        "description": "Topics where a reader, such as Tibber Pulse, publishes the raw data from the meter, not JSON.\nThe user name and password of the broker are set in the MQTT integration.",
         "data": {
           "mqtt_topics": "MQTT topics"
         },
@@ -80,7 +83,7 @@
         "title": "Choose how the meter is connected",
         "menu_options": {
           "serial_connection": "USB adapter or serial port",
-          "network_connection": "Network",
+          "network_connection": "Network (TCP)",
           "hass_mqtt_connection": "MQTT"
         },
         "menu_option_descriptions": {
@@ -92,8 +95,8 @@
     },
     "progress": {
       "connect": "Connecting to {connection}.",
-      "wait_for_data": "Waiting for data from the electricity meter on {connection}.",
-      "wait_for_meter_id": "Got data from the electricity meter ({meter}). Looking for the meter ID."
+      "wait_for_data": "Waiting for data from the electricity meter on {connection}.\nWithout data, the setup gives up after a little over a minute.",
+      "wait_for_meter_id": "Got data from the electricity meter ({meter}).\nLooking for the meter ID."
     }
   },
   "options": {
