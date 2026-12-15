@@ -32,11 +32,11 @@ Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger
 
 ## Oppsett
 
-Installer integrasjonen med [HACS](https://hacs.xyz/), start Home Assistant på nytt, og legg til «AMS HAN meter» under Innstillinger → Enheter og tjenester. Velg en serieport, en nettverkstilkobling (TCP/IP) eller MQTT-emner.
+Installer integrasjonen med [HACS](https://hacs.xyz/), start Home Assistant på nytt, og legg til «AMS HAN meter» under Innstillinger → Enheter og tjenester. Velg «USB-adapter eller serieport», «Nettverk (TCP)» eller «MQTT».
 
-Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. En P1-måler settes opp fra det første telegrammet. En måler som ikke sender ID-en sin, får ingen unik ID, og kan bare legges til på en serieport, vert og port eller et sett med MQTT-emner som ingen annen oppføring bruker, og ingen annen måler kan da legges til der.
+Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. Mens måleren leses, viser oppsettet hva det gjør. Kommer det ingen data som kan leses, vises en feil, senest etter drøyt ett minutt; se [Feilsøking](https://github.com/toreamun/amshan-homeassistant/wiki/Feils%C3%B8king) i wikien. En P1-måler settes opp fra det første telegrammet. En måler som ikke sender ID-en sin, får ingen unik ID, og kan bare legges til på en serieport, vert og port eller et sett med MQTT-emner som ingen annen oppføring bruker, og ingen annen måler kan da legges til der. Oppsettet sier da hvilken oppføring som bruker tilkoblingen.
 
-På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Standard paritet er partall (E). Kommer det ikke data med en M-BUS-adapter, prøv ingen (N) eller oddetall (O), siden målere og adaptere varierer. P1 bruker ingen paritet (N).
+På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Standard paritet er partall (E). Kommer det ikke data med en M-Bus-adapter, prøv ingen (N) eller oddetall (O), siden målere og adaptere varierer. P1 bruker ingen paritet (N).
 
 Har integrasjonen en gammel enhet som ikke lenger er i bruk, for eksempel «Aidon None» fra en eldre versjon, kan du fjerne den med «Remove device» i menyen på kortet «Enhetsinformasjon» på enhetssiden. Blir det avvist, vent til sensorene for måleren har fått verdier, og prøv igjen. Enheten for måleren i bruk kan ikke fjernes slik; den fjernes sammen med oppføringen.
 
@@ -115,7 +115,7 @@ Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS
 
 Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Med tilkoblingstypen nettverk (TCP/IP) må ser2net bruke rå TCP (`accepter: tcp,PORT`).
 
-Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx). Feltet for serieport godtar også en URL: `rfc2217://VERT:PORT` for en port som er delt med RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` i ser2net), og `socket://VERT:PORT` eller `tcp://VERT:PORT` for rå TCP. Med RFC 2217 settes baud, databiter, paritet og stoppbiter i Home Assistant; med rå TCP settes de i ser2net. URL-typen må passe med oppsettet i ser2net: `rfc2217://` mot rå TCP gir «Kunne ikke koble til», og `socket://` eller `tcp://` mot RFC 2217 gir «Tidsavbrudd ved lesing av data».
+Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx). Feltet for serieport godtar også en URL: `rfc2217://VERT:PORT` for en port som er delt med RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` i ser2net), og `socket://VERT:PORT` eller `tcp://VERT:PORT` for rå TCP. Med RFC 2217 settes baud, databiter, paritet og stoppbiter i Home Assistant; med rå TCP settes de i ser2net. URL-typen må passe med oppsettet i ser2net: `rfc2217://` mot rå TCP gir «Kunne ikke koble til», og `socket://` eller `tcp://` mot RFC 2217 gir «Fikk ingen data fra måleren som kunne leses».
 
 URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Fjern oppføringen og sett opp måleren på nytt med enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
 
@@ -123,7 +123,7 @@ Hvis porten er låst av et annet program, prøver integrasjonen å koble til igj
 
 ## Serieenhet på en annen maskin
 
-Er enheten koblet til en Linux-maskin, kan [ser2net](https://github.com/cminyard/ser2net) gjøre den tilgjengelig over TCP/IP. Denne ser2net-konfigurasjonen i YAML (`/etc/ser2net.yaml`) gjør en M-BUS-serieenhet med 2400 baud, 8 databiter, partall paritet og 1 stoppbit (8E1) tilgjengelig på TCP-port 3001. Med `kickolduser` erstatter en ny tilkobling den gamle:
+Er enheten koblet til en Linux-maskin, kan [ser2net](https://github.com/cminyard/ser2net) gjøre den tilgjengelig over TCP/IP. Denne ser2net-konfigurasjonen i YAML (`/etc/ser2net.yaml`) gjør en M-Bus-serieenhet med 2400 baud, 8 databiter, partall paritet og 1 stoppbit (8E1) tilgjengelig på TCP-port 3001. Med `kickolduser` erstatter en ny tilkobling den gamle:
 
 ```yaml
 connection: &han

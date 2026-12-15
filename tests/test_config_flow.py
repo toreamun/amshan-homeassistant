@@ -48,7 +48,7 @@ from homeassistant.components import mqtt
 
 # The real function, imported before the tests patch it
 from homeassistant.components.usb import get_serial_by_id as real_get_serial_by_id
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlowResult
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.data_entry_flow import (
     EVENT_DATA_ENTRY_FLOW_PROGRESS_UPDATE,
@@ -59,7 +59,8 @@ from homeassistant.data_entry_flow import (
     section,
 )
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
-from homeassistant.helpers import config_validation as cv, selector
+from homeassistant.helpers import config_validation as cv, selector, translation
+from homeassistant.setup import async_setup_component
 
 from . import (
     COMPONENT,
@@ -766,7 +767,7 @@ async def test_serial_flow_on_the_same_socket_url_as_an_entry_without_unique_id(
     )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 async def test_network_form_has_a_host_and_a_port(hass: HomeAssistant) -> None:
@@ -906,15 +907,19 @@ async def test_network_flow_without_meter_id_uses_the_manufacturer(
 
 
 async def test_network_flow_already_configured(hass: HomeAssistant) -> None:
-    """The same meter cannot be added twice."""
+    """The same meter cannot be added twice.
+
+    The entry has no connection that can be read, and is still named in the abort.
+    """
     MockConfigEntry(
-        domain=DOMAIN, unique_id="kaifa-ma304h3e-7359992890941742"
+        domain=DOMAIN, title="Kaifa", unique_id="kaifa-ma304h3e-7359992890941742"
     ).add_to_hass(hass)
 
     result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+    assert result["description_placeholders"] == {"title": "Kaifa", "connection": "?"}
 
 
 async def test_network_flow_no_frames(hass: HomeAssistant) -> None:
@@ -2066,6 +2071,8 @@ async def test_device_connection_error_log_names_the_connection(
     ]
     assert expected in record.getMessage()
     assert "SECRET" not in record.getMessage()
+    # The log is not markdown
+    assert "`" not in record.getMessage()
 
 
 @pytest.mark.parametrize(
@@ -2524,7 +2531,9 @@ async def test_device_connection_with_a_meter_that_does_not_close(
 
     transport.close.assert_called_once_with()
     assert (result is not None) is meter_found
-    assert validation.errors == ({} if meter_found else {"base": "cannot_connect"})
+    assert validation.errors == (
+        {} if meter_found else {"base": "serial_port_not_released"}
+    )
     [record] = [r for r in caplog.records if "not closed" in r.getMessage()]
     assert record.levelno == level
 
@@ -2731,7 +2740,7 @@ async def test_serial_flow_tells_what_it_waits_for(hass: HomeAssistant) -> None:
     ):
         seen, result = await _async_progress_seen(hass, result["flow_id"], SERIAL_INPUT)
 
-    port = {"connection": "/dev/ttyUSB0"}
+    port = {"connection": "`/dev/ttyUSB0`"}
     assert seen == [
         ("connect", port),
         ("wait_for_data", port),
@@ -2757,13 +2766,18 @@ async def test_serial_flow_shows_a_port_url_without_its_secrets(
 
     assert seen
     assert all("SECRET" not in str(placeholders) for _, placeholders in seen)
-    assert seen[0][1]["connection"] == "esphome://meter.lan/?port_name=han&key=REDACTED"
+    assert seen[0][1]["connection"] == (
+        "`esphome://meter.lan/?port_name=han&key=REDACTED`"
+    )
 
 
 async def test_mqtt_flow_tells_the_topics_it_waits_on(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
-    """The progress of MQTT tells the topics, and there is nothing to connect to."""
+    """The progress of MQTT tells the topics, and there is nothing to connect to.
+
+    It shows them as the aborts do, said to be MQTT and in backticks.
+    """
     result = await _async_form(hass, "hass_mqtt_connection")
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_MQTT_TOPICS: ["han/a", "han/b"]}
@@ -2771,7 +2785,7 @@ async def test_mqtt_flow_tells_the_topics_it_waits_on(
 
     assert result["type"] is FlowResultType.SHOW_PROGRESS
     assert result["progress_action"] == "wait_for_data"
-    assert result["description_placeholders"] == {"connection": "han/a, han/b"}
+    assert result["description_placeholders"] == {"connection": "MQTT `han/a`, `han/b`"}
     hass.config_entries.flow.async_abort(result["flow_id"])
     await _async_wait_for_reading(hass)
 
@@ -3055,14 +3069,31 @@ async def test_reading_closes_the_port_when_telling_the_phase_fails(
     transport.close.assert_called_once()
 
 
+@pytest.mark.parametrize("with_another_meter", [False, True])
+@pytest.mark.parametrize("meter", [KAIFA_LONG, KAIFA_SHORT], ids=["with-id", "no-id"])
 async def test_entry_made_on_the_port_while_the_meter_is_read_ends_the_flow(
-    hass: HomeAssistant,
+    hass: HomeAssistant, meter: str, *, with_another_meter: bool
 ) -> None:
-    """An entry without a meter id made on the port while it is read is kept alone."""
+    """An entry without a meter id made on the port while it is read is kept alone.
+
+    The abort names that entry, also when a meter with a meter id is on the port,
+    and whether or not the meter read has a meter id, as when it was there before.
+    """
+    if with_another_meter:
+        MockConfigEntry(
+            domain=DOMAIN,
+            version=3,
+            title="Another meter",
+            unique_id="another-meter",
+            data={
+                CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+                CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
+            },
+        ).add_to_hass(hass)
     result = await _async_form(hass, "serial_connection")
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
-        _fake_connection_factory(KAIFA_LONG, delay=0.05),
+        _fake_connection_factory(meter, delay=0.05),
     ):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], SERIAL_INPUT
@@ -3071,6 +3102,7 @@ async def test_entry_made_on_the_port_while_the_meter_is_read_ends_the_flow(
         MockConfigEntry(
             domain=DOMAIN,
             version=3,
+            title="Kaifa (serial)",
             data={
                 CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
                 CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
@@ -3079,7 +3111,11 @@ async def test_entry_made_on_the_port_while_the_meter_is_read_ends_the_flow(
         result = await _async_submit(hass, result["flow_id"])
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
+    assert result["description_placeholders"] == {
+        "title": "Kaifa (serial)",
+        "connection": "`/dev/ttyUSB0`",
+    }
 
 
 @pytest.mark.parametrize(
@@ -3461,7 +3497,7 @@ async def test_network_flow_without_meter_id_on_a_connection_in_use(
         result = await _async_network_flow(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3488,7 +3524,7 @@ async def test_serial_flow_without_meter_id_on_a_port_in_use(
         result = await _async_serial_flow_with_meter(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("skip_entry_setup")
@@ -3511,7 +3547,7 @@ async def test_mqtt_flow_without_meter_id_on_topics_in_use(
         )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3526,14 +3562,22 @@ async def test_network_flow_without_meter_id_on_a_connection_of_a_meter_with_id(
     data = tcp_data()
     data[CONF_CONNECTION_CONFIG]["port"] = "3001"
     MockConfigEntry(
-        domain=DOMAIN, version=3, data=data, unique_id="another-meter"
+        domain=DOMAIN,
+        version=3,
+        title="Kaifa MA304H3E (network)",
+        data=data,
+        unique_id="another-meter",
     ).add_to_hass(hass)
 
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01):
         result = await _async_network_flow(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "meter_needs_own_connection"
+    assert result["description_placeholders"] == {
+        "title": "Kaifa MA304H3E (network)",
+        "connection": "`192.0.2.10:3001`",
+    }
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3594,7 +3638,7 @@ async def test_network_flow_without_meter_id_on_a_serial_url_to_the_same_host(
         result = await _async_network_flow(hass, KAIFA_SHORT)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3610,7 +3654,7 @@ async def test_serial_flow_without_meter_id_on_a_network_connection_in_use(
         )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3655,7 +3699,7 @@ async def test_network_flow_on_a_connection_of_a_meter_without_id_does_not_conne
         result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
     validate.assert_not_called()
 
 
@@ -3716,7 +3760,7 @@ async def test_serial_flow_with_meter_id_on_a_network_connection_in_use(
 
     assert result["type"] is expected
     if expected is FlowResultType.ABORT:
-        assert result["reason"] == "already_configured"
+        assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3734,7 +3778,7 @@ async def test_serial_flow_without_meter_id_on_a_network_connection_by_ipv6(
         )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -3915,12 +3959,18 @@ async def test_network_flow_with_meter_id_on_a_connection_of_a_meter_without_id(
     It may be that meter, whose list with the meter id did not come in time when it
     was set up.
     """
-    MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data()).add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN, version=3, title="Kaifa (network)", data=tcp_data()
+    ).add_to_hass(hass)
 
     result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
+    assert result["description_placeholders"] == {
+        "title": "Kaifa (network)",
+        "connection": "`192.0.2.10:3001`",
+    }
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -4037,7 +4087,7 @@ async def test_serial_flow_with_a_typed_port_in_use_by_id(
         result = await _async_serial_flow_with_meter(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
 
 
 def _old_serial_entry(hass: HomeAssistant, port: str) -> None:
@@ -4093,7 +4143,9 @@ async def test_serial_flow_on_a_port_stored_before_by_id(
         )
 
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+    assert result["reason"] == "connection_in_use"
+    # Where the entry is set up, not what was entered now
+    assert result["description_placeholders"]["connection"] == f"`{stored}`"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -4284,3 +4336,386 @@ def test_serial_port_description_tells_of_esphome_and_the_urls(language: str) ->
     assert "/dev/ttyUSB0" in port
     assert "socket://" in port
     assert "rfc2217://" in port
+
+
+@pytest.mark.parametrize(
+    ("port", "shown"),
+    [
+        (
+            "esphome://192.0.2.20:6053/?port_name=han&key=SECRET",
+            "`esphome://192.0.2.20:6053/",
+        ),
+        ("rfc2217://user:SECRET@192.0.2.20:3001", "`rfc2217://"),
+    ],
+    ids=["key", "password"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_abort_for_the_same_meter_names_its_entry_and_connection(
+    hass: HomeAssistant, port: str, shown: str
+) -> None:
+    """The abort tells where the meter is set up, without the secrets of the URL."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title="Kaifa MA304H3E (serial)",
+        unique_id="kaifa-ma304h3e-7359992890941742",
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config(port),
+        },
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    placeholders = result["description_placeholders"]
+    assert placeholders["title"] == "Kaifa MA304H3E (serial)"
+    assert placeholders["connection"].startswith(shown)
+    assert placeholders["connection"].endswith("`")
+    assert "SECRET" not in placeholders["connection"]
+
+
+@pytest.mark.parametrize(
+    ("topics", "shown"),
+    [
+        ("han/meter", "MQTT `han/meter`"),
+        ("han/meter,han/other", "MQTT `han/meter`, `han/other`"),
+    ],
+    ids=["one", "two"],
+)
+@pytest.mark.usefixtures("skip_entry_setup")
+async def test_abort_for_topics_in_use_names_the_topics(
+    hass: HomeAssistant,
+    mqtt_mock: MqttMockHAClient,
+    topics: str,
+    shown: str,
+) -> None:
+    """The connection of an MQTT entry is its topics, said to be MQTT.
+
+    MQTT is the same word in each language, so it can be in the placeholder.
+    """
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title="Kaifa (mqtt)",
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.MQTT.value,
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: topics},
+        },
+    ).add_to_hass(hass)
+
+    result = await _async_mqtt_flow(hass, topics.split(","))
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "connection_in_use"
+    assert result["description_placeholders"] == {
+        "title": "Kaifa (mqtt)",
+        "connection": shown,
+    }
+
+
+ABORT_REASONS = (
+    config_flow.ABORT_ALREADY_CONFIGURED,
+    config_flow.ABORT_CONNECTION_IN_USE,
+    config_flow.ABORT_METER_NEEDS_OWN_CONNECTION,
+)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("reason", ABORT_REASONS)
+def test_each_abort_has_a_text_with_the_entry_and_its_connection(
+    language: str, reason: str
+) -> None:
+    """Each language has a text for each abort, with the title and connection.
+
+    The connection comes in backticks, as the frontend shows the abort as markdown
+    and a port or topic can have characters that markdown would use.
+    """
+    text = _translations(language)["config"]["abort"][reason]
+
+    assert set(re.findall(r"{(\w+)}", text)) == {"title", "connection"}
+    assert "`" not in text
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+async def test_home_assistant_takes_the_texts(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, language: str
+) -> None:
+    """Home Assistant drops a text it cannot parse, and logs an error.
+
+    It parses the texts as Python format strings, so they cannot have the select
+    of the ICU message format that the frontend could have formatted.
+    """
+    await async_setup_component(hass, "homeassistant", {})
+
+    texts = await translation.async_get_translations(hass, language, "config", [DOMAIN])
+
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    abort = f"component.{DOMAIN}.config.abort."
+    assert {key for key in texts if key.startswith(abort)} == {
+        abort + reason for reason in ABORT_REASONS
+    }
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_long_texts_have_a_line_for_each_thing(language: str) -> None:
+    """A text that tells what happened and then why has a line for each.
+
+    The frontend shows progress and aborts as markdown with line breaks.
+    """
+    config = _translations(language)["config"]
+
+    assert "\n" in config["progress"]["wait_for_meter_id"]
+    # The second line tells how long it waits
+    assert "\n" in config["progress"]["wait_for_data"]
+    assert "\n" in config["step"]["hass_mqtt_connection"]["description"]
+    assert config["step"]["network_connection"]["description"].count("\n") >= 2
+    for reason in ("connection_in_use", "meter_needs_own_connection"):
+        assert "\n" in config["abort"][reason], reason
+
+
+def test_a_timeout_of_rfc2217_negotiation_is_a_failed_connection() -> None:
+    """rfc2217:// to raw TCP gives a failed connection, as the README says.
+
+    serialx 1.15.1 gave up on the negotiation with a TimeoutError after 5 s, when
+    tried against a server that does not answer, which is before the time limit
+    of connecting. A TimeoutError is an OSError, and on a network connection
+    that is a failed connection.
+    """
+    config = _serial_config("rfc2217://192.0.2.10:3001")
+
+    assert config_flow._connection_error(TimeoutError(), config) == "cannot_connect"  # noqa: SLF001
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_error_texts_tell_what_to_do(language: str) -> None:
+    """The errors of reading and connecting say what to check, not only what failed.
+
+    The title of the MQTT step has no (s) or (r) for a plural.
+    """
+    errors = _error_texts(language)
+
+    assert "HAN" in errors["timeout_read_messages"]
+    assert "MQTT" in errors["timeout_read_messages"]
+    assert f"{config_flow.MAX_CONNECT_WAIT_TIME:g}" in errors["timeout_connect"]
+    # The name is checked by the schema: this error is a name that is not found
+    assert "DNS" not in errors["host_check"]
+    mqtt = _translations(language)["config"]["step"]["hass_mqtt_connection"]
+    assert "(" not in mqtt["title"]
+
+    # JSON from a reader is skipped, so the reader must send the raw data
+    assert "JSON" in mqtt["description"]
+    assert "JSON" in errors["timeout_read_messages"]
+
+    # Shown on the folded section, so it begins with the field
+    advanced = _translations(language)["config"]["step"]["serial_connection"]
+    baudrate = advanced["sections"]["advanced"]["data"]["baudrate"]
+    assert baudrate.lower() in errors["voluptuous_baudrate"].lower()
+    assert not errors["voluptuous_baudrate"].startswith(("Må", "Must", "Måste"))
+
+    # The URL type tells whether the settings are used, not what is at the end
+    assert "socket://" in advanced["sections"]["advanced"]["description"]
+    assert "tcp://" in advanced["sections"]["advanced"]["description"]
+
+    # A serial proxy of ESPHome is chosen in the list, not typed as a URL
+    assert "ESPHome" in errors["serial_unsupported_url"]
+
+    # Whole numbers, said the same way as the baud rate
+    assert "65535" in errors["voluptuous_port"]
+    assert "(" not in errors["voluptuous_port"]
+    assert "IP-address" not in errors["voluptuous_host"]
+    assert "DNS" not in errors["voluptuous_host"]
+
+    # A wildcard is a whole level of the topic, and # is the last: # and +/a are
+    # valid, so a slash on each side is not the rule
+    assert "#" in errors["invalid_subscribe_topic"]
+    assert not errors["invalid_subscribe_topic"].endswith("/")
+
+    # A port that is typed in is not chosen in the list again
+    assert not errors["serial_exception_errno_2"].endswith(("lista", "list", "listan"))
+
+    # The group is the usual way to the port, not the only one
+    usually = {
+        "nb": "vanligvis",
+        "nn": "vanlegvis",
+        "en": "usually",
+        "sv": "vanligtvis",
+    }
+    assert usually[language] in errors["serial_permission_denied"]
+
+    # The network choice is not taken for a serial port over the network
+    menu = _translations(language)["config"]["step"]["user"]["menu_options"]
+    assert "TCP" in menu["network_connection"]
+
+
+def test_nynorsk_uses_a_infinitive_and_vert() -> None:
+    """Nynorsk uses a-infinitive and the passive with vert.
+
+    No kople, vere, blir or bruker, and not the Bokmål word Tidsavbrudd. The
+    titles are nouns, as the a-infinitive Kopla til would read as an order.
+    """
+    text = json.dumps(_translations("nn"), ensure_ascii=False)
+
+    assert not re.findall(r"\b(?:[Kk]ople|vere|blir|bruker|Tidsavbrudd)\b", text)
+    steps = _translations("nn")["config"]["step"].values()
+    assert not [step["title"] for step in steps if step["title"].startswith("Kopla")]
+
+
+def test_swedish_names_the_oss_chip_by_its_name() -> None:
+    """OSS-brikken is a name, not a word to translate."""
+    advanced = _translations("sv")["config"]["step"]["serial_connection"]["sections"]
+    baudrate = advanced["advanced"]["data_description"]["baudrate"]
+
+    assert "OSS-brikken" in baudrate
+
+
+def test_swedish_mqtt_title_is_swedish() -> None:
+    """The Swedish verb is prenumerera, and topics are ämnen."""
+    title = _translations("sv")["config"]["step"]["hass_mqtt_connection"]["title"]
+
+    assert title == "Prenumerera på MQTT-ämnen"
+
+
+@pytest.mark.parametrize(
+    ("readme", "language", "section"),
+    [
+        ("README.md", "nb", "URL-typen må passe"),
+        ("README.en.md", "en", "The URL type must match"),
+    ],
+)
+def test_readme_quotes_the_errors_as_the_setup_shows_them(
+    readme: str, language: str, section: str
+) -> None:
+    """The README quotes the beginning of the errors of a wrong ser2net URL type."""
+    text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
+    errors = _error_texts(language)
+    quoted = re.findall(r'[«"]([^»"]+)[»"]', text.split(section)[1])
+
+    assert errors["cannot_connect"].startswith(quoted[0])
+    assert errors["timeout_read_messages"].startswith(quoted[1])
+
+
+@pytest.mark.parametrize(
+    ("readme", "language"), [("README.md", "nb"), ("README.en.md", "en")]
+)
+def test_readme_names_the_menu_options_as_the_setup_shows_them(
+    readme: str, language: str
+) -> None:
+    """The README tells which choices the menu has, with their names."""
+    text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
+    menu = _translations(language)["config"]["step"]["user"]["menu_options"]
+
+    for name in menu.values():
+        assert f"«{name}»" in text or f'"{name}"' in text, name
+
+
+@pytest.mark.usefixtures("mock_meter_connection", "skip_entry_setup")
+async def test_a_meter_with_an_ignored_entry_can_be_added_by_hand(
+    hass: HomeAssistant,
+) -> None:
+    """An ignored entry of the meter does not stop adding it by hand."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        source=SOURCE_IGNORE,
+        unique_id="kaifa-ma304h3e-7359992890941742",
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {
+            CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value,
+            CONF_CONNECTION_CONFIG: {},
+        },
+        {CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value, CONF_CONNECTION_CONFIG: {}},
+        {CONF_CONNECTION_TYPE: ConnectionType.MQTT.value, CONF_CONNECTION_CONFIG: {}},
+        {CONF_CONNECTION_TYPE: "unknown", CONF_CONNECTION_CONFIG: {}},
+        {CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value, CONF_CONNECTION_CONFIG: 1},
+    ],
+    ids=["network", "serial", "mqtt", "unknown-type", "not-a-mapping"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_abort_for_the_same_meter_in_an_entry_with_a_broken_connection(
+    hass: HomeAssistant, data: dict[str, Any]
+) -> None:
+    """A connection that cannot be read is shown as ?, not as None or a part."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title="Kaifa",
+        unique_id="kaifa-ma304h3e-7359992890941742",
+        data=data,
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["reason"] == "already_configured"
+    assert result["description_placeholders"]["connection"] == "?"
+
+
+def test_an_ipv6_host_is_shown_in_brackets() -> None:
+    """The port can then be told apart from the address."""
+    config = {CONF_TCP_HOST: "2001:db8::1", CONF_TCP_PORT: 3001}
+
+    assert config_flow._connection_name(config) == "[2001:db8::1]:3001"  # noqa: SLF001
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_abort_shows_the_connection_of_the_type_of_the_entry(
+    hass: HomeAssistant,
+) -> None:
+    """A field of another type left in a stored entry is not shown, nor read."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title="Kaifa",
+        unique_id="kaifa-ma304h3e-7359992890941742",
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.NETWORK.value,
+            CONF_CONNECTION_CONFIG: {
+                CONF_TCP_HOST: "192.0.2.10",
+                CONF_TCP_PORT: 3001,
+                CONF_MQTT_TOPICS: 5,
+            },
+        },
+    ).add_to_hass(hass)
+
+    result = await _async_network_flow(hass, KAIFA_LONG)
+
+    assert result["reason"] == "already_configured"
+    assert result["description_placeholders"]["connection"] == "`192.0.2.10:3001`"
+
+
+def test_a_connection_with_backticks_is_shown_as_code() -> None:
+    """A backtick in a topic or port does not end the code of the markdown.
+
+    The code is in as many backticks as one more than the longest run in it.
+    """
+    shown = config_flow._shown_connection(  # noqa: SLF001
+        {CONF_MQTT_TOPICS: "han/a`b,han/``c"}
+    )
+
+    assert shown == "MQTT ``han/a`b``, ```han/``c```"
+
+
+def test_a_title_is_shown_as_it_is_and_not_as_markdown() -> None:
+    """A title such as Måler *vest* is not shown in italics."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Måler *vest* [a](b) <i>_x_ `y` \\",
+        unique_id="x",
+        data={
+            CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
+            CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
+        },
+    )
+
+    title = config_flow._entry_placeholders(entry)["title"]  # noqa: SLF001
+
+    assert title == "Måler \\*vest\\* \\[a\\](b) \\<i\\>\\_x\\_ \\`y\\` \\\\"

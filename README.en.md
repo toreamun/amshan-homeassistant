@@ -33,11 +33,11 @@ A Tibber Pulse can pack several meter messages into one MQTT message. Such messa
 
 ## Setup
 
-Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose a serial port, a network (TCP/IP) connection, or MQTT topics.
+Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose "USB adapter or serial port", "Network (TCP)" or "MQTT".
 
-Setup waits for a message from the meter to find its manufacturer, type, and id. Some meters, such as Kaifa, first send a short list without the meter id; setup then waits up to 12 seconds more for a list with it. A P1 meter is set up from its first telegram. A meter that does not send its id gets no unique id, and can only be added on a serial port, host and port, or set of MQTT topics that no other entry uses, and no other meter can then be added there.
+Setup waits for a message from the meter to find its manufacturer, type, and ID. Some meters, such as Kaifa, first send a short list without the meter ID; setup then waits up to 12 seconds more for a list with it. While the meter is read, setup shows what it is doing. If no readable data comes, an error is shown, at the latest after a little over a minute; see [Feilsøking](https://github.com/toreamun/amshan-homeassistant/wiki/Feils%C3%B8king) on the wiki (in Norwegian). A P1 meter is set up from its first telegram. A meter that does not send its ID gets no unique ID, and can only be added on a serial port, host and port, or set of MQTT topics that no other entry uses, and no other meter can then be added there. Setup then tells which entry uses the connection.
 
-On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. The default parity is even (E). If no data comes with an M-BUS adapter, try none (N) or odd (O), as meters and adapters vary. P1 uses no parity (N).
+On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. The default parity is even (E). If no data comes with an M-Bus adapter, try none (N) or odd (O), as meters and adapters vary. P1 uses no parity (N).
 
 If the integration has an old device that is no longer in use, such as "Aidon None" from an older version, you can remove it with "Remove device" in the menu of the "Device info" card on the device page. If it is rejected, wait until the sensors of the meter have values, and try again. The device of the meter in use cannot be removed this way; it is removed with its entry.
 
@@ -83,7 +83,7 @@ Open the Energy panel and choose "Energy configuration" (or go to `/config/energ
 | Energy imported from grid | `sensor.<manufacturer>_active_energy_import_estimated` | `sensor.<manufacturer>_active_power_import_total` |
 | Energy exported to grid (if you produce power) | `sensor.<manufacturer>_active_energy_export_estimated` | `sensor.<manufacturer>_active_power_export_total` |
 
-`<manufacturer>` is the meter manufacturer in lower case, for example `sensor.aidon_active_energy_import_estimated`, `sensor.kaifa_…` or `sensor.kamstrup_…`. If you have more meters from the same manufacturer, or have changed the entity id, the entity settings show the right id. Do not use both at once, as the energy would then be counted twice. Set the price in the energy dashboard; the integration does not calculate cost.
+`<manufacturer>` is the meter manufacturer in lower case, for example `sensor.aidon_active_energy_import_estimated`, `sensor.kaifa_…` or `sensor.kamstrup_…`. If you have more meters from the same manufacturer, or have changed the entity ID, the entity settings show the right ID. Do not use both at once, as the energy would then be counted twice. Set the price in the energy dashboard; the integration does not calculate cost.
 
 To see the power in real time in the energy dashboard, choose «Two sensors» under «Power measurement» in the same dialog, and fill in:
 
@@ -116,7 +116,7 @@ The integration locks the serial port for as long as it is connected. On Linux a
 
 Only one program should read from the port. When two programs read from the same serial port, each of them gets only parts of the data stream. If the reader is connected to another computer, [ser2net](https://github.com/cminyard/ser2net), for example, can make the port available over the network, and the integration connects over TCP/IP. With the network connection type, ser2net must use raw TCP (`accepter: tcp,PORT`).
 
-The integration opens serial ports with [serialx](https://github.com/puddly/serialx). The serial device name can also be a URL: `rfc2217://HOST:PORT` for a port shared with RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` in ser2net), and `socket://HOST:PORT` or `tcp://HOST:PORT` for raw TCP. With RFC 2217, the baud rate, data bits, parity and stop bits are set in Home Assistant; with raw TCP, they are set in ser2net. The URL type must match the setup of ser2net: `rfc2217://` to raw TCP gives "Failed to connect", and `socket://` or `tcp://` to RFC 2217 gives "Timeout reading data".
+The integration opens serial ports with [serialx](https://github.com/puddly/serialx). The serial device name can also be a URL: `rfc2217://HOST:PORT` for a port shared with RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` in ser2net), and `socket://HOST:PORT` or `tcp://HOST:PORT` for raw TCP. With RFC 2217, the baud rate, data bits, parity and stop bits are set in Home Assistant; with raw TCP, they are set in ser2net. The URL type must match the setup of ser2net: `rfc2217://` to raw TCP gives "Could not connect", and `socket://` or `tcp://` to RFC 2217 gives "No readable data came from the meter".
 
 The URL types of pyserial that serialx does not have, such as `hwgrep://` and `spy://`, are no longer supported. **When upgrading:** an entry set up with such a URL no longer connects. Remove the entry and set the meter up again with the device name, on Linux the one under `/dev/serial/by-id/`.
 
@@ -124,7 +124,7 @@ If another program has locked the port, the integration tries to connect again, 
 
 ## Remote serial device
 
-If your device is connected to a Linux host, [ser2net](https://github.com/cminyard/ser2net) can make it available over TCP/IP. This ser2net YAML configuration (`/etc/ser2net.yaml`) makes a serial M-BUS device with 2400 baud, 8 data bits, even parity, and 1 stop bit (8E1) available on TCP port 3001. With `kickolduser`, a new connection replaces the old one:
+If your device is connected to a Linux host, [ser2net](https://github.com/cminyard/ser2net) can make it available over TCP/IP. This ser2net YAML configuration (`/etc/ser2net.yaml`) makes a serial M-Bus device with 2400 baud, 8 data bits, even parity, and 1 stop bit (8E1) available on TCP port 3001. With `kickolduser`, a new connection replaces the old one:
 
 ```yaml
 connection: &han

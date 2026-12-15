@@ -1,34 +1,37 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Enheten er allerede konfigurert"
+      "already_configured": "Denne måleren er allerede satt opp som «{title}» på {connection}.",
+      "connection_in_use": "«{title}» bruker allerede {connection}.\nDen oppføringen har ingen måler-ID, så tilkoblingen kan ikke deles med en annen oppføring.",
+      "meter_needs_own_connection": "Fant ingen måler-ID i dataene fra måleren, og «{title}» bruker allerede {connection}.\nEn måler uten måler-ID må ha en tilkobling for seg selv."
     },
     "error": {
-      "cannot_connect": "Kunne ikke koble til, vennligst prøv igjen",
-      "timeout_connect": "Tidsavbrudd ved tilkobling",
-      "timeout_read_messages": "Tidsavbrudd ved lesing av data",
-      "serial_exception_general": "Kunne ikke åpne serieport. Se logg for mer informasjon",
-      "serial_exception_errno_2": "Kunne ikke finne serieport",
-      "serial_permission_denied": "Home Assistant har ikke tilgang til serieporten. I en container må enheten gis til containeren. Kjører Home Assistant rett på Linux, må brukeren som kjører Home Assistant, ha tilgang til porten, vanligvis ved å være med i gruppa som eier den (ofte dialout)",
-      "serial_port_in_use": "Serieporten er i bruk av et annet program eller av en annen oppføring i denne integrasjonen. Bare én kan lese fra porten: stopp det andre programmet, eller fjern den andre oppføringen",
-      "serial_unsupported_url": "Serieporten er verken et enhetsnavn eller en URL av en type som støttes. Bruk et enhetsnavn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT",
-      "unknown": "Ukjent feil",
-      "host_check": "Må være et gyldig DNS-navn eller en IP-adresse",
-      "voluptuous_host": "Må være et gyldig DNS-navn eller en IP-adresse, uten port (porten har eget felt)",
-      "voluptuous_port": "Må være et gyldig portnummer (mellom 1 og 65535)",
-      "voluptuous_baudrate": "Må være en baudrate fra 50 til 4000000",
+      "cannot_connect": "Kunne ikke koble til. Sjekk adressen, at enheten er på, og at ikke et annet program er koblet til den. Prøv så igjen",
+      "timeout_connect": "Fikk ikke kontakt innen 10 sekunder. Sjekk at enheten er på og kan nås, og prøv igjen",
+      "timeout_read_messages": "Fikk ingen data fra måleren som kunne leses. Sjekk at leseren er koblet til HAN-porten, og at nettselskapet har åpnet porten. Serieport: prøv en annen paritet eller baudrate under Avansert. Nettverk: sjekk dem i enheten. MQTT: sjekk emnene, og at leseren sender rådata, ikke JSON",
+      "serial_exception_general": "Kunne ikke åpne serieporten. Se loggen for mer informasjon",
+      "serial_exception_errno_2": "Fant ikke serieporten. Sjekk at adapteren er koblet til, og velg den i lista eller sjekk navnet som ble skrevet inn",
+      "serial_permission_denied": "Home Assistant har ikke tilgang til serieporten. I en container må enheten gjøres tilgjengelig i containeren. Kjører Home Assistant rett på Linux, må brukeren som kjører Home Assistant, ha tilgang til porten, vanligvis ved å være med i gruppa som eier den (ofte dialout)",
+      "serial_port_in_use": "Serieporten er i bruk av et annet program eller av en annen oppføring i denne integrasjonen. Er måleren allerede satt opp, trenger du ikke gjøre noe mer. Ellers: stopp det andre programmet, eller slett eller deaktiver den andre oppføringen",
+      "serial_unsupported_url": "Serieporten er verken et enhetsnavn eller en URL av en type som støttes. Bruk et enhetsnavn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT. En ESPHome-serieproxy velges i lista",
+      "serial_port_not_released": "Måleren ble lest, men serieporten ble ikke frigitt i tide. Prøv igjen om litt",
+      "unknown": "Uventet feil. Se loggen for mer informasjon",
+      "host_check": "Fant ikke verten. Sjekk navnet, eller bruk IP-adressen",
+      "voluptuous_host": "Må være et gyldig vertsnavn eller en IP-adresse, uten port (porten har eget felt)",
+      "voluptuous_port": "Må være et helt tall fra 1 til 65535",
+      "voluptuous_baudrate": "Baudraten må være et helt tall fra 50 til 4000000",
       "voluptuous_serial_port": "Må være et enhetsnavn som /dev/serial/by-id/…, eller en URL som socket://VERT:PORT",
       "voluptuous_mqtt_topics": "Må være ett eller flere MQTT-emner",
-      "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert",
-      "invalid_subscribe_topic": "Ugyldig emnenavn"
+      "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert, og send skjemaet på nytt",
+      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjøre et helt nivå i emnet, og # må stå sist"
     },
     "step": {
       "read_meter": {
-        "title": "Leser strømmåleren"
+        "title": "Lesing av strømmåleren"
       },
       "network_connection": {
         "title": "Koble til nettverksenhet",
-        "description": "Vert og port for en enhet som sender dataene fra måleren over TCP, som ser2net eller en ESPHome stream server. Baudrate og paritet stilles inn i den enheten. Den slipper ofte inn én klient om gangen, så et annet program som leser samme port, kan stoppe avlesningene. Har du en URL som rfc2217://, velger du «USB-adapter eller serieport» i menyen.",
+        "description": "Vert og port for en enhet eller et program som sender dataene fra måleren over TCP, som ser2net eller en ESPHome stream server. Baudrate og paritet stilles inn der.\nOfte kan bare én klient være koblet til om gangen. Et annet program som leser samme port, kan da hindre Home Assistant i å få data.\nHar du en URL som `rfc2217://`, velger du «USB-adapter eller serieport» i menyen.",
         "data": {
           "host": "Vert",
           "port": "Port"
@@ -49,7 +52,7 @@
         "sections": {
           "advanced": {
             "name": "Avansert",
-            "description": "Standardverdiene er valgt for en M-Bus-adapter på HAN-porten. De gjelder USB-adaptere, RFC 2217 og ESPHome-serieproxy. For ser2net stilles de inn i ser2net.",
+            "description": "Standardverdiene passer for en M-Bus-adapter på HAN-porten. De brukes for USB-adaptere, rfc2217:// og ESPHome-serieproxy. For socket:// og tcp:// stilles de inn i enheten i andre enden, for eksempel ser2net.",
             "data": {
               "baudrate": "Baudrate",
               "parity": "Paritet",
@@ -67,8 +70,8 @@
         }
       },
       "hass_mqtt_connection": {
-        "title": "Abonner på MQTT emne(r)",
-        "description": "Emner der en leser publiserer rådataene fra måleren, som Tibber Pulse. Brukernavn og passord til megleren settes i MQTT-integrasjonen.",
+        "title": "Abonner på MQTT-emner",
+        "description": "Emner der en leser, som Tibber Pulse, publiserer rådataene fra måleren, ikke JSON.\nBrukernavn og passord til megleren settes i MQTT-integrasjonen.",
         "data": {
           "mqtt_topics": "MQTT-emner"
         },
@@ -80,7 +83,7 @@
         "title": "Velg hvordan måleren er koblet til",
         "menu_options": {
           "serial_connection": "USB-adapter eller serieport",
-          "network_connection": "Nettverk",
+          "network_connection": "Nettverk (TCP)",
           "hass_mqtt_connection": "MQTT"
         },
         "menu_option_descriptions": {
@@ -92,8 +95,8 @@
     },
     "progress": {
       "connect": "Kobler til {connection}.",
-      "wait_for_data": "Venter på data fra strømmåleren på {connection}.",
-      "wait_for_meter_id": "Fikk data fra strømmåleren ({meter}). Ser etter måler-ID-en."
+      "wait_for_data": "Venter på data fra strømmåleren på {connection}.\nUten data gir oppsettet opp etter drøyt ett minutt.",
+      "wait_for_meter_id": "Fikk data fra strømmåleren ({meter}).\nSer etter måler-ID-en."
     }
   },
   "options": {

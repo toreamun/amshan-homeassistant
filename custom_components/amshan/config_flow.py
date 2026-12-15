@@ -7,6 +7,7 @@ from ipaddress import ip_address
 import logging
 import math
 import os
+import re
 import socket
 from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, override
 from urllib.parse import SplitResult, urlsplit
@@ -193,8 +194,15 @@ VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2 = "serial_exception_errno_2"
 VALIDATION_ERROR_SERIAL_PERMISSION_DENIED = "serial_permission_denied"
 VALIDATION_ERROR_SERIAL_PORT_IN_USE = "serial_port_in_use"
 VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL = "serial_unsupported_url"
+VALIDATION_ERROR_SERIAL_PORT_NOT_RELEASED = "serial_port_not_released"
 VALIDATION_ERROR_MQTT_NOT_AVAILAVLE = "mqtt_not_available"
 VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC = "invalid_subscribe_topic"
+
+# Reasons for ending the flow. Each text names the title and connection of the
+# entry in the way
+ABORT_ALREADY_CONFIGURED = "already_configured"
+ABORT_CONNECTION_IN_USE = "connection_in_use"
+ABORT_METER_NEEDS_OWN_CONNECTION = "meter_needs_own_connection"
 
 
 class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -327,13 +335,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # A connection of an entry without a unique id is that entry's alone,
             # whatever meter would be read. It is not tried, as a try could take
             # the connection from the entry: ser2net takes one client by default.
-            if any(
-                entry.unique_id is None
-                for entry in await self._async_entries_on_connection(
-                    connection_type, config
-                )
+            if entry := _without_unique_id(
+                await self._async_entries_on_connection(connection_type, config)
             ):
-                return self.async_abort(reason="already_configured")
+                return self._abort_for(ABORT_CONNECTION_IN_USE, entry)
 
             await self._validator.async_check_connection_input(
                 self.hass, connection_type, config
@@ -385,9 +390,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # As when Home Assistant stops while the flow lives
             _LOGGER.warning(
                 "Reading the meter on %s was cancelled",
-                ConfigFlowValidation.first_phase(
-                    self._connection_type, self._config
-                ).placeholders["connection"],
+                _connection_name(self._config),
             )
             self._validator.errors = {VALIDATION_ERROR_BASE: VALIDATION_ERROR_UNKNOWN}
             return self.async_show_progress_done(next_step_id=self._form_step)
@@ -420,9 +423,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception as ex:
             # Shown in the form, as the flow would otherwise wait for this task
             # forever. The name is the port, host or topics, without secrets.
-            name = ConfigFlowValidation.first_phase(
-                self._connection_type, self._config
-            ).placeholders["connection"]
+            name = _connection_name(self._config)
             if _has_secrets(self._config):
                 # No traceback: the text of the error can have the URL with the
                 # secrets in it
@@ -465,14 +466,19 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # a meter id can share a connection, as it can carry several meters.
         on_connection = await self._async_entries_on_connection(connection_type, config)
         if meter_info.unique_id:
-            await self.async_set_unique_id(meter_info.unique_id)
-            self._abort_if_unique_id_configured()
+            entry = await self.async_set_unique_id(meter_info.unique_id)
+            # The check of Home Assistant, not one of the entry returned: it lets a
+            # meter whose entry is ignored be added by hand
+            self._abort_if_unique_id_configured(
+                error=ABORT_ALREADY_CONFIGURED,
+                description_placeholders=_entry_placeholders(entry) if entry else None,
+            )
 
-            # Checked again, for an entry made while the meter was read
-            if any(entry.unique_id is None for entry in on_connection):
-                return self.async_abort(reason="already_configured")
-        elif on_connection:
-            return self.async_abort(reason="already_configured")
+        # Checked again, for an entry made while the meter was read
+        if entry := _without_unique_id(on_connection):
+            return self._abort_for(ABORT_CONNECTION_IN_USE, entry)
+        if not meter_info.unique_id and on_connection:
+            return self._abort_for(ABORT_METER_NEEDS_OWN_CONNECTION, on_connection[0])
 
         return self.async_create_entry(
             title=f"{meter_info.name} ({connection_type.name.lower()})",
@@ -521,6 +527,14 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             key = _by_device_file(key, device_files)
             entries = [(e, _by_device_file(k, device_files)) for e, k in entries]
         return [entry for entry, entry_key in entries if entry_key == key]
+
+    def _abort_for(
+        self, reason: str, entry: config_entries.ConfigEntry
+    ) -> ConfigFlowResult:
+        """Abort, telling the entry in the way and its connection."""
+        return self.async_abort(
+            reason=reason, description_placeholders=_entry_placeholders(entry)
+        )
 
     def _is_mqtt_available(self) -> bool:
         return mqtt.DOMAIN in self.hass.config.components
@@ -782,14 +796,87 @@ def _connection_error(ex: Exception, config: Mapping[str, Any]) -> str:  # noqa:
 
 
 def _connection_name(config: Mapping[str, Any]) -> str:
-    """Return the port or host of the connection, without secrets.
+    """Return the topics, the host and port, or the serial port, without secrets.
 
-    It is shown in the log, and in the progress of the config flow.
+    It is shown in the log, and by _shown_connection in the config flow.
     """
+    if CONF_MQTT_TOPICS in config:
+        return ", ".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
     if CONF_TCP_HOST in config:
-        return f"{config[CONF_TCP_HOST]}:{config.get(CONF_TCP_PORT)}"
+        host = str(config[CONF_TCP_HOST])
+        # An IPv6 address in brackets, so that the port can be told apart
+        if ":" in host:
+            host = f"[{host}]"
+        return f"{host}:{config.get(CONF_TCP_PORT)}"
     # A serial port URL can have a key or a password, such as esphome://
     return redact_serial_port(str(config.get(CONF_SERIAL_PORT)))
+
+
+_CONNECTION_FIELDS = {
+    ConnectionType.SERIAL: (CONF_SERIAL_PORT,),
+    ConnectionType.NETWORK: (CONF_TCP_HOST, CONF_TCP_PORT),
+    ConnectionType.MQTT: (CONF_MQTT_TOPICS,),
+}
+
+
+def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
+    """Return the title and connection of an entry, for the text of an abort.
+
+    An entry whose connection cannot be read is found only by its unique id, and
+    its connection is shown as ?.
+    """
+    if _entry_connection_key(entry) is None:
+        return {"title": entry.title, "connection": "?"}
+
+    connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
+    config = entry.data[CONF_CONNECTION_CONFIG]
+
+    # Only the fields of its type, as those are the ones that are read
+    fields = {
+        key: config[key] for key in _CONNECTION_FIELDS[connection_type] if key in config
+    }
+    return {
+        "title": _markdown_text(entry.title),
+        "connection": _shown_connection(fields),
+    }
+
+
+def _shown_connection(config: Mapping[str, Any]) -> str:
+    """Return the connection as the progress and aborts show it, as markdown.
+
+    As code, and topics are said to be MQTT, a word that is the same in each
+    language, so that a topic is not taken for a port.
+    """
+    if CONF_MQTT_TOPICS in config:
+        topics = mqtt_topics(config[CONF_MQTT_TOPICS])
+        return "MQTT " + ", ".join(_markdown_code(topic) for topic in topics)
+    return _markdown_code(_connection_name(config))
+
+
+def _markdown_code(text: str) -> str:
+    """Return the text as code in markdown, also when it has backticks.
+
+    The code is in one backtick more than the longest run in it, and has a blank
+    on each side when it begins or ends with one, as markdown removes those.
+    """
+    ticks = "`" * (max(map(len, re.findall("`+", text)), default=0) + 1)
+    blank = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{ticks}{blank}{text}{blank}{ticks}"
+
+
+def _markdown_text(text: str) -> str:
+    """Return the text with a backslash before what markdown would format."""
+    return re.sub(r"([\\`*_\[\]<>~])", r"\\\1", text)
+
+
+def _without_unique_id(
+    entries: list[config_entries.ConfigEntry],
+) -> config_entries.ConfigEntry | None:
+    """Return the first entry without a unique id, or None.
+
+    The connection of such an entry is its own.
+    """
+    return next((entry for entry in entries if entry.unique_id is None), None)
 
 
 def _has_secrets(config: Mapping[str, Any]) -> bool:
@@ -870,9 +957,10 @@ class ConfigFlowValidation:
 
         MQTT has no connection of its own to make, so it begins waiting for data.
         """
+        connection = _shown_connection(config)
         if connection_type == ConnectionType.MQTT:
-            return _wait_for_data(", ".join(mqtt_topics(config[CONF_MQTT_TOPICS])))
-        return Phase("connect", {"connection": _connection_name(config)})
+            return _wait_for_data(connection)
+        return Phase("connect", {"connection": connection})
 
     def _phase(self, phase: Phase) -> None:
         if self._on_phase is not None:
@@ -1013,7 +1101,7 @@ class ConfigFlowValidation:
         meter_info = None
         closed = False
         try:
-            self._phase(_wait_for_data(name))
+            self._phase(_wait_for_data(_shown_connection(user_input)))
             meter_info = await self._async_read_meter_info(
                 measure_queue, f"HAN-port {name}"
             )
@@ -1046,7 +1134,7 @@ class ConfigFlowValidation:
             MAX_CLOSE_WAIT_TIME,
         )
         if meter_info is not None:
-            self._set_base_error(VALIDATION_ERROR_CONNECT)
+            self._set_base_error(VALIDATION_ERROR_SERIAL_PORT_NOT_RELEASED)
         return None
 
     async def _async_validate_mqtt_connection(

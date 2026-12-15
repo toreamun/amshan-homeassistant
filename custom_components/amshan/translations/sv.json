@@ -1,26 +1,29 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Enheten är redan konfigurerad"
+            "already_configured": "Den här mätaren är redan konfigurerad som ”{title}” på {connection}.",
+            "connection_in_use": "”{title}” använder redan {connection}.\nDen posten har inget mätar-ID, så anslutningen kan inte delas med en annan post.",
+            "meter_needs_own_connection": "Inget mätar-ID hittades i data från mätaren, och ”{title}” använder redan {connection}.\nEn mätare utan mätar-ID måste ha en egen anslutning."
         },
         "error": {
-            "cannot_connect": "Kunde inte ansluta, försök igen senare",
-            "timeout_connect": "Anslutningen tog för lång tid",
-            "timeout_read_messages": "Utläsning av data tog för lång tid",
+            "cannot_connect": "Kunde inte ansluta. Kontrollera adressen, att enheten är på och att inget annat program är anslutet till den. Försök sedan igen",
+            "timeout_connect": "Ingen anslutning inom 10 sekunder. Kontrollera att enheten är på och kan nås, och försök igen",
+            "timeout_read_messages": "Ingen läsbar data kom från mätaren. Kontrollera att läsaren är ansluten till HAN-porten och att porten är aktiverad. Serieport: prova en annan paritet eller baudhastighet under Avancerat. Nätverk: kontrollera dem i enheten. MQTT: kontrollera ämnena och att läsaren skickar rådata, inte JSON",
             "serial_exception_general": "Kunde inte upprätta kontakt med serieporten. Se loggen för mer information",
-            "serial_exception_errno_2": "Seriell enhet hittades inte",
+            "serial_exception_errno_2": "Serieporten hittades inte. Kontrollera att adaptern är ansluten och välj den i listan eller kontrollera namnet som angavs",
             "serial_permission_denied": "Home Assistant har inte åtkomst till serieporten. I en container måste enheten göras tillgänglig för containern. Körs Home Assistant direkt på Linux måste användaren som kör Home Assistant ha åtkomst till porten, vanligtvis genom att vara medlem i gruppen som äger den (ofta dialout)",
-            "serial_port_in_use": "Serieporten används av ett annat program eller av en annan post i den här integrationen. Bara en kan läsa från porten: stoppa det andra programmet, eller ta bort den andra posten",
-            "serial_unsupported_url": "Serieporten är varken ett enhetsnamn eller en URL av en typ som stöds. Använd ett enhetsnamn som /dev/serial/by-id/…, eller rfc2217://VÄRD:PORT, socket://VÄRD:PORT eller tcp://VÄRD:PORT",
-            "unknown": "Oväntat fel",
-            "host_check": "Måste vara ett giltigt värdnamn eller IP-adress",
-            "voluptuous_host": "Måste vara ett giltigt värdnamn eller IP-adress, utan port (porten har ett eget fält)",
-            "voluptuous_port": "Måste vara ett giltigt portnummer (mellan 1 och 65535)",
-            "voluptuous_baudrate": "Måste vara en baudhastighet från 50 till 4000000",
+            "serial_port_in_use": "Serieporten används av ett annat program eller av en annan post i den här integrationen. Är mätaren redan konfigurerad behöver du inte göra något mer. Annars: stoppa det andra programmet, eller ta bort eller inaktivera den andra posten",
+            "serial_unsupported_url": "Serieporten är varken ett enhetsnamn eller en URL av en typ som stöds. Använd ett enhetsnamn som /dev/serial/by-id/…, eller rfc2217://VÄRD:PORT, socket://VÄRD:PORT eller tcp://VÄRD:PORT. En ESPHome-serieproxy väljs i listan",
+            "serial_port_not_released": "Mätaren lästes, men serieporten släpptes inte i tid. Försök igen om en stund",
+            "unknown": "Oväntat fel. Se loggen för mer information",
+            "host_check": "Värden hittades inte. Kontrollera namnet, eller använd IP-adressen",
+            "voluptuous_host": "Måste vara ett giltigt värdnamn eller en IP-adress, utan port (porten har ett eget fält)",
+            "voluptuous_port": "Måste vara ett heltal från 1 till 65535",
+            "voluptuous_baudrate": "Baudhastigheten måste vara ett heltal från 50 till 4000000",
             "voluptuous_serial_port": "Måste vara ett enhetsnamn som /dev/serial/by-id/…, eller en URL som socket://VÄRD:PORT",
             "voluptuous_mqtt_topics": "Måste vara ett eller flera MQTT-ämnen",
-            "mqtt_not_available": "Kontrollera att MQTT-integrationen är konfigurerad och aktiverad",
-            "invalid_subscribe_topic": "Ogiltigt ämnesnamn"
+            "mqtt_not_available": "Kontrollera att MQTT-integrationen är konfigurerad och aktiverad, och skicka formuläret igen",
+            "invalid_subscribe_topic": "Ogiltigt MQTT-ämne. + och # måste utgöra en hel nivå i ämnet, och # måste stå sist"
         },
         "step": {
             "read_meter": {
@@ -28,7 +31,7 @@
             },
             "network_connection": {
                 "title": "Anslut till nätverksenhet",
-                "description": "Värd och port för en enhet som skickar data från mätaren över TCP, som ser2net eller en ESPHome stream server. Baudhastighet och paritet ställs in i den enheten. Den släpper ofta bara in en klient åt gången, så ett annat program som läser samma port kan stoppa avläsningarna. För en URL som rfc2217://, välj ”USB-adapter eller serieport” i menyn.",
+                "description": "Värd och port för en enhet eller ett program som skickar data från mätaren över TCP, som ser2net eller en ESPHome stream server. Baudhastighet och paritet ställs in där.\nOfta kan bara en klient vara ansluten åt gången. Ett annat program som läser samma port kan då hindra Home Assistant från att få data.\nFör en URL som `rfc2217://`, välj ”USB-adapter eller serieport” i menyn.",
                 "data": {
                     "host": "Värd",
                     "port": "Port"
@@ -49,7 +52,7 @@
                 "sections": {
                     "advanced": {
                         "name": "Avancerat",
-                        "description": "Standardvärdena är valda för en M-Bus-adapter på HAN-porten. De gäller USB-adaptrar, RFC 2217 och ESPHome-serieproxy. För ser2net ställs de in i ser2net.",
+                        "description": "Standardvärdena passar en M-Bus-adapter på HAN-porten. De används för USB-adaptrar, rfc2217:// och ESPHome-serieproxy. För socket:// och tcp:// ställs de in i enheten i andra änden, till exempel ser2net.",
                         "data": {
                             "baudrate": "Baudhastighet",
                             "parity": "Paritet",
@@ -60,15 +63,15 @@
                             "dsrdtr": "Hårdvaruflödeskontroll (DSR/DTR)"
                         },
                         "data_description": {
-                            "baudrate": "2400 för en M-Bus-adapter på HAN-porten, 115200 för P1 och läsare som OSS-kretsen. Du kan också skriva ett annat värde.",
+                            "baudrate": "2400 för en M-Bus-adapter på HAN-porten, 115200 för P1 och läsare som OSS-brikken. Du kan också skriva ett annat värde.",
                             "parity": "Prova jämn (E) för en M-Bus-adapter på HAN-porten. Kommer det ingen data, prova ingen (N) eller udda (O), eftersom mätare och adaptrar varierar. P1 använder ingen (N)."
                         }
                     }
                 }
             },
             "hass_mqtt_connection": {
-                "title": "Prenumera på MQTT topic(s)",
-                "description": "Ämnen där en läsare publicerar rådata från mätaren, som Tibber Pulse. Användarnamn och lösenord till brokern anges i MQTT-integrationen.",
+                "title": "Prenumerera på MQTT-ämnen",
+                "description": "Ämnen där en läsare, som Tibber Pulse, publicerar rådata från mätaren, inte JSON.\nAnvändarnamn och lösenord till brokern anges i MQTT-integrationen.",
                 "data": {
                     "mqtt_topics": "MQTT-ämnen"
                 },
@@ -80,7 +83,7 @@
                 "title": "Välj hur mätaren är ansluten",
                 "menu_options": {
                     "serial_connection": "USB-adapter eller serieport",
-                    "network_connection": "Nätverk",
+                    "network_connection": "Nätverk (TCP)",
                     "hass_mqtt_connection": "MQTT"
                 },
                 "menu_option_descriptions": {
@@ -92,8 +95,8 @@
         },
         "progress": {
             "connect": "Ansluter till {connection}.",
-            "wait_for_data": "Väntar på data från elmätaren på {connection}.",
-            "wait_for_meter_id": "Fick data från elmätaren ({meter}). Letar efter mätar-ID:t."
+            "wait_for_data": "Väntar på data från elmätaren på {connection}.\nUtan data ger installationen upp efter drygt en minut.",
+            "wait_for_meter_id": "Fick data från elmätaren ({meter}).\nLetar efter mätar-ID:t."
         }
     },
     "options": {
