@@ -132,10 +132,11 @@ MQTT_SCHEMA = probatio.Schema(
 )
 
 # Byte size and stop bits are text, as a dropdown has text options. _stored_form
-# stores them as numbers, as before.
+# stores them as numbers, as before. The parity is in lower case, as the options
+# of a dropdown are keys of its texts, and stored in upper case, as before.
 _SERIAL_DEFAULTS: dict[str, Any] = {
     CONF_SERIAL_BAUDRATE: BAUD_RATES[0],
-    CONF_SERIAL_PARITY: "E",
+    CONF_SERIAL_PARITY: "e",
     CONF_SERIAL_BYTESIZE: "8",
     CONF_SERIAL_STOPBITS: "1",
     CONF_SERIAL_XONXOFF: False,
@@ -161,7 +162,7 @@ SERIAL_SCHEMA = probatio.Schema(
                         BAUD_RATES, custom_value=True
                     ),
                     _with_default(CONF_SERIAL_PARITY): _dropdown(
-                        ["N", "E", "O"], "parity"
+                        ["n", "e", "o"], "parity"
                     ),
                     _with_default(CONF_SERIAL_BYTESIZE): _dropdown(
                         ["5", "6", "7", "8"]
@@ -515,6 +516,7 @@ def _stored_form(
                 config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
             config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
             config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
+            config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
     elif connection_type == ConnectionType.NETWORK:
         # A port with decimals is refused by the validation, not cut to another
         config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
