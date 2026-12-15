@@ -2198,7 +2198,7 @@ async def test_serial_flow_sets_up_a_real_port(
     ):
         # No parity, as it cannot be set on a pseudo terminal
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"port": entered, "advanced": {"parity": "N"}}
+            result["flow_id"], {"port": entered, "advanced": {"parity": "n"}}
         )
         try:
             assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2497,10 +2497,11 @@ async def test_mqtt_flow_sent_again_once_mqtt_is_set_up(
     assert result["data"][CONF_CONNECTION_CONFIG] == {CONF_MQTT_TOPICS: "han/a"}
 
 
-# The form gives the baud rate, byte size and stop bits as text
+# The form gives the baud rate, byte size and stop bits as text, and the parity
+# in lower case
 ADVANCED_DEFAULTS = {
     "baudrate": "2400",
-    "parity": "E",
+    "parity": "e",
     "bytesize": "8",
     "stopbits": "1",
     "xonxoff": False,
@@ -2512,7 +2513,7 @@ ADVANCED_DEFAULTS = {
 # on a pseudo terminal, where parity cannot be set.
 SERIAL_INPUT = {
     "port": "/dev/ttyUSB0",
-    "advanced": {**ADVANCED_DEFAULTS, "parity": "N"},
+    "advanced": {**ADVANCED_DEFAULTS, "parity": "n"},
 }
 
 
@@ -2538,7 +2539,7 @@ async def _async_serial_flow_with_meter(
     [
         ({"port": "/dev/ttyUSB0"}, "E"),
         ({"port": "/dev/ttyUSB0", "advanced": {}}, "E"),
-        ({"port": "/dev/ttyUSB0", "advanced": {"parity": "N"}}, "N"),
+        ({"port": "/dev/ttyUSB0", "advanced": {"parity": "n"}}, "N"),
     ],
     ids=["left-out", "empty", "only-parity"],
 )
@@ -2624,7 +2625,7 @@ async def test_serial_flow_stores_the_advanced_settings_as_before(
     result = await _async_form(hass, "serial_connection")
     advanced = {
         "baudrate": "115200",
-        "parity": "E",
+        "parity": "e",
         "bytesize": "7",
         "stopbits": "1.5",
         "xonxoff": True,
@@ -2702,7 +2703,8 @@ async def test_serial_form_keeps_what_was_entered_after_an_error(
 ) -> None:
     """The form shown again with an error has the port and settings entered."""
     result = await _async_form(hass, "serial_connection")
-    advanced = {**ADVANCED_DEFAULTS, "baudrate": "115200", "parity": "E"}
+    # Not the default parity, so that the form shows what was chosen
+    advanced = {**ADVANCED_DEFAULTS, "baudrate": "115200", "parity": "o"}
     with patch(
         "custom_components.amshan.config_flow.get_connection_factory",
         _fake_connection_factory(None, error=FileNotFoundError(errno.ENOENT, "Gone")),
@@ -2763,8 +2765,34 @@ def test_serial_form_has_texts_for_the_section_and_the_parity(language: str) -> 
 
     assert step["sections"]["advanced"]["description"]
     parity = _translations(language)["selector"]["parity"]["options"]
-    assert sorted(parity) == ["E", "N", "O"]
+    assert sorted(parity) == ["e", "n", "o"]
     assert all(parity.values())
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_each_parity_of_the_form_has_a_text(language: str) -> None:
+    """The options of the parity in the form are the keys of their texts."""
+    section = config_flow.SERIAL_SCHEMA.schema[
+        next(k for k in config_flow.SERIAL_SCHEMA.schema if k == "advanced")
+    ]
+    parity = next(v for k, v in section.schema.schema.items() if k == "parity")
+
+    texts = _translations(language)["selector"]["parity"]["options"]
+    assert sorted(parity.config["options"]) == sorted(texts)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_options_of_the_selectors_have_keys_that_hassfest_takes(language: str) -> None:
+    """The key of an option is lower case, as hassfest checks.
+
+    Hassfest refuses the translations otherwise: «Invalid translation key 'N',
+    need to be [a-z0-9-_]+ and cannot start or end with a hyphen or underscore».
+    """
+    selectors = _translations(language)["selector"]
+
+    keys = [key for s in selectors.values() for key in s.get("options", {})]
+    assert keys
+    assert all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-_]*[a-z0-9])?", key) for key in keys)
 
 
 @pytest.mark.usefixtures("mock_meter_connection")

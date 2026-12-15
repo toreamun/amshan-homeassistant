@@ -230,9 +230,9 @@
   "selector": {
     "parity": {
       "options": {
-        "N": "Ingen (N)",
-        "E": "Partall (E)",
-        "O": "Oddetall (O)"
+        "n": "Ingen (N)",
+        "e": "Partall (E)",
+        "o": "Oddetall (O)"
       }
     }
   }

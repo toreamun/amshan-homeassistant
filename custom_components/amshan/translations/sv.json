@@ -230,9 +230,9 @@
     "selector": {
         "parity": {
             "options": {
-                "N": "Ingen (N)",
-                "E": "Jämn (E)",
-                "O": "Udda (O)"
+                "n": "Ingen (N)",
+                "e": "Jämn (E)",
+                "o": "Udda (O)"
             }
         }
     }
