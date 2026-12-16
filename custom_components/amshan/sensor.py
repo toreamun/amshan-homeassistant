@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 import datetime as dt
 import logging
 import math
+import traceback
 from typing import TYPE_CHECKING, Any, override
 
 from han import autodecoder, common as han_type, obis_map
@@ -1051,6 +1052,8 @@ class MeterMeasureProcessor:
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
         self._broken_in_a_row = 0
+        self._warned_about_not_decoded = False
+        self._kinds_of_error: set[tuple[object, ...]] = set()
         self._meter_info: MeterInfo | None = None
         self._is_p1 = False
         self._watchdog = NoDataWatchdog(
@@ -1096,8 +1099,8 @@ class MeterMeasureProcessor:
             except asyncio.CancelledError:
                 _LOGGER.debug("Processing loop cancelled")
                 raise
-            except Exception:
-                _LOGGER.exception("Error processing meter readings")
+            except Exception as error:  # noqa: BLE001
+                self._log_error("Error processing meter readings", error)
 
     async def _async_decode_next_valid_message(
         self,
@@ -1126,18 +1129,41 @@ class MeterMeasureProcessor:
                         decoded_measure,
                         message.message_type == han_type.MeterMessageType.P1,
                     )
+                self._warn_about_not_decoded()
+            except Exception as error:  # noqa: BLE001
+                self._log_error("Error decoding a meter message", error)
 
-                self._counts.not_decoded()
-                _LOGGER.warning(
-                    "Could not decode meter message: %s",
-                    message.as_bytes.hex() if message.as_bytes else b"",
-                )
-            except Exception:
-                self._counts.not_decoded()
-                _LOGGER.exception(
-                    "Exception when decoding meter message: %s",
-                    message.as_bytes.hex() if message.as_bytes else b"",
-                )
+            self._counts.not_decoded()
+            _LOGGER.debug(
+                "Could not decode meter message: %s",
+                message.as_bytes.hex() if message.as_bytes else b"",
+            )
+
+    def _log_error(self, text: str, error: Exception) -> None:
+        """Log an error the first time one of its kind comes, and then for debugging.
+
+        Messages come every few seconds, and the same error often comes with each. An
+        error from another place in the code is of another kind.
+        """
+        place = traceback.extract_tb(error.__traceback__)[-1]
+        kind = (text, type(error), place.filename, place.lineno)
+        level = logging.DEBUG if kind in self._kinds_of_error else logging.ERROR
+        self._kinds_of_error.add(kind)
+        _LOGGER.log(level, text, exc_info=error)
+
+    def _warn_about_not_decoded(self) -> None:
+        """Warn once about messages that cannot be decoded.
+
+        The warning also comes when others are decoded: a meter can have one kind of
+        list that is never decoded.
+        """
+        if not self._warned_about_not_decoded:
+            self._warned_about_not_decoded = True
+            # Without the message, which can have the meter ID and the consumption
+            _LOGGER.warning(
+                "A message from the meter could not be decoded, and was not used. "
+                "This is logged once. Turn on debug logging to see each such message"
+            )
 
     def _note_broken_message(self, message: han_type.MeterMessageBase) -> None:
         """Log a broken message, and warn once when there are many in a row."""
