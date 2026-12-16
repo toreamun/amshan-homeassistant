@@ -24,6 +24,7 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from custom_components.amshan.metercon import async_setup_meter_mqtt_subscriptions
+from custom_components.amshan.reading_counts import ReadingCounts
 from custom_components.amshan.sensor import MeterMeasureProcessor
 import homeassistant
 from homeassistant.components import mqtt
@@ -662,7 +663,10 @@ async def test_mqtt_subscribing_cancelled_unsubscribes(hass: HomeAssistant) -> N
         pytest.raises(asyncio.CancelledError),
     ):
         await async_setup_meter_mqtt_subscriptions(
-            hass, {CONF_MQTT_TOPICS: "han/a, han/b"}, asyncio.Queue()
+            hass,
+            {CONF_MQTT_TOPICS: "han/a, han/b"},
+            asyncio.Queue(),
+            ReadingCounts(),
         )
 
     unsubscribe.assert_called_once_with()
@@ -698,7 +702,10 @@ async def test_mqtt_unsubscribe_goes_on_after_a_failing_topic(
         side_effect=[failing, unsubscribe],
     ):
         unsubscribe_all = await async_setup_meter_mqtt_subscriptions(
-            hass, {CONF_MQTT_TOPICS: "han/a, han/b"}, asyncio.Queue()
+            hass,
+            {CONF_MQTT_TOPICS: "han/a, han/b"},
+            asyncio.Queue(),
+            ReadingCounts(),
         )
 
     unsubscribe_all()

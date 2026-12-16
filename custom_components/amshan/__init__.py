@@ -34,6 +34,7 @@ from .metercon import (
     redact_serial_port,
     setup_meter_connection,
 )
+from .reading_counts import ReadingCounts
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -123,6 +124,7 @@ class AmsHanIntegration:
         # Set for a connection that may die without being closed
         self.drop_connection: Callable[[], bool] | None = None
         self.measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
+        self.counts = ReadingCounts()
 
     async def async_setup_receiver(
         self, hass: HomeAssistant, config_entry: AmsHanConfigEntry
@@ -135,11 +137,12 @@ class AmsHanIntegration:
                 hass,
                 config_data[CONF_CONNECTION_CONFIG],
                 self.measure_queue,
+                self.counts,
             )
         else:
             connection_config = config_data[CONF_CONNECTION_CONFIG]
             manager = setup_meter_connection(
-                connection_config, self.measure_queue, self._connected
+                connection_config, self.measure_queue, self._connected, self.counts
             )
             self._connection_manager = manager
             if is_network_connection(connection_config):
@@ -156,6 +159,13 @@ class AmsHanIntegration:
 
         _LOGGER.debug("Configured %s receiver", connection_type)
 
+    @property
+    def is_connected(self) -> bool | None:
+        """Return whether there is an open connection, or None for MQTT."""
+        if self._mqtt_unsubscribe is not None:
+            return None
+        return self._transport is not None and not self._transport.is_closing()
+
     def _connected(self, transport: asyncio.BaseTransport) -> None:
         self._transport = transport
 
@@ -164,7 +174,7 @@ class AmsHanIntegration:
 
         Return whether there was an open connection to drop.
         """
-        if self._transport is None or self._transport.is_closing():
+        if not self.is_connected:
             return False
         # Closes at once, also with data not sent
         cast("asyncio.Transport", self._transport).abort()

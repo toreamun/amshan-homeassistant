@@ -1,0 +1,249 @@
+"""Tests for the counts of what comes from the meter."""
+
+import asyncio
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from freezegun.api import FrozenDateTimeFactory
+from han.meter_connection import SmartMeterMessageProtocol
+import pytest
+from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
+
+from custom_components.amshan import ConnectionType
+from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from custom_components.amshan.diagnostics import async_get_config_entry_diagnostics
+from homeassistant.core import HomeAssistant
+
+from . import KAIFA_METER_INFO, async_setup_tcp_entry, read_fixture_bytes, tcp_data
+from .frames import frame, han_record, pulse_envelope, with_bad_fcs
+
+KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
+
+
+class FakeServer:
+    """Connections as the library makes them, with data given by the test."""
+
+    def __init__(self) -> None:
+        """Initialize the server, which lets a meter connect."""
+        self.protocols: list[SmartMeterMessageProtocol] = []
+        self.transports: list[MagicMock] = []
+        self.refuse = False
+
+    async def connect(self, queue: asyncio.Queue, **kwargs: Any) -> tuple:
+        """Make a connection, as create_tcp_message_connection."""
+        if self.refuse:
+            raise ConnectionRefusedError
+        transport = MagicMock(spec=asyncio.Transport)
+        transport.is_closing.return_value = False
+        transport.get_extra_info.return_value = ("192.0.2.10", 3001)
+        protocol = SmartMeterMessageProtocol(queue, kwargs["readers"])
+        protocol.connection_made(transport)
+        self.transports.append(transport)
+        self.protocols.append(protocol)
+        return transport, protocol
+
+    async def async_send(self, hass: HomeAssistant, data: bytes) -> None:
+        """Send on the last connection."""
+        self.protocols[-1].data_received(data)
+        await hass.async_block_till_done()
+
+    async def async_lose(self, hass: HomeAssistant) -> None:
+        """Lose the last connection."""
+        self.transports[-1].is_closing.return_value = True
+        self.protocols[-1].connection_lost(None)
+        await _async_let_tasks_run(hass)
+
+
+async def _async_let_tasks_run(hass: HomeAssistant) -> None:
+    """Let the connection manager, a background task, get on."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+    await hass.async_block_till_done()
+
+
+async def _async_reading(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    return (await async_get_config_entry_diagnostics(hass, entry))["reading"]
+
+
+@pytest.fixture
+def server() -> Any:
+    """Let the entry connect to a server that the test controls."""
+    fake = FakeServer()
+    with patch(
+        "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
+        fake.connect,
+    ):
+        yield fake
+
+
+async def test_counts_of_a_connection(
+    hass: HomeAssistant, server: FakeServer, freezer: FrozenDateTimeFactory
+) -> None:
+    """Each message is counted once, by what became of it."""
+    freezer.move_to("2026-12-16T20:00:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+    freezer.move_to("2026-12-16T20:00:10+00:00")
+    await server.async_send(hass, KAIFA_LONG)
+    freezer.move_to("2026-12-16T20:00:20+00:00")
+    # One with a wrong checksum, and a valid one that cannot be decoded
+    broken, unknown = with_bad_fcs(KAIFA_LONG), frame(1)
+    await server.async_send(hass, broken + unknown)
+
+    reading = await _async_reading(hass, entry)
+    assert [m["problem"] for m in reading.pop("last_broken")] == ["wrong checksum"]
+    assert reading == {
+        "counting_since": "2026-12-16T20:00:00+00:00",
+        "last_data": "2026-12-16T20:00:20+00:00",
+        "last_used": "2026-12-16T20:00:10+00:00",
+        "connected": True,
+        "connections": 1,
+        "failed_connections": 0,
+        "received_bytes": len(KAIFA_LONG + broken + unknown),
+        "bytes_in_valid_messages": len(KAIFA_LONG + unknown) - 4,
+        "valid_messages": 2,
+        "broken_messages": 1,
+        "not_decoded": 1,
+        "from_another_meter": 0,
+    }
+
+
+async def test_counts_go_on_after_a_new_connection(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """The half message of the connection that was lost is not mixed in."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+    await server.async_send(hass, KAIFA_LONG + KAIFA_LONG[:40])
+
+    await server.async_lose(hass)
+    # The rest of the message, which the last connection had the start of
+    await server.async_send(hass, KAIFA_LONG[40:])
+    assert (await _async_reading(hass, entry))["valid_messages"] == 1
+    await server.async_send(hass, KAIFA_LONG)
+
+    reading = await _async_reading(hass, entry)
+    assert len(server.protocols) == 2
+    assert reading["connections"] == 2
+    assert reading["connected"] is True
+    assert reading["received_bytes"] == 3 * len(KAIFA_LONG)
+    assert reading["bytes_in_valid_messages"] == 2 * (len(KAIFA_LONG) - 2)
+    assert (reading["valid_messages"], reading["broken_messages"]) == (2, 0)
+
+
+async def test_connection_that_fails_is_counted(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """A server that cannot be reached is told apart from one that is silent."""
+    server.refuse = True
+
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+
+    reading = await _async_reading(hass, entry)
+    assert reading["connected"] is False
+    assert (reading["connections"], reading["failed_connections"]) == (0, 1)
+    assert reading["last_data"] is reading["last_used"] is None
+
+
+async def test_lost_connection_is_not_connected(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """The status is that of the connection now."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+    server.refuse = True
+
+    await server.async_lose(hass)
+
+    assert (await _async_reading(hass, entry))["connected"] is False
+
+
+async def test_messages_from_another_meter_are_counted(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """They are ignored, and not among those that could not be decoded."""
+    info = {**KAIFA_METER_INFO, "meter_id": "another"}
+    entry = MockConfigEntry(
+        domain=DOMAIN, version=3, data={**tcp_data(), CONF_METER_INFO: info}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await _async_let_tasks_run(hass)
+
+    await server.async_send(hass, KAIFA_LONG)
+
+    reading = await _async_reading(hass, entry)
+    assert (reading["from_another_meter"], reading["not_decoded"]) == (1, 0)
+    assert reading["last_used"] is None
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_counts_of_mqtt(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """There is no connection of its own, and a payload can have no message."""
+    freezer.move_to("2026-12-16T20:00:00+00:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            "connection_type": ConnectionType.MQTT.value,
+            "connection": {"mqtt_topics": "han/meter"},
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    good, bad = KAIFA_LONG, with_bad_fcs(KAIFA_LONG)
+    for payload in (
+        good,
+        bad,
+        pulse_envelope(han_record(good), han_record(bad)),
+        b'{"status": "ok"}',
+        b"on",
+        b"",
+    ):
+        async_fire_mqtt_message(hass, "han/meter", payload)
+    await hass.async_block_till_done()
+
+    reading = await _async_reading(hass, entry)
+    assert [m["problem"] for m in reading.pop("last_broken")] == ["wrong checksum"] * 2
+    assert reading == {
+        "counting_since": "2026-12-16T20:00:00+00:00",
+        "last_data": "2026-12-16T20:00:00+00:00",
+        "last_used": "2026-12-16T20:00:00+00:00",
+        "mqtt_messages": 6,
+        "mqtt_messages_without_meter_message": 3,
+        "valid_messages": 2,
+        "broken_messages": 2,
+        "not_decoded": 0,
+        "from_another_meter": 0,
+    }
+
+
+async def test_entry_that_is_not_loaded_has_no_counts(hass: HomeAssistant) -> None:
+    """The rest of the diagnostics is there, as it can tell why."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["reading"] is None
+    assert diagnostics["config_entry"]["data"] == tcp_data()
+
+
+async def test_counts_start_again_when_the_entry_is_loaded(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """They are those of the connection in use."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+    await server.async_send(hass, KAIFA_LONG)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await _async_let_tasks_run(hass)
+
+    reading = await _async_reading(hass, entry)
+    assert (reading["connections"], reading["received_bytes"]) == (1, 0)
