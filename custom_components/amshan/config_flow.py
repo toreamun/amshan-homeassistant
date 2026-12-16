@@ -20,9 +20,10 @@ from homeassistant import config_entries
 from homeassistant.components import mqtt, usb
 from homeassistant.const import UnitOfTime
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.data_entry_flow import section
+from homeassistant.data_entry_flow import UnknownFlow, section
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, selector
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.network import is_host_valid, is_ip_address
 
 from . import (
@@ -154,9 +155,9 @@ def _with_default(key: str) -> probatio.Optional:
 SERIAL_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_SERIAL_PORT): selector.SerialPortSelector(),
-        # The frontend shows the default of the section in its fields, and not
-        # the defaults of the fields. A copy each time, as the dict is shared.
-        probatio.Optional(SECTION_ADVANCED, default=_SERIAL_DEFAULTS.copy): section(
+        # No default: the frontend would show it in the fields, and neither the
+        # defaults of the fields nor what is suggested for them
+        probatio.Optional(SECTION_ADVANCED): section(
             probatio.Schema(
                 {
                     _with_default(CONF_SERIAL_BAUDRATE): _dropdown(
@@ -198,11 +199,32 @@ VALIDATION_ERROR_SERIAL_PORT_NOT_RELEASED = "serial_port_not_released"
 VALIDATION_ERROR_MQTT_NOT_AVAILAVLE = "mqtt_not_available"
 VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC = "invalid_subscribe_topic"
 
+# Only when the connection of an entry is changed
+VALIDATION_ERROR_NO_METER_ID = "no_meter_id"
+
 # Reasons for ending the flow. Each text names the title and connection of the
 # entry in the way
 ABORT_ALREADY_CONFIGURED = "already_configured"
+
+# The same, but errors in the form when the connection of an entry is changed, so
+# that another connection can be chosen
 ABORT_CONNECTION_IN_USE = "connection_in_use"
 ABORT_METER_NEEDS_OWN_CONNECTION = "meter_needs_own_connection"
+
+# Reasons for ending a change of the connection of an entry
+ABORT_WRONG_METER = "wrong_meter"
+ABORT_RESTART_NEEDED = "restart_needed"
+ABORT_CANNOT_MIGRATE = "cannot_migrate"
+
+# Lets one flow at a time read the meter of an entry, by entry id
+_READING_LOCKS: HassKey[dict[str, asyncio.Lock]] = HassKey(f"{DOMAIN}_reading_locks")
+
+# The form step of each connection type, in the order of the menu
+_FORM_STEPS = {
+    ConnectionType.SERIAL: "serial_connection",
+    ConnectionType.NETWORK: "network_connection",
+    ConnectionType.MQTT: "hass_mqtt_connection",
+}
 
 
 class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -228,6 +250,20 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # The phase of the reading shown in the progress
         self._phase = Phase("", {})
 
+        # The entry in the way, for the text of an error in the form
+        self._error_placeholders: dict[str, str] | None = None
+
+        # Held while the meter of the entry being changed is read. The holders are the
+        # reading and each request that is about to read, as a form can be sent twice.
+        # Also whether the entry was unloaded for the reading.
+        self._reading_lock: asyncio.Lock | None = None
+        self._reading_holders = 0
+        self._unloaded = False
+
+        # What to show when the meter of an entry is read: that its connection is
+        # changed, why it cannot be, or the form to confirm the meter
+        self._reconfigure_result: ConfigFlowResult | None = None
+
     @staticmethod
     @callback
     @override
@@ -243,12 +279,38 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Show the connection types to choose from."""
         return self.async_show_menu(
-            step_id="user",
-            menu_options=[
-                "serial_connection",
-                "network_connection",
-                "hass_mqtt_connection",
-            ],
+            step_id="user", menu_options=list(_FORM_STEPS.values())
+        )
+
+    async def async_step_reconfigure(
+        self,
+        user_input: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> ConfigFlowResult:
+        """Show the connection types, to change the connection of an entry."""
+        entry = self._get_reconfigure_entry()
+
+        # Home Assistant lets two go on, and both would unload and load the entry.
+        # The new one takes over, as one left by closing the browser stays open and
+        # cannot be found again.
+        for flow in self._async_in_progress(
+            match_context={
+                "source": config_entries.SOURCE_RECONFIGURE,
+                "entry_id": entry.entry_id,
+            }
+        ):
+            self.hass.config_entries.flow.async_abort(flow["flow_id"])
+
+        if refusal := self._refuse_not_loadable(entry):
+            return refusal
+
+        # The type of the entry first, as a menu has no selected choice
+        connection = _entry_connection(entry)
+        own_type = connection[0] if connection else None
+        steps = sorted(_FORM_STEPS, key=lambda form_type: form_type != own_type)
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=[_FORM_STEPS[form_type] for form_type in steps],
+            description_placeholders=_entry_placeholders(entry),
         )
 
     async def async_step_serial_connection(
@@ -256,7 +318,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle the serial_connection step."""
         return await self._async_form_step(
-            "serial_connection", ConnectionType.SERIAL, SERIAL_SCHEMA, user_input
+            ConnectionType.SERIAL, SERIAL_SCHEMA, user_input
         )
 
     async def async_step_network_connection(
@@ -264,7 +326,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle the network_connection step."""
         return await self._async_form_step(
-            "network_connection", ConnectionType.NETWORK, NETWORK_SCHEMA, user_input
+            ConnectionType.NETWORK, NETWORK_SCHEMA, user_input
         )
 
     async def async_step_hass_mqtt_connection(
@@ -277,20 +339,11 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._validator.errors = {
                 VALIDATION_ERROR_BASE: VALIDATION_ERROR_MQTT_NOT_AVAILAVLE
             }
-            return self.async_show_form(
-                step_id="hass_mqtt_connection",
-                data_schema=self.add_suggested_values_to_schema(
-                    MQTT_SCHEMA, user_input or self._entered
-                ),
-                errors=self._validator.errors,
-            )
-        return await self._async_form_step(
-            "hass_mqtt_connection", ConnectionType.MQTT, MQTT_SCHEMA, user_input
-        )
+            return self._show_form(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
+        return await self._async_form_step(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
 
     async def _async_form_step(
         self,
-        step_id: str,
         form_type: ConnectionType,
         schema: probatio.Schema,
         user_input: dict[str, Any] | None,
@@ -298,21 +351,43 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Check what was entered, and read the meter, or show the form.
 
         Without input, the form is shown with what was entered before, as after
-        reading the meter failed.
+        reading the meter failed, or with the connection of the entry to change.
         """
         if user_input:
-            self._form_step = step_id
+            self._error_placeholders = None
+            self._form_step = _FORM_STEPS[form_type]
             self._entered = user_input
             if result := await self._async_check_input(form_type, user_input):
                 return result
 
+        return self._show_form(form_type, schema, user_input)
+
+    def _show_form(
+        self,
+        form_type: ConnectionType,
+        schema: probatio.Schema,
+        user_input: dict[str, Any] | None,
+    ) -> ConfigFlowResult:
         return self.async_show_form(
-            step_id=step_id,
+            step_id=_FORM_STEPS[form_type],
             data_schema=self.add_suggested_values_to_schema(
-                schema, user_input or self._entered
+                schema, user_input or self._suggested(form_type)
             ),
             errors=self._validator.errors,
+            description_placeholders=self._error_placeholders,
         )
+
+    def _suggested(self, form_type: ConnectionType) -> dict[str, Any] | None:
+        """Return what to show in a form that was not just sent."""
+        if self._entered is not None or not self._is_reconfigure():
+            return self._entered
+        connection = _entry_connection(self._get_reconfigure_entry())
+        if connection is None or connection[0] != form_type:
+            return None
+        return _form_input(*connection)
+
+    def _is_reconfigure(self) -> bool:
+        return self.source == config_entries.SOURCE_RECONFIGURE
 
     async def _async_check_input(
         self, form_type: ConnectionType, user_input: dict[str, Any]
@@ -320,7 +395,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Check the input without connecting, and then read the meter.
 
         Return the progress of reading the meter, an abort, or None to show the
-        form with the errors.
+        form with the errors. An entry that has the connection already is loaded
+        again without reading the meter.
         """
         connection_type, config = _stored_form(form_type, user_input)
 
@@ -332,22 +408,37 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     config[CONF_SERIAL_PORT]
                 )
 
+            if self._is_reconfigure():
+                self._raise_if_closed()
+                entry = self._get_reconfigure_entry()
+                if _entry_connection(entry) == (connection_type, config):
+                    return self._update_entry(connection_type, config)
+
             # A connection of an entry without a unique id is that entry's alone,
             # whatever meter would be read. It is not tried, as a try could take
             # the connection from the entry: ser2net takes one client by default.
-            if entry := _without_unique_id(
-                await self._async_entries_on_connection(connection_type, config)
-            ):
-                return self._abort_for(ABORT_CONNECTION_IN_USE, entry)
+            if conflict := await self._async_conflict(connection_type, config):
+                return self._refuse(*conflict)
 
             await self._validator.async_check_connection_input(
                 self.hass, connection_type, config
             )
 
         if not self._validator.errors:
+            if self._is_reconfigure():
+                self._raise_if_closed()
+                entry = self._get_reconfigure_entry()
+                await self._async_begin_reading(entry, connection_type)
+                if refusal := self._refuse_not_loadable(entry):
+                    self._end_reading()
+                    return refusal
+            if self._read_task is not None and self._read_task.done():
+                # Cancelled when a form sent twice showed an error
+                self._read_task = None
             if self._read_task is not None:
                 # A form sent while this one was checked reads the meter already.
                 # The entry is to have the connection that is read.
+                self._end_reading()
                 return await self.async_step_read_meter()
             self._connection_type = connection_type
             self._config = config
@@ -377,6 +468,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._read_task = self.hass.async_create_background_task(
                 self._async_read_meter(), "amshan read meter", eager_start=False
             )
+
+            # However it ends, and also when the browser that showed it is closed
+            self._read_task.add_done_callback(lambda _: self._end_reading())
         if not self._read_task.done():
             return self.async_show_progress(
                 step_id="read_meter",
@@ -409,17 +503,26 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         Home Assistant cancels the reading once it is shown as progress. A flow
         closed while its input is checked is removed before the reading is made.
+        An entry that was unloaded is loaded again when the reading ends.
         """
         self._removed = True
 
     async def _async_read_meter(self) -> MeterInfo | None:
-        """Read the meter, and show each phase of it."""
+        """Read the meter, and show each phase of it.
+
+        The connection of an entry is changed here, and not in a step after this, as
+        Home Assistant goes on to that step only while a browser shows the flow. An
+        entry without a unique id is changed only when the user confirms the meter.
+        """
         if self._removed:
             return None
         try:
-            return await self._validator.async_read_meter(
+            meter_info = await self._validator.async_read_meter(
                 self.hass, self._connection_type, self._config, self._phase_changed
             )
+            if meter_info and self._is_reconfigure():
+                self._reconfigure_result = await self._async_reconfigure(meter_info)
+            return meter_info  # noqa: TRY300
         except Exception as ex:
             # Shown in the form, as the flow would otherwise wait for this task
             # forever. The name is the port, host or topics, without secrets.
@@ -453,7 +556,13 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self,
         user_input: dict[str, Any] | None = None,  # noqa: ARG002
     ) -> ConfigFlowResult:
-        """Make the entry of the meter that was read, unless it has one."""
+        """Make the entry of the meter that was read, unless it has one.
+
+        For an entry whose connection is changed, show what the reading gave.
+        """
+        if self._reconfigure_result is not None:
+            return self._reconfigure_result
+
         # read_meter goes on here only with the meter it read
         assert self._meter_info is not None  # noqa: S101
         meter_info = self._meter_info
@@ -464,7 +573,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # connection nobody uses. Either may be the same meter, set up once from
         # a list with its meter id and once from a list without it. Meters with
         # a meter id can share a connection, as it can carry several meters.
-        on_connection = await self._async_entries_on_connection(connection_type, config)
+        conflict = await self._async_conflict(connection_type, config, meter_info)
         if meter_info.unique_id:
             entry = await self.async_set_unique_id(meter_info.unique_id)
             # The check of Home Assistant, not one of the entry returned: it lets a
@@ -475,19 +584,243 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         # Checked again, for an entry made while the meter was read
-        if entry := _without_unique_id(on_connection):
-            return self._abort_for(ABORT_CONNECTION_IN_USE, entry)
-        if not meter_info.unique_id and on_connection:
-            return self._abort_for(ABORT_METER_NEEDS_OWN_CONNECTION, on_connection[0])
+        if conflict:
+            return self._abort_for(*conflict)
 
         return self.async_create_entry(
-            title=f"{meter_info.name} ({connection_type.name.lower()})",
+            title=_entry_title(meter_info, connection_type),
             data={
                 CONF_CONNECTION_TYPE: connection_type.value,
                 CONF_CONNECTION_CONFIG: config,
                 CONF_METER_INFO: meter_info.as_dict(),
             },
         )
+
+    async def _async_reconfigure(
+        self, meter_info: MeterInfo, *, confirmed: bool = False
+    ) -> ConfigFlowResult | None:
+        """Change the connection of the entry, if the meter is the one of the entry.
+
+        Return what to show, or None to show the form with an error. An entry without
+        a unique id is changed when the user has confirmed the meter.
+        """
+        entry = self._get_reconfigure_entry()
+        stored = _entry_meter_info(entry)
+
+        # The meter id of P1 can be that of a device on the M-Bus of the meter, such
+        # as a gas meter, which can be replaced or removed. The id of the electricity
+        # meter itself is its type, as the sensors also compare P1 by.
+        by_type = self._validator.is_p1 and stored.type and meter_info.type
+
+        if entry.unique_id and not meter_info.unique_id and not by_type:
+            self._set_error_for(VALIDATION_ERROR_NO_METER_ID, entry)
+            return None
+
+        # Checked again, for an entry made while the meter was read, or while the
+        # confirmation was shown
+        if conflict := await self._async_conflict(
+            self._connection_type, self._config, meter_info
+        ):
+            return self._refuse(*conflict)
+
+        # The entry gets no unique id, also when a meter id is found now. The id is
+        # stored with the meter, and may be that of another entry.
+        if (
+            not entry.unique_id
+            and meter_info.unique_id
+            and (
+                other := self.hass.config_entries.async_entry_for_domain_unique_id(
+                    DOMAIN, meter_info.unique_id
+                )
+            )
+        ):
+            return self._abort_for(ABORT_ALREADY_CONFIGURED, other)
+
+        if by_type:
+            is_another = meter_info.type != stored.type
+        elif entry.unique_id:
+            is_another = meter_info.unique_id != entry.unique_id
+        else:
+            is_another = _is_another_meter(stored, meter_info)
+        if is_another:
+            meter = " ".join(filter(None, [meter_info.name, meter_info.meter_id]))
+            return self.async_abort(
+                reason=ABORT_WRONG_METER,
+                description_placeholders={
+                    **_entry_placeholders(entry),
+                    "meter": _markdown_text(meter),
+                },
+            )
+        if entry.unique_id or confirmed:
+            self._raise_if_closed()
+            return self._update_entry(self._connection_type, self._config, meter_info)
+        self._meter_info = meter_info
+        return await self.async_step_confirm_meter()
+
+    async def async_step_confirm_meter(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Let the user confirm the meter of an entry without a meter id."""
+        # Shown only after the meter is read
+        assert self._meter_info is not None  # noqa: S101
+        if user_input is not None:
+            if result := await self._async_reconfigure(
+                self._meter_info, confirmed=True
+            ):
+                return result
+            form: ConfigFlowResult = await getattr(
+                self, f"async_step_{self._form_step}"
+            )()
+            return form
+        return self.async_show_form(
+            step_id="confirm_meter",
+            description_placeholders={
+                "title": _markdown_text(self._get_reconfigure_entry().title),
+                "meter": _markdown_text(self._meter_info.name),
+                "connection": _shown_connection(self._config),
+            },
+        )
+
+    def _update_entry(
+        self,
+        connection_type: ConnectionType,
+        config: dict[str, Any],
+        meter_info: MeterInfo | None = None,
+    ) -> ConfigFlowResult:
+        """Store the connection, and the meter if it was read, and load the entry.
+
+        A disabled entry is not loaded.
+        """
+        entry = self._get_reconfigure_entry()
+        if refusal := self._refuse_not_loadable(entry):
+            return refusal
+
+        data: dict[str, Any] = {
+            CONF_CONNECTION_TYPE: connection_type.value,
+            CONF_CONNECTION_CONFIG: config,
+        }
+        stored = meter = _entry_meter_info(entry)
+        if meter_info:
+            # A short list leaves out what a long list told before
+            read = {k: v for k, v in meter_info.as_dict().items() if v is not None}
+            if self._validator.is_p1 and stored.meter_id:
+                # The unique ids of the entities are made with the first one
+                read["meter_id"] = stored.meter_id
+            meter = MeterInfo.from_dict({**stored.as_dict(), **read})
+            data[CONF_METER_INFO] = meter.as_dict()
+
+        # A title of the user is kept. An entry of an older version may have no meter
+        # stored, and a title made from the meter that is read now.
+        title = entry.title
+        old = _entry_connection(entry)
+        if old and title in (_entry_title(stored, old[0]), _entry_title(meter, old[0])):
+            title = _entry_title(meter, connection_type)
+
+        result = self.async_update_reload_and_abort(
+            entry, title=title, data_updates=data
+        )
+
+        # Loaded with the new connection here, and not again when the reading ends
+        self._unloaded = False
+        return result
+
+    async def _async_begin_reading(
+        self, entry: config_entries.ConfigEntry, connection_type: ConnectionType
+    ) -> None:
+        """Wait for the turn to read the meter of the entry, and stop the entry.
+
+        A reading that this flow took over from closes its connection first, and
+        loads the entry again if it unloaded it. _end_reading is called when the
+        reading ends, or here if it does not begin.
+        """
+        # Held already if the form is sent twice
+        if self._reading_lock is None:
+            locks = self.hass.data.setdefault(_READING_LOCKS, {})
+            lock = locks.setdefault(entry.entry_id, asyncio.Lock())
+            await lock.acquire()
+            self._reading_lock = lock
+        self._reading_holders += 1
+
+        unload: asyncio.Task[bool] | None = None
+        try:
+            own = _entry_connection(entry)
+
+            # A serial port is locked by the entry, and ser2net takes one client by
+            # default. Also another address than that of the entry can lead to the
+            # same server or port. Any number can subscribe to a topic.
+            if ConnectionType.MQTT in (connection_type, own[0] if own else None):
+                return
+
+            # A setup or unload that goes on ends first
+            async with entry.setup_lock:
+                pass
+            self._raise_if_closed()
+
+            # One that waits to try again would take the connection during the reading
+            if entry.state in (
+                config_entries.ConfigEntryState.LOADED,
+                config_entries.ConfigEntryState.SETUP_RETRY,
+            ):
+                self._unloaded = True
+
+                # In a task of its own. Home Assistant cancels the request when the
+                # browser is gone, and an unload that is cancelled leaves an entry
+                # that cannot be loaded.
+                unload = self.hass.async_create_task(
+                    self.hass.config_entries.async_unload(entry.entry_id),
+                    "amshan unload to read meter",
+                )
+                await asyncio.shield(unload)
+        except BaseException:
+            if unload is not None:
+                unload.add_done_callback(lambda _: self._end_reading())
+            else:
+                self._end_reading()
+            raise
+
+    @callback
+    def _raise_if_closed(self) -> None:
+        """End a request that goes on after its dialog is closed.
+
+        The entry may be deleted, or be read by another flow.
+        """
+        if self._removed:
+            raise UnknownFlow
+
+    def _refuse_not_loadable(
+        self, entry: config_entries.ConfigEntry
+    ) -> ConfigFlowResult | None:
+        """Abort if the entry cannot be loaded, whatever connection it gets."""
+        if entry.state is config_entries.ConfigEntryState.MIGRATION_ERROR:
+            return self._abort_for(ABORT_CANNOT_MIGRATE, entry)
+        if entry.state is config_entries.ConfigEntryState.FAILED_UNLOAD:
+            return self._abort_for(ABORT_RESTART_NEEDED, entry)
+        return None
+
+    @callback
+    def _end_reading(self) -> None:
+        """Let another flow read the meter, and load the entry if it was unloaded.
+
+        Not while another request of this flow is about to read, or reads. The entry
+        is not loaded if it is loaded by another or deleted since, or if Home
+        Assistant stops. Home Assistant does not load an entry that is disabled.
+        """
+        self._reading_holders = max(self._reading_holders - 1, 0)
+        if self._reading_holders:
+            return
+        if self._reading_lock is not None:
+            self._reading_lock.release()
+            self._reading_lock = None
+        if not self._unloaded:
+            return
+        self._unloaded = False
+        entry = self.hass.config_entries.async_get_entry(self._reconfigure_entry_id)
+        if (
+            entry is not None
+            and entry.state is config_entries.ConfigEntryState.NOT_LOADED
+            and not self.hass.is_stopping
+        ):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
     async def _async_port_by_id(self, port: str) -> str:
         """Return the by-id link of a device file, as /dev/ttyUSB0 may change.
@@ -527,6 +860,46 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             key = _by_device_file(key, device_files)
             entries = [(e, _by_device_file(k, device_files)) for e, k in entries]
         return [entry for entry, entry_key in entries if entry_key == key]
+
+    async def _async_conflict(
+        self,
+        connection_type: ConnectionType,
+        config: dict[str, Any],
+        meter_info: MeterInfo | None = None,
+    ) -> tuple[str, config_entries.ConfigEntry] | None:
+        """Return why the connection cannot be used, and the entry in the way.
+
+        An entry without a unique id has its connection to itself, and a meter that
+        is read without one needs a connection nobody uses. So does an entry being
+        changed that has none, as it gets none. That entry is not in the way itself.
+        """
+        own = self._get_reconfigure_entry() if self._is_reconfigure() else None
+        on_connection = await self._async_entries_on_connection(connection_type, config)
+        others = [entry for entry in on_connection if entry is not own]
+        if other := _without_unique_id(others):
+            return ABORT_CONNECTION_IN_USE, other
+        if others and (
+            (meter_info and not meter_info.unique_id) or (own and not own.unique_id)
+        ):
+            return ABORT_METER_NEEDS_OWN_CONNECTION, others[0]
+        return None
+
+    def _refuse(
+        self, reason: str, entry: config_entries.ConfigEntry
+    ) -> ConfigFlowResult | None:
+        """End the setup, or let the user choose another connection for an entry."""
+        if not self._is_reconfigure():
+            return self._abort_for(reason, entry)
+        self._set_error_for(reason, entry)
+        return None
+
+    def _set_error_for(self, error: str, entry: config_entries.ConfigEntry) -> None:
+        """Set an error for the form that tells of an entry.
+
+        The frontend shows it as text, and not as markdown like an abort.
+        """
+        self._validator.errors = {VALIDATION_ERROR_BASE: error}
+        self._error_placeholders = {"title": entry.title}
 
     def _abort_for(
         self, reason: str, entry: config_entries.ConfigEntry
@@ -580,14 +953,15 @@ def _by_device_file(key: object, device_files: dict[str, str]) -> object:
     return key if port is None else (ConnectionType.SERIAL, device_files[port])
 
 
-def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
-    """Return the connection key of an entry, or None if it cannot be read.
-
-    No new connection has the key None, so such an entry stops no setup.
-    """
+def _entry_connection(
+    entry: config_entries.ConfigEntry,
+) -> tuple[ConnectionType, dict[str, Any]] | None:
+    """Return the connection type and config of an entry, or None if unreadable."""
     try:
         connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
-        return _connection_key(connection_type, entry.data[CONF_CONNECTION_CONFIG])
+        config = entry.data[CONF_CONNECTION_CONFIG]
+        # Fails if a value of the connection is missing or cannot be read
+        _connection_key(connection_type, config)
     except (KeyError, ValueError, TypeError, AttributeError) as ex:
         # Only the type of the error, as its text can have a value of the entry
         _LOGGER.debug(
@@ -596,6 +970,16 @@ def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
             type(ex).__name__,
         )
         return None
+    return connection_type, config
+
+
+def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
+    """Return the connection key of an entry, or None if it cannot be read.
+
+    No new connection has the key None, so such an entry stops no setup.
+    """
+    connection = _entry_connection(entry)
+    return _connection_key(*connection) if connection else None
 
 
 def _network_key(host: str, port: int) -> tuple[ConnectionType, str, int]:
@@ -647,7 +1031,7 @@ def _stored_form(
     config = dict(user_input)  # create a copy to be able to make changes
     if connection_type == ConnectionType.SERIAL:
         # Stored next to the port, as before the section
-        config.update(config.pop(SECTION_ADVANCED, {}))
+        config.update({**_SERIAL_DEFAULTS, **config.pop(SECTION_ADVANCED, {})})
         # serialx skips blanks before a URL, so they are not part of the port
         config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
         address = _plain_socket_url_address(config[CONF_SERIAL_PORT])
@@ -673,6 +1057,57 @@ def _stored_form(
             mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
         )
     return connection_type, config
+
+
+def _form_input(
+    connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return the form input of a stored connection, the reverse of _stored_form.
+
+    A setting the entry does not have gets the default of the form.
+    """
+    if connection_type == ConnectionType.MQTT:
+        return {CONF_MQTT_TOPICS: mqtt_topics(config[CONF_MQTT_TOPICS])}
+    if connection_type == ConnectionType.NETWORK:
+        return dict(config)
+
+    advanced = {
+        key: config.get(key, default) for key, default in _SERIAL_DEFAULTS.items()
+    }
+    for key in (CONF_SERIAL_BAUDRATE, CONF_SERIAL_BYTESIZE, CONF_SERIAL_STOPBITS):
+        # Stop bits are stored as 1.0, and are 1 in the dropdown
+        advanced[key] = str(advanced[key]).removesuffix(".0")
+    advanced[CONF_SERIAL_PARITY] = advanced[CONF_SERIAL_PARITY].lower()
+    return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
+
+
+def _entry_title(meter_info: MeterInfo, connection_type: ConnectionType) -> str:
+    """Return the title the setup gives an entry."""
+    return f"{meter_info.name} ({connection_type.name.lower()})"
+
+
+def _entry_meter_info(entry: config_entries.ConfigEntry) -> MeterInfo:
+    """Return the meter stored in an entry, with no values if none is stored."""
+    stored = entry.data.get(CONF_METER_INFO)
+    return MeterInfo.from_dict(stored if isinstance(stored, dict) else {})
+
+
+def _is_another_meter(stored: MeterInfo, read: MeterInfo) -> bool:
+    """Return whether what is known of the meters tells that they differ.
+
+    A value only one of them has tells nothing, as a short list leaves out the type
+    and the meter id.
+    """
+    return any(
+        old and new and old != new
+        for old, new in (
+            (stored.manufacturer, read.manufacturer),
+            (stored.manufacturer_id, read.manufacturer_id),
+            (stored.type, read.type),
+            (stored.type_id, read.type_id),
+            (stored.meter_id, read.meter_id),
+        )
+    )
 
 
 def _plain_socket_url_address(port: str) -> tuple[str, int] | None:
@@ -820,16 +1255,15 @@ _CONNECTION_FIELDS = {
 
 
 def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
-    """Return the title and connection of an entry, for the text of an abort.
+    """Return the title and connection of an entry, for a text in markdown.
 
-    An entry whose connection cannot be read is found only by its unique id, and
-    its connection is shown as ?.
+    A connection that cannot be read is shown as ?, as for an entry found by its
+    unique id, or the one whose connection is changed.
     """
-    if _entry_connection_key(entry) is None:
-        return {"title": entry.title, "connection": "?"}
-
-    connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
-    config = entry.data[CONF_CONNECTION_CONFIG]
+    connection = _entry_connection(entry)
+    if connection is None:
+        return {"title": _markdown_text(entry.title), "connection": "?"}
+    connection_type, config = connection
 
     # Only the fields of its type, as those are the ones that are read
     fields = {
@@ -842,7 +1276,7 @@ def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
 
 
 def _shown_connection(config: Mapping[str, Any]) -> str:
-    """Return the connection as the progress and aborts show it, as markdown.
+    """Return the connection as the texts of the flow show it, as markdown.
 
     As code, and topics are said to be MQTT, a word that is the same in each
     language, so that a topic is not taken for a port.
@@ -946,6 +1380,9 @@ class ConfigFlowValidation:
         """Initialize ConfigFlowValidation class."""
         self.errors: dict[str, Any] = {}
 
+        # The meter that was read last sent P1
+        self.is_p1 = False
+
         # Told of each phase while the meter is read
         self._on_phase: Callable[[Phase], None] | None = None
 
@@ -1015,10 +1452,8 @@ class ConfigFlowValidation:
                     or obis_map.FIELD_METER_MANUFACTURER in decoded_measure
                 ):
                     meter_info = MeterInfo.from_measure_data(decoded_measure)
-                    if (
-                        meter_info.meter_id
-                        or measure.message_type == han_type.MeterMessageType.P1
-                    ):
+                    self.is_p1 = measure.message_type == han_type.MeterMessageType.P1
+                    if meter_info.meter_id or self.is_p1:
                         return meter_info
                     if without_meter_id is None:
                         deadline = loop.time() + MAX_FRAME_WAIT_TIME

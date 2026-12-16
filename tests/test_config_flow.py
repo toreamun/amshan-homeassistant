@@ -18,6 +18,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from han import autodecoder
+from han.common import MeterMessageBase
 from han.serial_connection_factory import create_serial_message_connection
 import probatio
 import pytest
@@ -205,6 +206,24 @@ def _suggested_scale_factor(result: ConfigFlowResult) -> Any:
 
 def _suggested(result: ConfigFlowResult, key: str) -> Any:
     return _suggested_values(result["data_schema"])[key]
+
+
+def _shown(schema: probatio.Schema) -> dict[str, Any]:
+    """Return what the frontend shows in a form when it opens.
+
+    As computeInitialHaFormData of the frontend: the suggested value of a field, else
+    its default, and only for a section with neither those of the fields in it.
+    """
+    shown: dict[str, Any] = {}
+    for key, value in schema.schema.items():
+        suggested = (key.description or {}).get("suggested_value")
+        if suggested is not None:
+            shown[str(key)] = suggested
+        elif not isinstance(key.default, probatio.Undefined):
+            shown[str(key)] = key.default()
+        elif isinstance(value, section):
+            shown[str(key)] = _shown(value.schema)
+    return shown
 
 
 def _suggested_values(schema: probatio.Schema) -> dict[str, Any]:
@@ -517,9 +536,14 @@ def _closed_protocol() -> MagicMock:
 
 
 def _fake_connection_factory(
-    fixture: str | list[str] | None, delay: float = 0, error: Exception | None = None
+    fixture: str | list[str] | MeterMessageBase | None,
+    delay: float = 0,
+    error: Exception | None = None,
 ) -> Callable[..., Connect]:
-    """Return a get_connection_factory that fails with error or queues frames."""
+    """Return a get_connection_factory that fails with error or queues frames.
+
+    The frames are read from HDLC fixtures, or a message is given as it is.
+    """
 
     def get_connection_factory(
         _config: object, measure_queue: asyncio.Queue
@@ -527,9 +551,14 @@ def _fake_connection_factory(
         async def connect() -> tuple[MagicMock, MagicMock]:
             if error is not None:
                 raise error
-            for name in [fixture] if isinstance(fixture, str) else fixture or []:
+            if isinstance(fixture, MeterMessageBase):
+                messages = [fixture]
+            else:
+                names = [fixture] if isinstance(fixture, str) else fixture or []
+                messages = [read_hdlc_fixture(name) for name in names]
+            for message in messages:
                 asyncio.get_running_loop().call_later(
-                    delay, measure_queue.put_nowait, read_hdlc_fixture(name)
+                    delay, measure_queue.put_nowait, message
                 )
             return MagicMock(spec=asyncio.Transport), _closed_protocol()
 
@@ -2874,7 +2903,7 @@ async def test_the_meter_is_read_in_a_background_task(hass: HomeAssistant) -> No
         )
         await asyncio.sleep(0)
         assert any(
-            task.get_name() == "amshan read meter"
+            task.get_name() == READ_METER_TASK
             for task in hass._background_tasks  # noqa: SLF001
         )
         await _async_wait_for_reading(hass)
@@ -3167,7 +3196,7 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     baudrate = advanced.schema.schema["baudrate"]
     assert baudrate.config["options"] == ["2400", "115200"]
     assert baudrate.config["custom_value"] is True
-    assert result["data_schema"]({"port": "/dev/ttyUSB0"}) == {
+    assert result["data_schema"]({"port": "/dev/ttyUSB0", "advanced": {}}) == {
         "port": "/dev/ttyUSB0",
         "advanced": ADVANCED_DEFAULTS,
     }
@@ -3307,10 +3336,9 @@ async def test_serial_form_keeps_what_was_entered_after_an_error(
 async def test_serial_form_shows_the_defaults_in_the_section(
     hass: HomeAssistant,
 ) -> None:
-    """The section has the defaults of its fields as its own default.
+    """The fields of the section show their defaults, as the section has none.
 
-    The frontend takes the default of a section as its data, and does not look at
-    the defaults of the fields in it. With an empty default, the fields show empty.
+    The frontend shows the default of a section before what is in its fields.
     """
     result = await _async_form(hass, "serial_connection")
 
@@ -3318,9 +3346,28 @@ async def test_serial_form_shows_the_defaults_in_the_section(
         result["data_schema"], custom_serializer=cv.custom_serializer
     )
     advanced = next(field for field in fields if field["name"] == "advanced")
-    assert advanced["default"] == ADVANCED_DEFAULTS
-    assert advanced["default"] == {
+    assert "default" not in advanced
+    assert {
         field["name"]: field["default"] for field in advanced["schema"]
+    } == ADVANCED_DEFAULTS
+
+
+async def test_serial_input_without_the_section_gets_the_defaults(
+    hass: HomeAssistant,
+) -> None:
+    """The settings are stored also when the section is not sent."""
+    result = await _async_form(hass, "serial_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(KAIFA_LONG),
+    ):
+        result = await _async_submit(hass, result["flow_id"], {"port": "/dev/ttyUSB0"})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_CONNECTION_CONFIG] == {
+        **SERIAL_CONFIG,
+        "port": "/dev/ttyUSB0",
+        "parity": "E",
     }
 
 
@@ -4454,7 +4501,13 @@ async def test_home_assistant_takes_the_texts(
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
     abort = f"component.{DOMAIN}.config.abort."
     assert {key for key in texts if key.startswith(abort)} == {
-        abort + reason for reason in ABORT_REASONS
+        abort + reason
+        for reason in (
+            *ABORT_REASONS,
+            config_flow.ABORT_WRONG_METER,
+            config_flow.ABORT_RESTART_NEEDED,
+            config_flow.ABORT_CANNOT_MIGRATE,
+        )
     }
 
 
@@ -4719,3 +4772,23 @@ def test_a_title_is_shown_as_it_is_and_not_as_markdown() -> None:
     title = config_flow._entry_placeholders(entry)["title"]  # noqa: SLF001
 
     assert title == "Måler \\*vest\\* \\[a\\](b) \\<i\\>\\_x\\_ \\`y\\` \\\\"
+
+
+async def test_serial_form_shows_the_advanced_settings_after_an_error(
+    hass: HomeAssistant,
+) -> None:
+    """The section shows what was entered, and not its defaults, after an error."""
+    result = await _async_form(hass, "serial_connection")
+    assert _shown(result["data_schema"])["advanced"] == ADVANCED_DEFAULTS
+    entered = {**ADVANCED_DEFAULTS, "baudrate": "115200", "parity": "o"}
+
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _fake_connection_factory(None, error=FileNotFoundError(errno.ENOENT, "Gone")),
+    ):
+        result = await _async_submit(
+            hass, result["flow_id"], {"port": "/dev/ttyUSB0", "advanced": entered}
+        )
+
+    assert result["errors"] == {"base": "serial_exception_errno_2"}
+    assert _shown(result["data_schema"])["advanced"] == entered

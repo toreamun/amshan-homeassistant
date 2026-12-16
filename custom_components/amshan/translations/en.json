@@ -2,8 +2,11 @@
   "config": {
     "abort": {
       "already_configured": "This meter is already set up as “{title}” on {connection}.",
-      "connection_in_use": "“{title}” already uses {connection}.\nThat entry has no meter ID, so the connection cannot be shared with another entry.",
-      "meter_needs_own_connection": "No meter ID was found in the data from the meter, and “{title}” already uses {connection}.\nA meter without a meter ID needs a connection of its own."
+      "connection_in_use": "“{title}” already uses {connection}.\nThat entry was set up without a meter ID, so the connection cannot be shared with another entry.",
+      "meter_needs_own_connection": "No meter ID was found in the data from the meter, and “{title}” already uses {connection}.\nA meter without a meter ID needs a connection of its own.",
+      "wrong_meter": "The meter that was found is {meter}, not the one that “{title}” is for.\nAdd a new meter as an entry of its own instead.",
+      "restart_needed": "“{title}” could not be stopped, so the connection may still be in use.\nRestart Home Assistant, and try again.",
+      "cannot_migrate": "“{title}” was made by a version of the integration that is too old, and cannot be changed.\nDelete the entry, and add the meter again."
     },
     "error": {
       "cannot_connect": "Could not connect. Check the address, that the device is on, and that no other program is connected to it. Then try again",
@@ -12,7 +15,7 @@
       "serial_exception_general": "Could not open the serial port. See the log for details",
       "serial_exception_errno_2": "Serial port not found. Check that the adapter is plugged in, and choose it in the list or check the name that was entered",
       "serial_permission_denied": "Home Assistant does not have access to the serial port. In a container, the device must be passed through to the container. When Home Assistant runs directly on Linux, the user running it needs access to the port, usually by being in the group that owns it (often dialout)",
-      "serial_port_in_use": "The serial port is in use by another program, or by another entry of this integration. If the meter is already set up, nothing more is needed. Otherwise, stop the other program, or delete or disable the other entry",
+      "serial_port_in_use": "The serial port is in use by another program, or by another entry of this integration. If you are adding a meter that is already set up, nothing more is needed. Otherwise, stop the other program, or delete or disable the other entry",
       "serial_unsupported_url": "The serial port is neither a device name nor a URL of a supported type. Use a device name such as /dev/serial/by-id/…, or rfc2217://HOST:PORT, socket://HOST:PORT or tcp://HOST:PORT. Choose an ESPHome serial proxy in the list",
       "serial_port_not_released": "The meter was read, but the serial port was not released in time. Try again in a moment",
       "unknown": "Unexpected error. See the log for details",
@@ -23,7 +26,10 @@
       "voluptuous_serial_port": "Must be a device name such as /dev/serial/by-id/…, or a URL such as socket://HOST:PORT",
       "voluptuous_mqtt_topics": "Must be one or more MQTT topics",
       "mqtt_not_available": "Check that the MQTT integration is set up and enabled, and send the form again",
-      "invalid_subscribe_topic": "Invalid MQTT topic. + and # must be a whole level of the topic, and # must be last"
+      "invalid_subscribe_topic": "Invalid MQTT topic. + and # must be a whole level of the topic, and # must be last",
+      "no_meter_id": "No meter ID was found in the data from the meter, so it cannot be checked that it is the meter of “{title}”. Try again",
+      "connection_in_use": "“{title}” already uses this connection. That entry was set up without a meter ID, so the connection cannot be shared with another entry",
+      "meter_needs_own_connection": "“{title}” already uses this connection. A meter without a meter ID, or an entry that was set up without one, needs a connection of its own"
     },
     "step": {
       "read_meter": {
@@ -91,11 +97,29 @@
           "network_connection": "A TCP server that sends the data from the meter, such as ser2net or an ESPHome stream server",
           "hass_mqtt_connection": "A reader that sends the data to an MQTT broker, such as Tibber Pulse"
         }
+      },
+      "reconfigure": {
+        "title": "Choose how the meter is connected",
+        "description": "“{title}” now uses {connection}.\nThe sensors and their history are kept when the connection is changed.",
+        "menu_options": {
+          "serial_connection": "USB adapter or serial port",
+          "network_connection": "Network (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "An M-Bus adapter on USB, a serial port, an ESPHome serial proxy, or a serial port over the network given as a URL, such as rfc2217://",
+          "network_connection": "A TCP server that sends the data from the meter, such as ser2net or an ESPHome stream server",
+          "hass_mqtt_connection": "A reader that sends the data to an MQTT broker, such as Tibber Pulse"
+        }
+      },
+      "confirm_meter": {
+        "title": "Is this the same meter?",
+        "description": "Found the electricity meter {meter} on {connection}.\nThe manufacturer and type fit what is known of “{title}”, but that entry was set up without a meter ID, so another meter of the same kind may not be told apart from it. Continue only if it is the same meter."
       }
     },
     "progress": {
       "connect": "Connecting to {connection}.",
-      "wait_for_data": "Waiting for data from the electricity meter on {connection}.\nWithout data, the setup gives up after a little over a minute.",
+      "wait_for_data": "Waiting for data from the electricity meter on {connection}.\nWithout data, the reading ends after a little over a minute.",
       "wait_for_meter_id": "Got data from the electricity meter ({meter}).\nLooking for the meter ID."
     }
   },

@@ -121,9 +121,7 @@ rules:
     status: todo
     comment: The setup errors are not translated.
   icon-translations: done
-  reconfiguration-flow:
-    status: todo
-    comment: The connection cannot be changed without adding the meter again.
+  reconfiguration-flow: done
   repair-issues:
     status: todo
     comment: No problems are raised as repair issues.

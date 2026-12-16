@@ -2,8 +2,11 @@
   "config": {
     "abort": {
       "already_configured": "Denne målaren er allereie sett opp som «{title}» på {connection}.",
-      "connection_in_use": "«{title}» brukar allereie {connection}.\nDen oppføringa har ingen målar-ID, så tilkoplinga kan ikkje delast med ei anna oppføring.",
-      "meter_needs_own_connection": "Fann ingen målar-ID i dataa frå målaren, og «{title}» brukar allereie {connection}.\nEin målar utan målar-ID må ha ei tilkopling for seg sjølv."
+      "connection_in_use": "«{title}» brukar allereie {connection}.\nDen oppføringa vart sett opp utan målar-ID, så tilkoplinga kan ikkje delast med ei anna oppføring.",
+      "meter_needs_own_connection": "Fann ingen målar-ID i dataa frå målaren, og «{title}» brukar allereie {connection}.\nEin målar utan målar-ID må ha ei tilkopling for seg sjølv.",
+      "wrong_meter": "Målaren som vart funnen, er {meter}, og ikkje den som høyrer til «{title}».\nLegg heller til ein ny målar som ei eiga oppføring.",
+      "restart_needed": "«{title}» kunne ikkje stoppast, så tilkoplinga kan framleis vera i bruk.\nStart Home Assistant på nytt, og prøv igjen.",
+      "cannot_migrate": "«{title}» er laga av ein for gammal versjon av integrasjonen, og kan ikkje endrast.\nSlett oppføringa, og legg til målaren på nytt."
     },
     "error": {
       "cannot_connect": "Kunne ikkje kopla til. Sjekk adressa, at eininga er på, og at ikkje eit anna program er kopla til henne. Prøv så igjen",
@@ -12,7 +15,7 @@
       "serial_exception_general": "Kunne ikkje opna serieporten. Sjå loggen for meir informasjon",
       "serial_exception_errno_2": "Fann ikkje serieporten. Sjekk at adapteren er kopla til, og vel han i lista eller sjekk namnet som vart skrive inn",
       "serial_permission_denied": "Home Assistant har ikkje tilgang til serieporten. I ein container må eininga gjerast tilgjengeleg i containeren. Køyrer Home Assistant rett på Linux, må brukaren som køyrer Home Assistant, ha tilgang til porten, vanlegvis ved å vera med i gruppa som eig han (ofte dialout)",
-      "serial_port_in_use": "Serieporten er i bruk av eit anna program eller av ei anna oppføring i denne integrasjonen. Er målaren allereie sett opp, treng du ikkje gjera meir. Elles: stopp det andre programmet, eller slett eller deaktiver den andre oppføringa",
+      "serial_port_in_use": "Serieporten er i bruk av eit anna program eller av ei anna oppføring i denne integrasjonen. Legg du til ein målar som allereie er sett opp, treng du ikkje gjera meir. Elles: stopp det andre programmet, eller slett eller deaktiver den andre oppføringa",
       "serial_unsupported_url": "Serieporten er verken eit einingsnamn eller ein URL av ein type som er støtta. Bruk eit einingsnamn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT. Ein ESPHome-serieproxy vel du i lista",
       "serial_port_not_released": "Målaren vart lesen, men serieporten vart ikkje frigjeven i tide. Prøv igjen om litt",
       "unknown": "Uventa feil. Sjå loggen for meir informasjon",
@@ -23,7 +26,10 @@
       "voluptuous_serial_port": "Må vera eit einingsnamn som /dev/serial/by-id/…, eller ein URL som socket://VERT:PORT",
       "voluptuous_mqtt_topics": "Må vera eitt eller fleire MQTT-emne",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er sett opp og aktivert, og send skjemaet på nytt",
-      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjera eit heilt nivå i emnet, og # må stå sist"
+      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjera eit heilt nivå i emnet, og # må stå sist",
+      "no_meter_id": "Fann ingen målar-ID i dataa frå målaren, så det kan ikkje sjekkast at det er målaren til «{title}». Prøv igjen",
+      "connection_in_use": "«{title}» brukar allereie denne tilkoplinga. Den oppføringa vart sett opp utan målar-ID, så tilkoplinga kan ikkje delast med ei anna oppføring",
+      "meter_needs_own_connection": "«{title}» brukar allereie denne tilkoplinga. Ein målar utan målar-ID, eller ei oppføring som vart sett opp utan, må ha ei tilkopling for seg sjølv"
     },
     "step": {
       "read_meter": {
@@ -91,11 +97,29 @@
           "network_connection": "Ein TCP-tenar som sender dataa frå målaren, som ser2net eller ESPHome stream server",
           "hass_mqtt_connection": "Ein lesar som sender dataa til ein MQTT-meklar, som Tibber Pulse"
         }
+      },
+      "reconfigure": {
+        "title": "Vel korleis målaren er kopla til",
+        "description": "«{title}» brukar no {connection}.\nSensorane og historikken vert tekne vare på når tilkoplinga vert endra.",
+        "menu_options": {
+          "serial_connection": "USB-adapter eller serieport",
+          "network_connection": "Nettverk (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "Ein M-Bus-adapter på USB, ein serieport, ein ESPHome-serieproxy, eller ein serieport over nettverket gjeven som URL, som rfc2217://",
+          "network_connection": "Ein TCP-tenar som sender dataa frå målaren, som ser2net eller ESPHome stream server",
+          "hass_mqtt_connection": "Ein lesar som sender dataa til ein MQTT-meklar, som Tibber Pulse"
+        }
+      },
+      "confirm_meter": {
+        "title": "Er dette den same målaren?",
+        "description": "Fann straummålaren {meter} på {connection}.\nProdusent og type stemmer med det som er kjent om «{title}», men den oppføringa vart sett opp utan målar-ID, så ein annan målar av same slag kan kanskje ikkje skiljast frå han. Hald fram berre om det er den same målaren."
       }
     },
     "progress": {
       "connect": "Koplar til {connection}.",
-      "wait_for_data": "Ventar på data frå straummålaren på {connection}.\nUtan data gjev oppsettet opp etter drygt eitt minutt.",
+      "wait_for_data": "Ventar på data frå straummålaren på {connection}.\nUtan data vert lesinga avslutta etter drygt eitt minutt.",
       "wait_for_meter_id": "Fekk data frå straummålaren ({meter}).\nSer etter målar-ID-en."
     }
   },

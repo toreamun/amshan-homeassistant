@@ -2,8 +2,11 @@
   "config": {
     "abort": {
       "already_configured": "Denne måleren er allerede satt opp som «{title}» på {connection}.",
-      "connection_in_use": "«{title}» bruker allerede {connection}.\nDen oppføringen har ingen måler-ID, så tilkoblingen kan ikke deles med en annen oppføring.",
-      "meter_needs_own_connection": "Fant ingen måler-ID i dataene fra måleren, og «{title}» bruker allerede {connection}.\nEn måler uten måler-ID må ha en tilkobling for seg selv."
+      "connection_in_use": "«{title}» bruker allerede {connection}.\nDen oppføringen ble satt opp uten måler-ID, så tilkoblingen kan ikke deles med en annen oppføring.",
+      "meter_needs_own_connection": "Fant ingen måler-ID i dataene fra måleren, og «{title}» bruker allerede {connection}.\nEn måler uten måler-ID må ha en tilkobling for seg selv.",
+      "wrong_meter": "Måleren som ble funnet, er {meter}, og ikke den som hører til «{title}».\nLegg heller til en ny måler som en egen oppføring.",
+      "restart_needed": "«{title}» kunne ikke stoppes, så tilkoblingen kan fortsatt være i bruk.\nStart Home Assistant på nytt, og prøv igjen.",
+      "cannot_migrate": "«{title}» er laget av en for gammel versjon av integrasjonen, og kan ikke endres.\nSlett oppføringen, og legg til måleren på nytt."
     },
     "error": {
       "cannot_connect": "Kunne ikke koble til. Sjekk adressen, at enheten er på, og at ikke et annet program er koblet til den. Prøv så igjen",
@@ -12,7 +15,7 @@
       "serial_exception_general": "Kunne ikke åpne serieporten. Se loggen for mer informasjon",
       "serial_exception_errno_2": "Fant ikke serieporten. Sjekk at adapteren er koblet til, og velg den i lista eller sjekk navnet som ble skrevet inn",
       "serial_permission_denied": "Home Assistant har ikke tilgang til serieporten. I en container må enheten gjøres tilgjengelig i containeren. Kjører Home Assistant rett på Linux, må brukeren som kjører Home Assistant, ha tilgang til porten, vanligvis ved å være med i gruppa som eier den (ofte dialout)",
-      "serial_port_in_use": "Serieporten er i bruk av et annet program eller av en annen oppføring i denne integrasjonen. Er måleren allerede satt opp, trenger du ikke gjøre noe mer. Ellers: stopp det andre programmet, eller slett eller deaktiver den andre oppføringen",
+      "serial_port_in_use": "Serieporten er i bruk av et annet program eller av en annen oppføring i denne integrasjonen. Legger du til en måler som allerede er satt opp, trenger du ikke gjøre noe mer. Ellers: stopp det andre programmet, eller slett eller deaktiver den andre oppføringen",
       "serial_unsupported_url": "Serieporten er verken et enhetsnavn eller en URL av en type som støttes. Bruk et enhetsnavn som /dev/serial/by-id/…, eller rfc2217://VERT:PORT, socket://VERT:PORT eller tcp://VERT:PORT. En ESPHome-serieproxy velges i lista",
       "serial_port_not_released": "Måleren ble lest, men serieporten ble ikke frigitt i tide. Prøv igjen om litt",
       "unknown": "Uventet feil. Se loggen for mer informasjon",
@@ -23,7 +26,10 @@
       "voluptuous_serial_port": "Må være et enhetsnavn som /dev/serial/by-id/…, eller en URL som socket://VERT:PORT",
       "voluptuous_mqtt_topics": "Må være ett eller flere MQTT-emner",
       "mqtt_not_available": "Sjekk at MQTT-integrasjonen er satt opp og aktivert, og send skjemaet på nytt",
-      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjøre et helt nivå i emnet, og # må stå sist"
+      "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjøre et helt nivå i emnet, og # må stå sist",
+      "no_meter_id": "Fant ingen måler-ID i dataene fra måleren, så det kan ikke sjekkes at det er måleren til «{title}». Prøv igjen",
+      "connection_in_use": "«{title}» bruker allerede denne tilkoblingen. Den oppføringen ble satt opp uten måler-ID, så tilkoblingen kan ikke deles med en annen oppføring",
+      "meter_needs_own_connection": "«{title}» bruker allerede denne tilkoblingen. En måler uten måler-ID, eller en oppføring som ble satt opp uten, må ha en tilkobling for seg selv"
     },
     "step": {
       "read_meter": {
@@ -91,11 +97,29 @@
           "network_connection": "En TCP-server som sender dataene fra måleren, som ser2net eller ESPHome stream server",
           "hass_mqtt_connection": "En leser som sender dataene til en MQTT-megler, som Tibber Pulse"
         }
+      },
+      "reconfigure": {
+        "title": "Velg hvordan måleren er koblet til",
+        "description": "«{title}» bruker nå {connection}.\nSensorene og historikken beholdes når tilkoblingen endres.",
+        "menu_options": {
+          "serial_connection": "USB-adapter eller serieport",
+          "network_connection": "Nettverk (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "En M-Bus-adapter på USB, en serieport, en ESPHome-serieproxy, eller en serieport over nettverket gitt som URL, som rfc2217://",
+          "network_connection": "En TCP-server som sender dataene fra måleren, som ser2net eller ESPHome stream server",
+          "hass_mqtt_connection": "En leser som sender dataene til en MQTT-megler, som Tibber Pulse"
+        }
+      },
+      "confirm_meter": {
+        "title": "Er dette den samme måleren?",
+        "description": "Fant strømmåleren {meter} på {connection}.\nProdusent og type stemmer med det som er kjent om «{title}», men den oppføringen ble satt opp uten måler-ID, så en annen måler av samme slag kan kanskje ikke skilles fra den. Fortsett bare hvis det er den samme måleren."
       }
     },
     "progress": {
       "connect": "Kobler til {connection}.",
-      "wait_for_data": "Venter på data fra strømmåleren på {connection}.\nUten data gir oppsettet opp etter drøyt ett minutt.",
+      "wait_for_data": "Venter på data fra strømmåleren på {connection}.\nUten data avsluttes lesingen etter drøyt ett minutt.",
       "wait_for_meter_id": "Fikk data fra strømmåleren ({meter}).\nSer etter måler-ID-en."
     }
   },

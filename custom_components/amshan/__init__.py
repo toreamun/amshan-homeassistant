@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
@@ -282,6 +282,16 @@ async def async_remove_config_entry_device(
             if (DOMAIN, unique_id) in device.identifiers
         )
     return bool(in_use) and device_entry.id not in in_use
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: AmsHanConfigEntry) -> None:
+    """Close the flows that change the connection of an entry that is deleted."""
+    for flow in hass.config_entries.flow.async_progress_by_handler(
+        DOMAIN,
+        include_uninitialized=True,
+        match_context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+    ):
+        hass.config_entries.flow.async_abort(flow["flow_id"])
 
 
 @dataclass

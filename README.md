@@ -40,6 +40,14 @@ På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenh
 
 Har integrasjonen en gammel enhet som ikke lenger er i bruk, for eksempel «Aidon None» fra en eldre versjon, kan du fjerne den med «Remove device» i menyen på kortet «Enhetsinformasjon» på enhetssiden. Blir det avvist, vent til sensorene for måleren har fått verdier, og prøv igjen. Enheten for måleren i bruk kan ikke fjernes slik; den fjernes sammen med oppføringen.
 
+### Endre tilkoblingen
+
+Får måleren en ny port, adresse eller leser, velger du «Rekonfigurer» i menyen (⋮) til oppføringen under Innstillinger → Enheter og tjenester → AMS HAN meter. Skjemaet viser innstillingene som er i bruk, og du kan også bytte mellom serieport, nettverk og MQTT. Sensorene, historikken og valgene beholdes.
+
+Måleren leses på den nye tilkoblingen før den lagres, og det må være samme måler. Er oppføringen satt opp med måler-ID, må måleren sende den samme ID-en. Er den satt opp uten, sammenlignes det som er kjent om måleren, som produsent og type, og du må bekrefte at det er den samme. En ny måler legges til som en egen oppføring.
+
+Oppføringen stoppes mens måleren leses, siden den kan holde porten eller plassen på serveren. Det gjelder ikke når den gamle eller den nye tilkoblingen er MQTT. Den starter igjen når lesingen er ferdig, med de gamle innstillingene hvis tilkoblingen ikke ble endret.
+
 ## Valg
 
 Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS HAN meter → Konfigurer) finnes:
@@ -117,7 +125,7 @@ Bare ett program bør lese fra porten. Når to programmer leser fra samme seriep
 
 Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx). Feltet for serieport godtar også en URL: `rfc2217://VERT:PORT` for en port som er delt med RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` i ser2net), og `socket://VERT:PORT` eller `tcp://VERT:PORT` for rå TCP. Med RFC 2217 settes baud, databiter, paritet og stoppbiter i Home Assistant; med rå TCP settes de i ser2net. URL-typen må passe med oppsettet i ser2net: `rfc2217://` mot rå TCP gir «Kunne ikke koble til», og `socket://` eller `tcp://` mot RFC 2217 gir «Fikk ingen data fra måleren som kunne leses».
 
-URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Fjern oppføringen og sett opp måleren på nytt med enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
+URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Velg «Rekonfigurer» for oppføringen og oppgi enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
 
 Hvis porten er låst av et annet program, prøver integrasjonen å koble til igjen, med økende mellomrom, til porten er ledig. Når du legger til en serieport, velger du den i lista, som også har ESPHome-enheter med serieproxy, eller skriver den inn. Ingen port åpnes før du sender skjemaet. En port som skrives inn som `/dev/ttyUSB0`, lagres som lenken under `/dev/serial/by-id/` når adapteren har en slik lenke, fordi nummeret kan endre seg når adapteren kobles til på nytt. En ren `socket://VERT:PORT` uten noe mer lagres som en nettverkstilkobling (TCP/IP).
 

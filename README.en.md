@@ -41,6 +41,14 @@ On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as i
 
 If the integration has an old device that is no longer in use, such as "Aidon None" from an older version, you can remove it with "Remove device" in the menu of the "Device info" card on the device page. If it is rejected, wait until the sensors of the meter have values, and try again. The device of the meter in use cannot be removed this way; it is removed with its entry.
 
+### Change the connection
+
+If the meter gets a new port, address or reader, choose "Reconfigure" in the menu (⋮) of the entry under Settings → Devices & services → AMS HAN meter. The form shows the settings in use, and you can also change between serial port, network and MQTT. The sensors, their history and the options are kept.
+
+The meter is read on the new connection before it is stored, and it must be the same meter. If the entry was set up with a meter ID, the meter must send the same ID. If it was set up without, what is known of the meter, such as its manufacturer and type, is compared, and you confirm that it is the same one. A new meter is added as an entry of its own.
+
+The entry is stopped while the meter is read, as it may hold the port or the place on the server. This does not apply when the old or the new connection is MQTT. It starts again when the reading ends, with the old settings if the connection was not changed.
+
 ## Options
 
 The options of the integration (Settings → Devices & services → AMS HAN meter → Configure) have:
@@ -118,7 +126,7 @@ Only one program should read from the port. When two programs read from the same
 
 The integration opens serial ports with [serialx](https://github.com/puddly/serialx). The serial device name can also be a URL: `rfc2217://HOST:PORT` for a port shared with RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` in ser2net), and `socket://HOST:PORT` or `tcp://HOST:PORT` for raw TCP. With RFC 2217, the baud rate, data bits, parity and stop bits are set in Home Assistant; with raw TCP, they are set in ser2net. The URL type must match the setup of ser2net: `rfc2217://` to raw TCP gives "Could not connect", and `socket://` or `tcp://` to RFC 2217 gives "No readable data came from the meter".
 
-The URL types of pyserial that serialx does not have, such as `hwgrep://` and `spy://`, are no longer supported. **When upgrading:** an entry set up with such a URL no longer connects. Remove the entry and set the meter up again with the device name, on Linux the one under `/dev/serial/by-id/`.
+The URL types of pyserial that serialx does not have, such as `hwgrep://` and `spy://`, are no longer supported. **When upgrading:** an entry set up with such a URL no longer connects. Choose "Reconfigure" for the entry and give the device name, on Linux the one under `/dev/serial/by-id/`.
 
 If another program has locked the port, the integration tries to connect again, at increasing intervals, until the port is free. When you add a serial port, you choose it in the list, which also has ESPHome devices with a serial proxy, or enter it. No port is opened until you submit the form. A port entered as `/dev/ttyUSB0` is stored as its link under `/dev/serial/by-id/` when the adapter has one, as the number can change when the adapter is plugged in again. A plain `socket://HOST:PORT` with nothing more is stored as a network (TCP/IP) connection.
 

@@ -1244,8 +1244,8 @@ class MeterMeasureProcessor:
         """Store the meter info in an entry from a version that did not store it.
 
         This is the meter info the unique ids come from. Changing the data does not
-        reload the entry, only the options flow does. From now on, lists with another
-        meter id are ignored.
+        reload the entry, only changing its options or connection does. From now on,
+        lists with another meter id are ignored.
         """
         entry = self._config_entry
         if CONF_METER_INFO not in entry.data:
