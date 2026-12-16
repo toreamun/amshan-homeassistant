@@ -22,14 +22,8 @@ rules:
     status: exempt
     comment: The integration has no conditions.
   docs-high-level-description: done
-  docs-installation-instructions:
-    status: done
-    comment: >-
-      The English README has the steps; the Norwegian README points to the
-      wiki.
-  docs-removal-instructions:
-    status: todo
-    comment: Neither README says how to remove the integration.
+  docs-installation-instructions: done
+  docs-removal-instructions: done
   docs-triggers:
     status: exempt
     comment: The integration has no triggers.
@@ -55,16 +49,8 @@ rules:
     status: exempt
     comment: The integration has no actions.
   config-entry-unloading: done
-  docs-configuration-parameters:
-    status: todo
-    comment: >-
-      The English README describes the scale factor, but not its default or
-      the values it accepts. The Norwegian README does not describe it.
-  docs-installation-parameters:
-    status: todo
-    comment: >-
-      The English README names the connection types, but not every field of
-      the config flow.
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done
@@ -96,7 +82,9 @@ rules:
       together.
   docs-supported-devices:
     status: todo
-    comment: The README lists some readers, but not the supported meters.
+    comment: >-
+      The README lists some readers. The meters it is tested with are on the
+      wiki. Meters that cannot be used are not listed.
   docs-supported-functions:
     status: todo
     comment: The README does not list the sensors.
@@ -115,7 +103,9 @@ rules:
   entity-device-class: done
   entity-disabled-by-default:
     status: todo
-    comment: No sensor is disabled by default, not even the diagnostic ones.
+    comment: >-
+      The reactive power of each phase is disabled by default, and the live
+      energy when it is not needed. The diagnostic sensors are enabled.
   entity-translations: done
   exception-translations:
     status: todo
