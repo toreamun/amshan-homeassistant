@@ -1486,6 +1486,7 @@ class ConfigFlowValidation:
         # telegram with it is to be expected, and it is used at once.
         without_meter_id: MeterInfo | None = None
         deadline = 0.0
+        waited_again = False
         loop = asyncio.get_running_loop()
         searched = 0
         while True:
@@ -1503,22 +1504,34 @@ class ConfigFlowValidation:
             if measure is None:
                 continue
 
+            # A message with a wrong checksum can be decoded too, but with a wrong
+            # meter ID. It may have been the list with the ID, so the next is waited
+            # for, but only once, as a line with noise can have many.
+            if not measure.is_valid:
+                if without_meter_id is not None and not waited_again:
+                    waited_again = True
+                    deadline = loop.time() + MAX_FRAME_WAIT_TIME
+                continue
+
             decoded_measure = decoder.decode_message(measure)
-            if decoded_measure:
-                if (
-                    obis_map.FIELD_METER_MANUFACTURER_ID in decoded_measure
-                    or obis_map.FIELD_METER_MANUFACTURER in decoded_measure
-                ):
-                    meter_info = MeterInfo.from_measure_data(decoded_measure)
-                    self.is_p1 = measure.message_type == han_type.MeterMessageType.P1
-                    if meter_info.meter_id or self.is_p1:
-                        return meter_info
-                    if without_meter_id is None:
-                        deadline = loop.time() + MAX_FRAME_WAIT_TIME
-                        self._phase(_wait_for_meter_id(meter_info.name))
-                    without_meter_id = meter_info
-                else:
-                    _LOGGER.debug("Decoded measure data is missing required info")
+            if not decoded_measure:
+                continue
+
+            if (
+                obis_map.FIELD_METER_MANUFACTURER_ID not in decoded_measure
+                and obis_map.FIELD_METER_MANUFACTURER not in decoded_measure
+            ):
+                _LOGGER.debug("Decoded measure data is missing required info")
+                continue
+
+            meter_info = MeterInfo.from_measure_data(decoded_measure)
+            self.is_p1 = measure.message_type == han_type.MeterMessageType.P1
+            if meter_info.meter_id or self.is_p1:
+                return meter_info
+            if without_meter_id is None:
+                deadline = loop.time() + MAX_FRAME_WAIT_TIME
+                self._phase(_wait_for_meter_id(meter_info.name))
+            without_meter_id = meter_info
 
         return without_meter_id
 
