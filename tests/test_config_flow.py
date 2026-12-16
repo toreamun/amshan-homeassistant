@@ -546,7 +546,7 @@ def _fake_connection_factory(
     """
 
     def get_connection_factory(
-        _config: object, measure_queue: asyncio.Queue
+        _config: object, measure_queue: asyncio.Queue, *_: object
     ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             if error is not None:
@@ -576,7 +576,7 @@ def _only_once(
     pytest.fail is no Exception, so the flow does not show it as an error.
     """
 
-    def once(config: object, queue: asyncio.Queue) -> Connect:
+    def once(config: object, queue: asyncio.Queue, *_: object) -> Connect:
         tried.append(config)
         if len(tried) > 1:
             pytest.fail(msg)
@@ -1861,7 +1861,9 @@ async def test_wait_for_frame_passes_cancellation_on() -> None:
 async def test_device_connection_that_hangs_times_out() -> None:
     """A connection that never opens gives the connect timeout error."""
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             await asyncio.Event().wait()
             raise AssertionError
@@ -1904,7 +1906,9 @@ async def test_device_connection_unexpected_error_shows_unknown(
 async def test_device_connection_cancelled_while_connecting_is_passed_on() -> None:
     """A flow cancelled while connecting is cancelled, not a connect timeout."""
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             await asyncio.Event().wait()
             raise AssertionError
@@ -1932,7 +1936,9 @@ async def test_device_connection_cancelled_while_waiting_closes_transport() -> N
     """A flow cancelled while waiting for a frame closes the connection."""
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             return transport, _closed_protocol()
 
@@ -1975,7 +1981,9 @@ async def test_device_connection_closes_the_port_after_an_unexpected_error(
     """
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(_config: object, queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             queue.put_nowait(read_hdlc_fixture(KAIFA_LONG))
             return transport, _closed_protocol()
@@ -2147,7 +2155,9 @@ async def test_serial_flow_removes_blanks_around_the_port(hass: HomeAssistant) -
     configs: list[dict[str, Any]] = []
     fake = _fake_connection_factory(None, error=FileNotFoundError(errno.ENOENT, "Gone"))
 
-    def get_connection_factory(config: dict[str, Any], queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        config: dict[str, Any], queue: asyncio.Queue, *_: object
+    ) -> Connect:
         configs.append(config)
         return fake(config, queue)
 
@@ -2261,6 +2271,28 @@ def test_every_field_error_of_the_schema_has_a_text(
 @pytest.mark.skipif(
     sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
 )
+async def test_unreadable_data_is_told_apart_from_no_data(
+    pty: tuple[int, str],
+) -> None:
+    """Data without a valid message, as with a wrong parity, has its own error."""
+    validation = ConfigFlowValidation()
+
+    def send(phase: config_flow.Phase) -> None:
+        if phase.action == "wait_for_data":
+            os.write(pty[0], bytes.fromhex("7e032d17") * 20)
+
+    validation._on_phase = send  # noqa: SLF001
+    with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.05):
+        await validation._async_validate_device_connection(  # noqa: SLF001
+            {**SERIAL_CONFIG, "port": pty[1]}
+        )
+
+    assert validation.errors == {"base": "unreadable_data"}
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
+)
 async def test_device_connection_leaves_the_serial_port_free(
     pty: tuple[int, str],
 ) -> None:
@@ -2334,7 +2366,9 @@ async def test_device_connection_that_does_not_close_is_not_waited_for() -> None
     transport = MagicMock(spec=asyncio.Transport)
     never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             return transport, MagicMock(done=never_done)
 
@@ -2488,7 +2522,9 @@ async def test_device_connection_waits_until_the_connection_is_closed(
         protocol.done = loop.create_future()
         protocol.done.set_result(None)
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             return transport, protocol
 
@@ -2540,7 +2576,9 @@ async def test_device_connection_with_a_meter_that_does_not_close(
     transport = MagicMock(spec=asyncio.Transport)
     never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
-    def get_connection_factory(_config: object, queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             queue.put_nowait(read_hdlc_fixture(KAIFA_LONG))
             return transport, MagicMock(done=never_done)
@@ -2746,7 +2784,9 @@ async def _async_progress_seen(
 def _meter_sending(*lists: tuple[float, str]) -> Callable[..., Connect]:
     """Return a get_connection_factory whose meter sends each list after a delay."""
 
-    def get_connection_factory(_config: object, queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             for delay, name in lists:
                 asyncio.get_running_loop().call_later(
@@ -2916,7 +2956,9 @@ async def test_closing_the_flow_while_the_meter_is_read_closes_the_port(
     transport = MagicMock(spec=asyncio.Transport)
     opened = asyncio.Event()
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             opened.set()
             return transport, _closed_protocol()
@@ -3036,7 +3078,9 @@ async def test_two_submissions_at_once_read_and_store_one_port(
     meter = _fake_connection_factory(KAIFA_LONG, delay=0.05)
     read: list[str] = []
 
-    def get_connection_factory(config: dict, queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        config: dict, queue: asyncio.Queue, *_: object
+    ) -> Connect:
         read.append(config[CONF_SERIAL_PORT])
         return meter(config, queue)
 
@@ -3074,7 +3118,9 @@ async def test_reading_closes_the_port_when_telling_the_phase_fails(
     """The port is closed also when telling the phase after connecting fails."""
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(_config: object, _queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        _config: object, _queue: asyncio.Queue, *_: object
+    ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
             return transport, _closed_protocol()
 

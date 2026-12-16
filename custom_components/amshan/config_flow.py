@@ -55,6 +55,7 @@ from .const import (
     LIVE_ENERGY_INTERVAL_MAX,
     LIVE_ENERGY_INTERVAL_MIN,
 )
+from .counting_reader import CountingReader
 from .metercon import (
     TCP_SERIAL_URL_SCHEMES,
     get_connection_factory,
@@ -188,6 +189,7 @@ VALIDATION_ERROR_CONNECT = "cannot_connect"
 VALIDATION_ERROR_TIMEOUT_CONNECT = "timeout_connect"
 VALIDATION_ERROR_UNKNOWN = "unknown"
 VALIDATION_ERROR_TIMEOUT_READ_MESSAGE = "timeout_read_messages"
+VALIDATION_ERROR_UNREADABLE_DATA = "unreadable_data"
 VALIDATION_ERROR_HOST_CHECK = "host_check"
 VALIDATION_ERROR_VOLUPTUOUS_BASE = "voluptuous_"
 VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL = "serial_exception_general"
@@ -1508,7 +1510,8 @@ class ConfigFlowValidation:
         Tells the phase of waiting for data once connected.
         """
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
-        connection_factory = get_connection_factory(user_input, measure_queue)
+        reader = CountingReader()
+        connection_factory = get_connection_factory(user_input, measure_queue, reader)
 
         name = _connection_name(user_input)
 
@@ -1540,6 +1543,19 @@ class ConfigFlowValidation:
             meter_info = await self._async_read_meter_info(
                 measure_queue, f"HAN-port {name}"
             )
+            _LOGGER.debug(
+                "HAN-port %s gave %d bytes, %d valid and %d invalid messages",
+                name,
+                reader.received_bytes,
+                reader.valid,
+                reader.invalid,
+            )
+            if (
+                self.errors.get(VALIDATION_ERROR_BASE)
+                == VALIDATION_ERROR_TIMEOUT_READ_MESSAGE
+                and reader.is_unreadable
+            ):
+                self._set_base_error(VALIDATION_ERROR_UNREADABLE_DATA)
         finally:
             transport.close()
             # Wait until it is closed, so that the entry made next can open and
