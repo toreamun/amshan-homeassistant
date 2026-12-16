@@ -80,8 +80,8 @@ def test_ignored_payloads(payload: bytes) -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        pytest.param(b"0x12", id="hex-prefix"),
-        pytest.param(b"0a_b", id="underscore"),
+        pytest.param(b"0x1234", id="hex-prefix"),
+        pytest.param(b"0a_b0c", id="underscore"),
     ],
 )
 def test_text_int_reads_as_hex_is_read_as_binary(payload: bytes) -> None:
@@ -635,3 +635,9 @@ def test_mqtt_topics_are_split_without_blanks_empty_ones_and_repeats(
 ) -> None:
     """The topics come in the order they were entered, each once."""
     assert mqtt_topics(value) == topics
+
+
+@pytest.mark.parametrize("payload", [b"", b" ", b"on", b"1", b"0102"])
+def test_mqtt_payload_too_short_for_a_message(payload: bytes) -> None:
+    """Such as a status, or an empty payload that clears a retained topic."""
+    assert get_meter_messages(_message(payload)) == []
