@@ -76,6 +76,9 @@ from .test_entity_names import LANGUAGES, _translations
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 
+# The name of the background task of the flow that reads the meter
+READ_METER_TASK = "amshan read meter"
+
 
 @pytest.mark.parametrize(
     "missing", [["async_timeout"], ["serial", "serial_asyncio"]], ids=lambda m: m[0]
@@ -129,7 +132,7 @@ async def test_options_flow_changes_scale_factor(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], user_input={CONF_OPTIONS_SCALE_FACTOR: 2.0}
     )
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert tcp_entry.options == {CONF_OPTIONS_SCALE_FACTOR: 2.0}
@@ -159,9 +162,19 @@ async def test_options_flow_shows_stored_scale_factor(hass: HomeAssistant) -> No
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
     # The entry is loaded again with the options, so its tasks end with the test
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
     # Other stored options are kept
     assert entry.options == {CONF_OPTIONS_SCALE_FACTOR: 0.5, "other": 1}
+
+
+async def _async_wait_for_reading(hass: HomeAssistant) -> None:
+    """Wait until the meter is read, and the flow has noted it.
+
+    Not for all background tasks: those of a loaded entry go on until it is unloaded.
+    """
+    if reading := [t for t in asyncio.all_tasks() if t.get_name() == READ_METER_TASK]:
+        await asyncio.wait(reading)
+    await hass.async_block_till_done()
 
 
 async def _async_submit(
@@ -170,7 +183,7 @@ async def _async_submit(
     """Send a form, and if the meter is read, wait for it and return what comes."""
     result = await hass.config_entries.flow.async_configure(flow_id, user_input)
     if result["type"] is FlowResultType.SHOW_PROGRESS:
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await _async_wait_for_reading(hass)
         result = await hass.config_entries.flow.async_configure(flow_id)
     return result
 
@@ -228,7 +241,7 @@ async def test_options_flow_changes_live_energy_interval(hass: HomeAssistant) ->
     }
 
     # The entry is loaded again with the options, so its tasks end with the test
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert _suggested(result, CONF_OPTIONS_LIVE_ENERGY_INTERVAL) == 30
@@ -326,7 +339,7 @@ async def test_options_flow_stores_a_whole_interval_as_whole_seconds(
     )
 
     # The entry is loaded again with the options, so its tasks end with the test
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     interval = entry.options[CONF_OPTIONS_LIVE_ENERGY_INTERVAL]
@@ -2274,7 +2287,7 @@ async def test_serial_flow_sets_up_a_real_port(
             # Unload before the pseudo terminal goes, also when the test fails
             for entry in hass.config_entries.async_entries(DOMAIN):
                 assert await hass.config_entries.async_unload(entry.entry_id)
-            await hass.async_block_till_done(wait_background_tasks=True)
+            await _async_wait_for_reading(hass)
 
     # Tried by the setup, and then opened by the entry without waiting for the lock
     assert outcomes == ["opened", "opened"]
@@ -2625,7 +2638,7 @@ async def test_flow_loaded_again_while_the_meter_is_read_reads_it_once(
         await asyncio.sleep(0.01)
         assert len(tried) == 1
 
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await _async_wait_for_reading(hass)
         result = await hass.config_entries.flow.async_configure(result["flow_id"])
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2760,7 +2773,7 @@ async def test_mqtt_flow_tells_the_topics_it_waits_on(
     assert result["progress_action"] == "wait_for_data"
     assert result["description_placeholders"] == {"connection": "han/a, han/b"}
     hass.config_entries.flow.async_abort(result["flow_id"])
-    await hass.async_block_till_done(wait_background_tasks=True)
+    await _async_wait_for_reading(hass)
 
 
 async def test_closing_the_mqtt_flow_while_the_meter_is_read_unsubscribes(
@@ -2776,7 +2789,7 @@ async def test_closing_the_mqtt_flow_while_the_meter_is_read_unsubscribes(
 
     hass.config_entries.flow.async_abort(result["flow_id"])
     async with asyncio.timeout(2):
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await _async_wait_for_reading(hass)
 
     assert not mqtt_mock.is_active_subscription("han/a")
 
@@ -2850,7 +2863,7 @@ async def test_the_meter_is_read_in_a_background_task(hass: HomeAssistant) -> No
             task.get_name() == "amshan read meter"
             for task in hass._background_tasks  # noqa: SLF001
         )
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await _async_wait_for_reading(hass)
 
 
 async def test_closing_the_flow_while_the_meter_is_read_closes_the_port(
@@ -2882,7 +2895,7 @@ async def test_closing_the_flow_while_the_meter_is_read_closes_the_port(
 
         # At once, not when the reading would have given up
         async with asyncio.timeout(2):
-            await hass.async_block_till_done(wait_background_tasks=True)
+            await _async_wait_for_reading(hass)
 
     transport.close.assert_called_once()
 
@@ -2961,7 +2974,7 @@ async def test_flow_closed_while_the_input_is_checked_reads_nothing(
         go_on.set()
         with pytest.raises(UnknownFlow):
             await submit
-        await hass.async_block_till_done(wait_background_tasks=True)
+        await _async_wait_for_reading(hass)
 
     factory.assert_not_called()
 
