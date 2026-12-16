@@ -1044,6 +1044,7 @@ class MeterMeasureProcessor:
         self._stored_meter_id = (
             self._stored_meter_info.meter_id if self._stored_meter_info else None
         )
+        self._counts = config_entry.runtime_data.integration.counts
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
         self._broken_in_a_row = 0
@@ -1082,7 +1083,9 @@ class MeterMeasureProcessor:
                     continue
                 _LOGGER.debug("Received meter measures: %s", message)
                 if self._is_from_another_meter(message, is_p1=is_p1):
+                    self._counts.ignored_from_another_meter()
                     continue
+                self._counts.used()
                 self._is_p1 = is_p1
                 self._update_entities(message)
                 self._watchdog.data_received()
@@ -1121,11 +1124,13 @@ class MeterMeasureProcessor:
                         message.message_type == han_type.MeterMessageType.P1,
                     )
 
+                self._counts.not_decoded()
                 _LOGGER.warning(
                     "Could not decode meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
             except Exception:
+                self._counts.not_decoded()
                 _LOGGER.exception(
                     "Exception when decoding meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",

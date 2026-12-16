@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, override
 from han import common as han_type, dlde, hdlc
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 # Opening a port can give a stray byte or two. The shortest list of a meter is
 # longer than this.
@@ -21,8 +21,18 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
     count tells them apart.
     """
 
-    def __init__(self) -> None:
-        """Initialize CountingReader class."""
+    def __init__(
+        self,
+        on_data: Callable[[], None] = lambda: None,
+        on_message: Callable[[han_type.MeterMessageBase], None] = lambda _: None,
+    ) -> None:
+        """Initialize CountingReader class.
+
+        on_data is called when data comes, and on_message with each message, also the
+        invalid ones that are left out.
+        """
+        self._on_data = on_data
+        self._on_message = on_message
         self._got_data = asyncio.Event()
         self.restart()
 
@@ -30,6 +40,7 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
         """Forget what has come, as when the settings of the port are changed."""
         self.received_bytes = 0
         self.valid = 0
+        self.valid_bytes = 0
         self.invalid = 0
         self.valid_in_a_row = 0
 
@@ -59,10 +70,12 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
         """
         self.received_bytes += len(data_chunk)
         self._got_data.set()
+        self._on_data()
         for reader in self._readers:
             messages: list[han_type.MeterMessageBase] = reader.read(data_chunk)
             for message in messages:
-                self._count(is_valid=message.is_valid)
+                self._count(message)
+                self._on_message(message)
             if any(message.is_valid for message in messages):
                 self._readers = [reader]
             if self.valid:
@@ -79,9 +92,10 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
             return False
         return True
 
-    def _count(self, *, is_valid: bool) -> None:
-        if is_valid:
+    def _count(self, message: han_type.MeterMessageBase) -> None:
+        if message.is_valid:
             self.valid += 1
+            self.valid_bytes += len(message.as_bytes or b"")
             self.valid_in_a_row += 1
         else:
             self.invalid += 1

@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable, Mapping
 
+    from .reading_counts import ReadingCounts
+
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -74,15 +76,24 @@ def setup_meter_connection(
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
     on_connected: Callable[[asyncio.BaseTransport], None],
+    counts: ReadingCounts,
 ) -> meter_connection.ConnectionManager:
     """Initialize ConnectionManager using configured connection type.
 
     on_connected gets the transport of each new connection.
     """
-    connection_factory = get_connection_factory(config, measure_queue)
 
     async def connect() -> meter_connection.MeterTransportProtocol:
-        transport, protocol = await connection_factory()
+        connection_factory = get_connection_factory(
+            config, measure_queue, counts.new_reader()
+        )
+        try:
+            transport, protocol = await connection_factory()
+        except Exception:
+            counts.connection_failed()
+            raise
+
+        counts.connected()
         on_connected(transport)
         return transport, protocol
 
@@ -202,6 +213,7 @@ async def async_setup_meter_mqtt_subscriptions(
     hass: HomeAssistant,
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+    counts: ReadingCounts,
 ) -> CALLBACK_TYPE:
     """Set up MQTT topic subscriptions."""
 
@@ -221,7 +233,10 @@ async def async_setup_meter_mqtt_subscriptions(
             mqtt_message.topic,
             mqtt_message.subscribed_topic,
         )
-        for meter_message in get_meter_messages(mqtt_message):
+        counts.mqtt_message_received()
+        for meter_message in get_meter_messages(
+            mqtt_message, counts.mqtt_meter_message_received
+        ):
             measure_queue.put_nowait(meter_message)
 
     topics = mqtt_topics(config[CONF_MQTT_TOPICS])
@@ -278,6 +293,7 @@ def _unsubscribe_all(unsubscribers: list[CALLBACK_TYPE]) -> None:
 
 def get_meter_messages(
     mqtt_message: mqtt.ReceiveMessage,
+    on_message: Callable[[han_type.MeterMessageBase], None] = lambda _: None,
 ) -> list[han_type.MeterMessageBase]:
     """Get the meter messages of an MQTT message.
 
@@ -286,11 +302,13 @@ def get_meter_messages(
     message. Invalid frames and telegrams, such as those with a wrong checksum, and
     frames without payload, are left out. Use this both when setting up and when
     running, so that no reader gets the first frame of an envelope only.
+
+    on_message is called with each message, also those that are left out.
     """
     payload = _payload_as_bytes(mqtt_message)
     pulse_messages = tibber_pulse.read_mqtt_payload(payload)
     if pulse_messages is None:
-        message = _get_meter_message(mqtt_message, payload)
+        message = _get_meter_message(mqtt_message, payload, on_message)
         return [message] if message else []
 
     if pulse_messages:
@@ -301,6 +319,7 @@ def get_meter_messages(
         )
     messages: list[han_type.MeterMessageBase] = []
     for message in pulse_messages:
+        on_message(message)
         if message.is_valid and message.payload is not None:
             messages.append(message)
         else:
@@ -324,7 +343,9 @@ def _payload_as_bytes(mqtt_message: mqtt.ReceiveMessage) -> bytes:
 
 
 def _get_meter_message(
-    mqtt_message: mqtt.ReceiveMessage, payload: bytes
+    mqtt_message: mqtt.ReceiveMessage,
+    payload: bytes,
+    on_message: Callable[[han_type.MeterMessageBase], None],
 ) -> han_type.MeterMessageBase | None:
     """Get the meter message of a payload other than a Tibber Pulse envelope.
 
@@ -334,6 +355,7 @@ def _get_meter_message(
     # Try first to read as a P1 telegram or an HDLC frame.
     message = _try_read_meter_message(payload)
     if message is not None:
+        on_message(message)
         if message.message_type == han_type.MeterMessageType.P1:
             if message.is_valid:
                 _LOGGER.debug(
@@ -397,7 +419,10 @@ def _get_meter_message(
         payload.hex(),
     )
 
-    return _read_dlms(payload)
+    dlms_message = _read_dlms(payload)
+    if dlms_message is not None:
+        on_message(dlms_message)
+    return dlms_message
 
 
 def _read_dlms(payload: bytes) -> han_type.DlmsMessage | None:
