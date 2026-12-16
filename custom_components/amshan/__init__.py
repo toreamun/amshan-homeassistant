@@ -14,12 +14,16 @@ from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.entity_platform import async_get_platforms
 
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_METER_INFO,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     DEFAULT_METER_NAME,
+    DOMAIN,
     LIVE_ENERGY_INTERVAL_DEFAULT,
     LIVE_ENERGY_INTERVAL_MAX,
     LIVE_ENERGY_INTERVAL_MIN,
@@ -246,6 +250,36 @@ async def async_unload_entry(
     )
     _LOGGER.debug("Integration is unloading")
     await config_entry.runtime_data.integration.async_close_all()
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant,
+    config_entry: AmsHanConfigEntry,
+    device_entry: dr.AnyDeviceEntry,
+) -> bool:
+    """Let the user delete a device that is not the meter, as from an older version.
+
+    The meter is the device of the stored meter ID, and that of the sensors added
+    since the entry was loaded. It can be two: a list without the meter ID gives the
+    sensors another device. With neither, no device can be deleted.
+    """
+    in_use = {
+        entity.device_entry.id
+        for platform in async_get_platforms(hass, DOMAIN)
+        if platform.config_entry is config_entry
+        for entity in platform.entities.values()
+        if entity.device_entry
+    }
+    stored = config_entry.data.get(CONF_METER_INFO)
+    if stored and (unique_id := MeterInfo.from_dict(stored).unique_id):
+        in_use.update(
+            device.id
+            for device in dr.async_entries_for_config_entry(
+                dr.async_get(hass), config_entry.entry_id
+            )
+            if (DOMAIN, unique_id) in device.identifiers
+        )
+    return bool(in_use) and device_entry.id not in in_use
 
 
 @dataclass

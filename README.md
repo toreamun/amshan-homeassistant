@@ -38,6 +38,8 @@ Oppsettet venter på en melding fra måleren for å finne produsent, type og ID.
 
 På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Merk at noen M-BUS-enheter bruker partall paritet (even parity).
 
+Har integrasjonen en gammel enhet som ikke lenger er i bruk, for eksempel «Aidon None» fra en eldre versjon, kan du fjerne den med «Remove device» i menyen på kortet «Enhetsinformasjon» på enhetssiden. Blir det avvist, vent til sensorene for måleren har fått verdier, og prøv igjen. Enheten for måleren i bruk kan ikke fjernes slik; den fjernes sammen med oppføringen.
+
 ## Valg
 
 Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS HAN meter → Konfigurer) finnes:

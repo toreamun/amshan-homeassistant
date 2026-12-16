@@ -130,8 +130,10 @@ rules:
     status: todo
     comment: No problems are raised as repair issues.
   stale-devices:
-    status: exempt
-    comment: Each config entry is one meter, removed with the entry.
+    status: done
+    comment: |
+      Each config entry is one meter, removed with the entry. A device left by an
+      older version can be deleted by the user.
 
   # Platinum
   async-dependency: done
