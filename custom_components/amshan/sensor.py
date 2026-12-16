@@ -19,6 +19,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EntityCategory,
     UnitOfElectricCurrent,
@@ -42,6 +43,7 @@ from . import (
     StopMessage,
     is_scale_factor,
     live_energy_interval,
+    log_task_error,
 )
 from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
 from .live_energy import MAX_GAP, LiveEnergyEstimator
@@ -430,10 +432,12 @@ async def async_setup_entry(
         config_entry.runtime_data.integration.measure_queue,
     )
 
-    # start processing loop task
-    config_entry.runtime_data.integration.add_task(
-        hass.loop.create_task(processor.async_process_measures_loop())
-    )
+    # Home Assistant cancels it when the entry is unloaded, and when it stops
+    config_entry.async_create_background_task(
+        hass,
+        processor.async_process_measures_loop(),
+        f"{DOMAIN} readings {config_entry.title}",
+    ).add_done_callback(log_task_error)
 
     _LOGGER.debug("Sensor async_setup_entry ended")
 
@@ -1048,7 +1052,10 @@ class MeterMeasureProcessor:
         )
 
     async def async_process_measures_loop(self) -> None:
-        """Start processing loop. Exits on StopMessage from queue."""
+        """Process the meter messages of the queue, until a StopMessage or a cancel.
+
+        A cancel is passed on.
+        """
         _LOGGER.debug("Processing loop starting")
         stop_watchdog = self._watchdog.async_start()
         try:
@@ -1065,15 +1072,20 @@ class MeterMeasureProcessor:
                     return
 
                 message, is_p1 = decoded
+                # The sensors are removed first when unloading, so nothing would
+                # remove one added now
+                if self._config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
+                    continue
                 _LOGGER.debug("Received meter measures: %s", message)
                 if self._is_from_another_meter(message, is_p1=is_p1):
                     continue
                 self._is_p1 = is_p1
                 self._update_entities(message)
                 self._watchdog.data_received()
+            # Only to log it, as the cancel is passed on
             except asyncio.CancelledError:
                 _LOGGER.debug("Processing loop cancelled")
-                return
+                raise
             except Exception:
                 _LOGGER.exception("Error processing meter readings")
 

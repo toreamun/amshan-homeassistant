@@ -23,18 +23,23 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
+from custom_components.amshan.metercon import async_setup_meter_mqtt_subscriptions
+from custom_components.amshan.sensor import MeterMeasureProcessor
 import homeassistant
 from homeassistant.components import mqtt
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from . import (
+    AIDON_HOURLY,
     COMPONENT,
     SERIAL_CONFIG,
     assert_no_errors,
     async_receive,
+    async_setup_tcp_entry,
     frames,
     read_fixture_bytes,
     tcp_data,
@@ -156,6 +161,48 @@ async def test_failed_platform_unload_keeps_connection(
     mock_meter_connection.close.assert_not_called()
 
 
+async def test_readings_are_used_after_a_failed_unload(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The connection is kept, and so are the readings that come on it."""
+    with patch(
+        "homeassistant.config_entries.ConfigEntries.async_forward_entry_unload",
+        return_value=False,
+    ):
+        assert not await hass.config_entries.async_unload(tcp_entry.entry_id)
+    assert tcp_entry.state is ConfigEntryState.FAILED_UNLOAD
+
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert hass.states.async_all("sensor")
+
+
+async def test_reading_while_unloading_adds_no_sensors(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A reading that comes after the sensors are removed does not add them again.
+
+    Nothing would remove them, and they would be in the way of those of a reload.
+    """
+    unload_platforms = hass.config_entries.async_unload_platforms_or_raise
+
+    async def unload_and_receive(*args: Any) -> None:
+        await unload_platforms(*args)
+        await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    with patch.object(
+        hass.config_entries, "async_unload_platforms_or_raise", unload_and_receive
+    ):
+        assert await hass.config_entries.async_unload(tcp_entry.entry_id)
+    assert not hass.states.async_all("sensor")
+
+    assert await hass.config_entries.async_setup(tcp_entry.entry_id)
+    await async_receive(hass, tcp_entry, AIDON_HOURLY)
+
+    assert hass.states.async_all("sensor")
+    assert_no_errors(caplog)
+
+
 async def test_unload_does_not_wait_for_ever_on_the_connection(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
@@ -181,6 +228,205 @@ async def test_unload_does_not_wait_for_ever_on_the_connection(
             "may stay locked for a while, and connecting is retried until it is free"
         )
     ]
+
+
+async def test_unload_ends_the_connect_loop(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """The task connecting to the meter ends with the entry.
+
+    The mocked close() does not end connect_loop, so it ends here only because Home
+    Assistant cancels the task.
+    """
+    ended = asyncio.Event()
+
+    async def connect_loop() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ended.set()
+
+    mock_meter_connection.connect_loop.side_effect = connect_loop
+    entry = await async_setup_tcp_entry(hass)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert ended.is_set()
+
+
+async def test_stopping_home_assistant_ends_the_connect_loop(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """Home Assistant cancels the task connecting to the meter when it stops."""
+    ended = asyncio.Event()
+
+    async def connect_loop() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ended.set()
+
+    mock_meter_connection.connect_loop.side_effect = connect_loop
+    await async_setup_tcp_entry(hass)
+
+    await hass.async_stop(force=True)
+
+    assert ended.is_set()
+
+
+async def test_unload_after_stop_waits_for_the_connection(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    mock_meter_connection: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Unloading after the stop event closes and waits for the connection.
+
+    A listener for the stop event must not close the connection, or a later unload
+    would not wait for it.
+    """
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+
+    assert await hass.config_entries.async_unload(tcp_entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_meter_connection.close.assert_called_once_with()
+    mock_meter_connection.wait_closed.assert_awaited_once_with()
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+async def test_failed_setup_closes_the_connection(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """A setup that fails after the receiver is set up closes the connection."""
+    ended = asyncio.Event()
+
+    async def connect_loop() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            ended.set()
+
+    mock_meter_connection.connect_loop.side_effect = connect_loop
+    with patch.object(
+        hass.config_entries,
+        "async_forward_entry_setups",
+        side_effect=RuntimeError("Sensor platform failed"),
+    ):
+        entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+        entry.add_to_hass(hass)
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    mock_meter_connection.close.assert_called_once_with()
+    mock_meter_connection.wait_closed.assert_awaited_once_with()
+    assert ended.is_set()
+
+    # No stop listener is left to close the connection again
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    mock_meter_connection.close.assert_called_once_with()
+
+
+async def test_failed_setup_keeps_its_error_when_closing_fails(
+    hass: HomeAssistant,
+    mock_meter_connection: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error closing the connection does not hide why the setup failed."""
+    mock_meter_connection.close.side_effect = RuntimeError("Close failed")
+    with patch.object(
+        hass.config_entries,
+        "async_forward_entry_setups",
+        side_effect=ConfigEntryNotReady("Not ready"),
+    ):
+        entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+        entry.add_to_hass(hass)
+        assert not await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    # Tried again later, as the error of the setup asked for
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert "Error closing the meter connection after a failed setup" in caplog.text
+
+
+async def test_unload_fails_when_closing_the_connection_fails(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry, mock_meter_connection: MagicMock
+) -> None:
+    """An error closing the connection is shown as a failed unload."""
+    mock_meter_connection.close.side_effect = RuntimeError("Close failed")
+
+    assert not await hass.config_entries.async_unload(tcp_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert tcp_entry.state is ConfigEntryState.FAILED_UNLOAD
+
+
+async def test_error_ending_the_connect_loop_is_logged(
+    hass: HomeAssistant,
+    mock_meter_connection: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An error that ends the task connecting to the meter is logged at once."""
+    mock_meter_connection.connect_loop.side_effect = RuntimeError("Back-off failed")
+
+    entry = await async_setup_tcp_entry(hass)
+    await hass.async_block_till_done()
+
+    assert [
+        (record.levelno, record.getMessage())
+        for record in caplog.records
+        if record.name == "custom_components.amshan"
+        and record.levelno >= logging.WARNING
+    ] == [
+        (
+            logging.ERROR,
+            (
+                f"Task {DOMAIN} connection {entry.title} ended with an error: "
+                "Back-off failed"
+            ),
+        )
+    ]
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_error_ending_the_processing_loop_is_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An error that ends the task processing the readings is logged at once."""
+    with patch.object(
+        MeterMeasureProcessor,
+        "_async_process_measures",
+        side_effect=RuntimeError("Processing failed"),
+    ):
+        entry = await async_setup_tcp_entry(hass)
+        await hass.async_block_till_done()
+
+    assert (
+        f"Task {DOMAIN} readings {entry.title} ended with an error: Processing failed"
+        in [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno == logging.ERROR
+        ]
+    )
+
+
+async def test_processing_loop_lets_a_cancel_through(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The loop processing the readings ends as cancelled when it is cancelled."""
+    processor = MeterMeasureProcessor(hass, tcp_entry, MagicMock(), asyncio.Queue())
+    task = asyncio.create_task(processor.async_process_measures_loop())
+    await asyncio.sleep(0)
+
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 async def test_reload_keeps_entities(
@@ -382,6 +628,83 @@ async def test_mqtt_entry_without_topics_is_not_set_up(
     assert not [
         c for c in mqtt_mock.async_subscribe.call_args_list if not c.args[0].strip()
     ]
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_unsubscribes_when_subscribing_fails_otherwise(
+    hass: HomeAssistant,
+) -> None:
+    """Topics already subscribed are unsubscribed also on another error.
+
+    Home Assistant raises only a HomeAssistantError today; this guards against
+    another error leaving subscriptions behind.
+    """
+    unsubscribe = MagicMock()
+    with patch(
+        "homeassistant.components.mqtt.async_subscribe",
+        side_effect=[unsubscribe, RuntimeError("Unexpected")],
+    ):
+        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+
+    unsubscribe.assert_called_once_with()
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_subscribing_cancelled_unsubscribes(hass: HomeAssistant) -> None:
+    """Topics already subscribed are unsubscribed when subscribing is cancelled."""
+    unsubscribe = MagicMock()
+    with (
+        patch(
+            "homeassistant.components.mqtt.async_subscribe",
+            side_effect=[unsubscribe, asyncio.CancelledError()],
+        ),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await async_setup_meter_mqtt_subscriptions(
+            hass, {CONF_MQTT_TOPICS: "han/a, han/b"}, asyncio.Queue()
+        )
+
+    unsubscribe.assert_called_once_with()
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_entry_failing_unsubscribe_keeps_the_error_of_subscribing(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unsubscribe that fails is logged, and the others are still unsubscribed."""
+    failing = MagicMock(side_effect=HomeAssistantError("Already unsubscribed"))
+    unsubscribe = MagicMock()
+    with patch(
+        "homeassistant.components.mqtt.async_subscribe",
+        side_effect=[failing, unsubscribe, HomeAssistantError("MQTT is not enabled")],
+    ):
+        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b, han/c")
+
+    unsubscribe.assert_called_once_with()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert "Error unsubscribing from an MQTT topic" in caplog.text
+
+
+@pytest.mark.usefixtures("mqtt_client_available")
+async def test_mqtt_unsubscribe_goes_on_after_a_failing_topic(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Unsubscribing goes on with the other topics when one fails."""
+    failing = MagicMock(side_effect=HomeAssistantError("Already unsubscribed"))
+    unsubscribe = MagicMock()
+    with patch(
+        "homeassistant.components.mqtt.async_subscribe",
+        side_effect=[failing, unsubscribe],
+    ):
+        unsubscribe_all = await async_setup_meter_mqtt_subscriptions(
+            hass, {CONF_MQTT_TOPICS: "han/a, han/b"}, asyncio.Queue()
+        )
+
+    unsubscribe_all()
+
+    unsubscribe.assert_called_once_with()
+    assert "Error unsubscribing from an MQTT topic" in caplog.text
 
 
 async def test_mqtt_entry_subscribes_and_unsubscribes(

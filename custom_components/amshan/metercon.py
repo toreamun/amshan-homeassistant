@@ -228,10 +228,13 @@ async def async_setup_meter_mqtt_subscriptions(
                     hass, topic, message_received, 1, encoding=None
                 )
             )
-    except HomeAssistantError as ex:
-        for unsubscribe in unsubscribers:
-            unsubscribe()
-        raise ConfigEntryNotReady(not_available) from ex
+    # Unsubscribed on any error, also a cancel; only an error from MQTT is worth a
+    # retry, others are passed on
+    except BaseException as ex:
+        _unsubscribe_all(unsubscribers)
+        if isinstance(ex, HomeAssistantError):
+            raise ConfigEntryNotReady(not_available) from ex
+        raise
     _LOGGER.debug(
         "Successfully subscribed to %d MQTT topic(s): %s", len(topics), topics
     )
@@ -239,10 +242,18 @@ async def async_setup_meter_mqtt_subscriptions(
     @callback
     def unsubscribe_mqtt() -> None:
         _LOGGER.debug("Unsubscribe %d MQTT topic(s): %s", len(unsubscribers), topics)
-        for unsubscribe in unsubscribers:
-            unsubscribe()
+        _unsubscribe_all(unsubscribers)
 
     return unsubscribe_mqtt
+
+
+def _unsubscribe_all(unsubscribers: list[CALLBACK_TYPE]) -> None:
+    """Unsubscribe each topic, and go on after an error, which is logged."""
+    for unsubscribe in unsubscribers:
+        try:
+            unsubscribe()
+        except Exception:
+            _LOGGER.exception("Error unsubscribing from an MQTT topic")
 
 
 def get_meter_messages(
