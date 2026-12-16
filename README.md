@@ -40,6 +40,22 @@ På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenh
 
 Har integrasjonen en gammel enhet som ikke lenger er i bruk, for eksempel «Aidon None» fra en eldre versjon, kan du fjerne den med «Remove device» i menyen på kortet «Enhetsinformasjon» på enhetssiden. Blir det avvist, vent til sensorene for måleren har fått verdier, og prøv igjen. Enheten for måleren i bruk kan ikke fjernes slik; den fjernes sammen med oppføringen.
 
+### Feltene i oppsettet
+
+| Tilkobling | Felt | Verdi |
+|---|---|---|
+| Serieport | Serieport | En adapter i lista, eller et enhetsnavn eller en URL (se [Serieport](#serieport)) |
+| Serieport, Avansert | Baudrate | Auto som standard: prøver 2400, 115200 og 9600. Du kan også skrive inn en annen verdi |
+| Serieport, Avansert | Paritet | Auto som standard: prøver partall (E), ingen (N) og oddetall (O) |
+| Serieport, Avansert | Databiter | 8 som standard |
+| Serieport, Avansert | Stoppbiter | 1 som standard |
+| Serieport, Avansert | Flytkontroll: XON/XOFF, RTS/CTS og DSR/DTR | Av som standard |
+| Nettverk (TCP) | Vert | Navnet eller IP-adressen til enheten |
+| Nettverk (TCP) | Port | TCP-porten som er satt opp i enheten, for eksempel i ser2net |
+| MQTT | MQTT-emner | Ett eller flere emner som leseren sender på. MQTT-integrasjonen i Home Assistant må være satt opp først |
+
+For `socket://` og `tcp://` brukes ikke feltene under «Avansert»: Porten stilles inn i enheten i andre enden.
+
 ### Endre tilkoblingen
 
 Får måleren en ny port, adresse eller leser, velger du «Rekonfigurer» i menyen (⋮) til oppføringen under Innstillinger → Enheter og tjenester → AMS HAN meter. Skjemaet viser innstillingene som er i bruk, og du kan også bytte mellom serieport, nettverk og MQTT. Sensorene, historikken og valgene beholdes.
@@ -52,8 +68,19 @@ Oppføringen stoppes mens måleren leses, siden den kan holde porten eller plass
 
 Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS HAN meter → Konfigurer) finnes:
 
-- **Forhold for strømtransformator (skaleringsfaktor)** for strøm, effekt og energi. Noen målere er koblet via strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier. Endres faktoren etter at energistatistikk finnes, får statistikken et stort sprang for både timesavlesningen og den løpende energien: telleren endrer skala, og Home Assistant tar et fall som en ny teller som starter på null. Spranget må rettes under Innstillinger → Verktøy → Statistikk.
+- **Forhold for strømtransformator (skaleringsfaktor)** for strøm, effekt og energi. Noen målere er koblet via strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier. Den er 1 som standard, og må være et tall over 0. Endres faktoren etter at energistatistikk finnes, får statistikken et stort sprang for både timesavlesningen og den løpende energien: telleren endrer skala, og Home Assistant tar et fall som en ny teller som starter på null. Spranget må rettes under Innstillinger → Verktøy → Statistikk.
 - **Intervall for løpende energi (sekunder)**: hvor ofte de løpende energisensorene skrives mens effekt mottas, 10–300 sekunder, standard 60. Verdien skrives også rett før hvert femte minutt og når en timesavlesning blir brukt, så intervallet endrer energistatistikken lite. Et kortere intervall oppdaterer verdien som vises oftere, men lagrer flere tilstander.
+
+## Når det ikke kommer data
+
+Sensorene blir utilgjengelige når det ikke har kommet data som kan leses fra måleren på en stund: seks ganger den lengste vanlige tiden mellom meldingene, men minst 30 sekunder og høyst 10 minutter. Til den vanlige tiden er kjent, er det 60 sekunder. De blir tilgjengelige igjen fra neste melding som kan leses. En nettverkstilkobling lukkes og åpnes på nytt hvis det ikke kommer noe i det hele tatt.
+
+## Fjerne integrasjonen
+
+1. Åpne Innstillinger → Enheter og tjenester → AMS HAN meter, og velg «Slett» i menyen (⋮) til oppføringen. Enheten og sensorene fjernes sammen med den. Gjør dette for hver måler.
+2. Vil du ikke bruke integrasjonen lenger, åpner du HACS, finner «AmsHan», velger «Fjern» i menyen og starter Home Assistant på nytt.
+
+Brukes sensorene i energipanelet, i automasjoner eller i andre dashbord, må de fjernes der også. En leser som sender til MQTT, fortsetter å sende til den blir endret.
 
 ## Løpende energi (estimert)
 

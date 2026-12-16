@@ -41,6 +41,22 @@ On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as i
 
 If the integration has an old device that is no longer in use, such as "Aidon None" from an older version, you can remove it with "Remove device" in the menu of the "Device info" card on the device page. If it is rejected, wait until the sensors of the meter have values, and try again. The device of the meter in use cannot be removed this way; it is removed with its entry.
 
+### Setup fields
+
+| Connection | Field | Value |
+|---|---|---|
+| Serial port | Serial port | An adapter in the list, or a device name or URL (see [Serial port](#serial-port)) |
+| Serial port, Advanced | Baud rate | Auto by default: tries 2400, 115200 and 9600. Another value can be entered |
+| Serial port, Advanced | Parity | Auto by default: tries even (E), none (N) and odd (O) |
+| Serial port, Advanced | Data bits | 8 by default |
+| Serial port, Advanced | Stop bits | 1 by default |
+| Serial port, Advanced | Flow control: XON/XOFF, RTS/CTS and DSR/DTR | Off by default |
+| Network (TCP) | Host | The name or IP address of the device |
+| Network (TCP) | Port | The TCP port set up in the device, for example in ser2net |
+| MQTT | MQTT topics | One or more topics that the reader publishes to. The MQTT integration of Home Assistant must be set up first |
+
+For `socket://` and `tcp://`, the fields under "Advanced" are not used: the port is set up in the device at the other end.
+
 ### Change the connection
 
 If the meter gets a new port, address or reader, choose "Reconfigure" in the menu (⋮) of the entry under Settings → Devices & services → AMS HAN meter. The form shows the settings in use, and you can also change between serial port, network and MQTT. The sensors, their history and the options are kept.
@@ -53,8 +69,19 @@ The entry is stopped while the meter is read, as it may hold the port or the pla
 
 The options of the integration (Settings → Devices & services → AMS HAN meter → Configure) have:
 
-- **Current transformer ratio (scale factor)** for currents, power, and energy. Some meters are connected through a current transformer, for example with a factor of 50, and the scale factor gives the correct values. If the factor is changed after there are energy statistics, the statistics get a large jump for both the hourly reading and the live energy: the register changes scale, and Home Assistant takes a drop as a new register starting at zero. The jump must be corrected under Settings → Tools → Statistics.
+- **Current transformer ratio (scale factor)** for currents, power, and energy. Some meters are connected through a current transformer, for example with a factor of 50, and the scale factor gives the correct values. It is 1 by default, and must be a number above 0. If the factor is changed after there are energy statistics, the statistics get a large jump for both the hourly reading and the live energy: the register changes scale, and Home Assistant takes a drop as a new register starting at zero. The jump must be corrected under Settings → Tools → Statistics.
 - **Interval for the live energy (seconds)**: how often the live energy sensors are written while power is received, 10–300 seconds, 60 by default. The value is also written just before the end of each five minutes and when an hourly reading is used, so the interval changes the energy statistics little. A shorter interval updates the shown value more often, but stores more states.
+
+## When no data comes
+
+The sensors become unavailable when no readable data has come from the meter for a while: six times the longest usual time between the messages, but at least 30 seconds and at most 10 minutes. Until the usual time is known, it is 60 seconds. They are available again from the next message that can be read. A network connection is closed and opened again if nothing at all comes.
+
+## Remove the integration
+
+1. Open Settings → Devices & services → AMS HAN meter, and choose "Delete" in the menu (⋮) of the entry. The device and the sensors are removed with it. Do this for each meter.
+2. If you do not want to use the integration any more, open HACS, find "AmsHan", choose "Remove" in its menu, and restart Home Assistant.
+
+If the sensors are used in the energy dashboard, in automations or in other dashboards, they must be removed there too. A reader that sends to MQTT goes on sending until it is changed.
 
 ## Live energy (estimated)
 
