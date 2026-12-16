@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 
 from han import common as han_type, meter_connection, obis_map
 
-from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError
@@ -38,7 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     import datetime as dt
 
-    from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant
+    from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 
 CONFIG_VERSION = 3
 
@@ -103,17 +102,16 @@ class AmsHanIntegration:
         """Initialize AmsHanIntegration."""
         self._connection_manager: meter_connection.ConnectionManager | None = None
         self._mqtt_unsubscribe: CALLBACK_TYPE | None = None
-        self._listeners: list[CALLBACK_TYPE] = []
-        self._tasks: list[asyncio.Task] = []
         self._transport: asyncio.BaseTransport | None = None
         # Set for a connection that may die without being closed
         self.drop_connection: Callable[[], bool] | None = None
         self.measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
 
     async def async_setup_receiver(
-        self, hass: HomeAssistant, config_data: Mapping
+        self, hass: HomeAssistant, config_entry: AmsHanConfigEntry
     ) -> None:
         """Set up MQTT or serial/tcp-ip receiver."""
+        config_data = config_entry.data
         connection_type = ConnectionType(config_data[CONF_CONNECTION_TYPE])
         if connection_type == ConnectionType.MQTT:
             self._mqtt_unsubscribe = await async_setup_meter_mqtt_subscriptions(
@@ -126,10 +124,18 @@ class AmsHanIntegration:
             manager = setup_meter_connection(
                 connection_config, self.measure_queue, self._connected
             )
-            hass.loop.create_task(manager.connect_loop())
             self._connection_manager = manager
             if is_network_connection(connection_config):
                 self.drop_connection = self._drop_connection
+
+            # Home Assistant cancels the task when the entry is unloaded and when
+            # Home Assistant stops, and connect_loop closes the connection when
+            # cancelled
+            config_entry.async_create_background_task(
+                hass,
+                manager.connect_loop(),
+                f"{DOMAIN} connection {config_entry.title}",
+            ).add_done_callback(log_task_error)
 
         _LOGGER.debug("Configured %s receiver", connection_type)
 
@@ -147,22 +153,13 @@ class AmsHanIntegration:
         cast("asyncio.Transport", self._transport).abort()
         return True
 
-    def add_listener(self, listener_unsubscribe: CALLBACK_TYPE) -> None:
-        """Add listener to be removed on unload."""
-        self._listeners.append(listener_unsubscribe)
-
-    def add_task(self, task: asyncio.Task) -> None:
-        """Add task to be cancelled on close/unload."""
-        self._tasks.append(task)
-
     async def async_close_all(self) -> None:
-        """Stop receive, unsubscribe listeners and cancel tasks."""
+        """Stop receiving, and wait for the connection to close.
+
+        The tasks of the entry are cancelled by Home Assistant.
+        """
         connection_manager = self._connection_manager
         self.stop_receive()
-
-        for unsub in self._listeners:
-            unsub()
-        self._listeners.clear()
 
         # A serial port is locked until it is closed, so wait before a reload opens
         # it again
@@ -180,14 +177,9 @@ class AmsHanIntegration:
                     CONNECTION_CLOSE_TIMEOUT,
                 )
 
-        for task in self._tasks:
-            task.cancel()
-        await asyncio.gather(*self._tasks)
-        self._tasks.clear()
-
     def stop_receive(self) -> None:
-        """Stop receivers (serial/tcp-ip and/or MQTT."""
-        # signal processor to exit processing loop by sending empty bytes on the queue
+        """Stop the receiver: the serial or TCP connection, or the MQTT topics."""
+        # Ends the processing loop when it gets to it, if it is not cancelled first
         self.measure_queue.put_nowait(StopMessage())
 
         if self._connection_manager:
@@ -204,24 +196,33 @@ async def async_setup_entry(
     """Set up amshan from a config entry."""
     integration = AmsHanIntegration()
 
-    await integration.async_setup_receiver(hass, config_entry.data)
-
-    # Listen for Home Assistant stop event
-    async def on_hass_stop(event: Event) -> None:
-        _LOGGER.debug("%s received. Close down integration", event.event_type)
-        integration.stop_receive()
-
-    integration.add_listener(
-        hass.bus.async_listen_once(ha_const.EVENT_HOMEASSISTANT_STOP, on_hass_stop)
-    )
+    await integration.async_setup_receiver(hass, config_entry)
 
     config_entry.runtime_data = AmsHanData(integration)
 
-    await hass.config_entries.async_forward_entry_setups(
-        config_entry, [Platform.SENSOR]
-    )
+    try:
+        await hass.config_entries.async_forward_entry_setups(
+            config_entry, [Platform.SENSOR]
+        )
+    except BaseException:
+        # Home Assistant cancels the tasks of the entry, but a serial port is free
+        # only once the connection has closed. An error closing it is logged, so
+        # that it does not hide why the setup failed.
+        try:
+            await integration.async_close_all()
+        except Exception:
+            _LOGGER.exception("Error closing the meter connection after a failed setup")
+        raise
 
     _LOGGER.debug("async_setup_entry complete")
+
+
+def log_task_error(task: asyncio.Task[Any]) -> None:
+    """Log the error that ended a task no one awaits, when it ends."""
+    if not task.cancelled() and (error := task.exception()) is not None:
+        _LOGGER.error(
+            "Task %s ended with an error: %s", task.get_name(), error, exc_info=error
+        )
 
 
 async def async_migrate_entry(
@@ -249,6 +250,7 @@ async def async_unload_entry(
         config_entry, [Platform.SENSOR]
     )
     _LOGGER.debug("Integration is unloading")
+    # Awaited here, and not with async_on_unload, so that an error fails the unload
     await config_entry.runtime_data.integration.async_close_all()
 
 
