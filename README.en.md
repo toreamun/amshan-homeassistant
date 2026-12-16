@@ -39,6 +39,8 @@ Setup waits for a message from the meter to find its manufacturer, type, and id.
 
 On Linux, use a device name under `/dev/serial/by-id/` for a serial device, as it typically stays the same when the device is plugged in again. Note that some M-BUS devices use even parity.
 
+If the integration has an old device that is no longer in use, such as "Aidon None" from an older version, you can remove it with "Remove device" in the menu of the "Device info" card on the device page. If it is rejected, wait until the sensors of the meter have values, and try again. The device of the meter in use cannot be removed this way; it is removed with its entry.
+
 ## Options
 
 The options of the integration (Settings → Devices & services → AMS HAN meter → Configure) have:
