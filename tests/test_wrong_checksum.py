@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from han import common as han_type, dlde, hdlc
+import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.amshan.config_flow import ConfigFlowValidation, MeterInfo
@@ -17,6 +18,7 @@ from .frames import p1_readout
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 POWER = "sensor.kaifa_active_power_import"
+WARNING = "messages in a row from the meter were broken"
 METER_ID = b"7359992890941742"
 
 # 5419 W, and what one wrong bit makes of it
@@ -148,3 +150,43 @@ async def test_setup_waits_only_once_more_for_the_meter_id() -> None:
 
     assert meter_info is not None
     assert meter_info.meter_id is None
+
+
+async def test_one_warning_when_many_checksums_in_a_row_are_wrong(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A lasting fault is seen in the log, without the values of the meter."""
+    broken = _broken_frame(POWER_VALUE, WRONG_POWER_VALUE)
+
+    for _ in range(9):
+        await _async_put(hass, tcp_entry, broken)
+    assert WARNING not in caplog.text
+
+    for _ in range(20):
+        await _async_put(hass, tcp_entry, broken)
+    warnings = [r for r in caplog.records if WARNING in r.getMessage()]
+    assert [r.levelname for r in warnings] == ["WARNING"]
+    assert broken.as_bytes.hex() not in warnings[0].getMessage()
+
+
+async def test_warning_again_after_a_valid_message(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Noise now and then gives no warning, and a fault that comes back does."""
+    broken = _broken_frame(POWER_VALUE, WRONG_POWER_VALUE)
+
+    for _ in range(3):
+        for _ in range(9):
+            await _async_put(hass, tcp_entry, broken)
+        await async_receive(hass, tcp_entry, KAIFA_LONG)
+    assert WARNING not in caplog.text
+
+    for _ in range(2):
+        for _ in range(10):
+            await _async_put(hass, tcp_entry, broken)
+        await async_receive(hass, tcp_entry, KAIFA_LONG)
+    assert caplog.text.count(WARNING) == 2
