@@ -11,8 +11,8 @@
     "error": {
       "cannot_connect": "Could not connect. Check the address, that the device is on, and that no other program is connected to it. Then try again",
       "timeout_connect": "No connection within 10 seconds. Check that the device is on and can be reached, and try again",
-      "timeout_read_messages": "No readable data came from the meter. Check that the reader is connected to the HAN port, and that the port has been opened. Serial port: try another parity or baud rate under Advanced. Network: check them in the device. MQTT: check the topics, and that the reader sends raw data, not JSON",
-      "unreadable_data": "Data came, but could not be read. The parity or baud rate is usually wrong. Serial port: try another under Advanced. Network: check them in the device, such as ser2net, and that it sends raw data",
+      "timeout_read_messages": "No readable data came from the meter. Check that the reader is connected to the HAN port, and that the port has been opened. Network: also check the device at the other end. MQTT: check the topics, and that the reader sends raw data, not JSON",
+      "unreadable_data": "Data came, but could not be read. The parity or baud rate is usually wrong. Serial port: choose the baud rate and parity under Advanced if auto did not find them. Network: check them in the device, such as ser2net, and that it sends raw data",
       "serial_exception_general": "Could not open the serial port. See the log for details",
       "serial_exception_errno_2": "Serial port not found. Check that the adapter is plugged in, and choose it in the list or check the name that was entered",
       "serial_permission_denied": "Home Assistant does not have access to the serial port. In a container, the device must be passed through to the container. When Home Assistant runs directly on Linux, the user running it needs access to the port, usually by being in the group that owns it (often dialout)",
@@ -59,7 +59,7 @@
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "The defaults suit an M-Bus adapter on the HAN port. They are used for USB adapters, rfc2217:// and ESPHome serial proxies. For socket:// and tcp://, they are set in the device at the other end, such as ser2net.",
+            "description": "There is usually nothing to change here: the baud rate and parity are found by trying. The settings are used for USB adapters, rfc2217:// and ESPHome serial proxies. For socket:// and tcp://, they are set in the device at the other end, such as ser2net.",
             "data": {
               "baudrate": "Baud rate",
               "parity": "Parity",
@@ -70,8 +70,8 @@
               "dsrdtr": "Hardware flow control (DSR/DTR)"
             },
             "data_description": {
-              "baudrate": "2400 for an M-Bus adapter on the HAN port, 115200 for P1 and readers such as the OSS chip. Another value can be entered.",
-              "parity": "Try even (E) for an M-Bus adapter on the HAN port. If no data comes, try none (N) or odd (O), as meters and adapters vary. P1 uses none (N)."
+              "baudrate": "Auto tries 2400 (M-Bus on the HAN port), 115200 (P1 and readers such as the OSS chip) and 9600. Another value can be entered.",
+              "parity": "Auto tries even (E), none (N) and odd (O). What works is stored. P1 uses none (N)."
             }
           }
         }
@@ -120,6 +120,7 @@
     },
     "progress": {
       "connect": "Connecting to {connection}.",
+      "try_settings": "Trying {settings} on {connection} ({number} of {total}).\nThis can take up to two minutes.",
       "wait_for_data": "Waiting for data from the electricity meter on {connection}.\nWithout data, the reading ends after a little over a minute.",
       "wait_for_meter_id": "Got data from the electricity meter ({meter}).\nLooking for the meter ID."
     }
@@ -264,8 +265,16 @@
     }
   },
   "selector": {
+    "baudrate": {
+      "options": {
+        "auto": "Auto",
+        "2400": "2400",
+        "115200": "115200"
+      }
+    },
     "parity": {
       "options": {
+        "auto": "Auto",
         "n": "None (N)",
         "e": "Even (E)",
         "o": "Odd (O)"

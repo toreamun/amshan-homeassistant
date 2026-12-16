@@ -1,6 +1,6 @@
 """Fixtures for AMS HAN meter integration tests."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 import os
 from pathlib import Path
 from unittest.mock import MagicMock, create_autospec, patch
@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.amshan import tibber_pulse
+from custom_components.amshan.serial_settings import Found, LineSettings
 from homeassistant.core import HomeAssistant
 
 from . import async_setup_tcp_entry
@@ -103,3 +104,24 @@ def by_id(tmp_path: Path) -> Path:
     folder = tmp_path / "by-id"
     folder.mkdir()
     return folder
+
+
+@pytest.fixture
+def first_settings_work() -> Generator[None]:
+    """Let the first baud rate and parity that are tried be the ones found.
+
+    For tests that put messages in the queue, and not bytes in the reader.
+    """
+
+    async def find(
+        _port: object,
+        _reader: object,
+        _queue: object,
+        candidates: list[LineSettings],
+        on_try: Callable[[LineSettings, int], None],
+    ) -> Found:
+        on_try(candidates[0], 1)
+        return Found(candidates[0], got_data=True)
+
+    with patch("custom_components.amshan.config_flow.async_find_settings", find):
+        yield

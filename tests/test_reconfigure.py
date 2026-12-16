@@ -14,7 +14,8 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
 
-from custom_components.amshan.config_flow import _READING_LOCKS
+from custom_components.amshan.__init__ import ConnectionType
+from custom_components.amshan.config_flow import _READING_LOCKS, _form_input
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -1797,3 +1798,30 @@ async def test_confirmation_closed_while_it_is_checked_changes_nothing(
             await sending
 
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
+
+
+@pytest.mark.usefixtures("first_settings_work")
+async def test_settings_that_are_found_are_stored(hass: HomeAssistant) -> None:
+    """Automatic is a choice of the form, and not a setting of a port."""
+    entry = await _async_set_up(hass, _entry())
+
+    _assert_reconfigured(
+        await _async_reconfigure(
+            hass,
+            entry,
+            {"port": "/dev/ttyUSB0", "advanced": {}},
+            step="serial_connection",
+        )
+    )
+
+    config = entry.data[CONF_CONNECTION_CONFIG]
+    assert (config["baudrate"], config["parity"]) == (2400, "E")
+
+
+def test_settings_of_raw_tcp_are_automatic_when_changed() -> None:
+    """They were stored without being tried, and would be wrong for another port."""
+    stored = {**SERIAL_CONFIG, "port": "socket://192.0.2.10:3001"}
+
+    advanced = _form_input(ConnectionType.SERIAL, stored)["advanced"]
+
+    assert (advanced["baudrate"], advanced["parity"]) == ("auto", "auto")

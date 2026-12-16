@@ -11,6 +11,9 @@ from han.fastframecheck import FastFrameCheckSequence16
 FLAG = b"\x7e"
 LLC = bytes.fromhex("e6e700")
 
+# What a wrong baud rate or parity can make of a message
+NOISE = bytes.fromhex("7e032d17") * 10
+
 
 def checksum(data: bytes) -> bytes:
     """Return HDLC check sequence (HCS/FCS) as transmitted (little endian)."""

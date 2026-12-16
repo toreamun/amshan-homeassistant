@@ -11,8 +11,8 @@
         "error": {
             "cannot_connect": "Kunde inte ansluta. Kontrollera adressen, att enheten är på och att inget annat program är anslutet till den. Försök sedan igen",
             "timeout_connect": "Ingen anslutning inom 10 sekunder. Kontrollera att enheten är på och kan nås, och försök igen",
-            "timeout_read_messages": "Ingen läsbar data kom från mätaren. Kontrollera att läsaren är ansluten till HAN-porten och att porten är aktiverad. Serieport: prova en annan paritet eller baudhastighet under Avancerat. Nätverk: kontrollera dem i enheten. MQTT: kontrollera ämnena och att läsaren skickar rådata, inte JSON",
-            "unreadable_data": "Data kom, men kunde inte läsas. Oftast är pariteten eller baudhastigheten fel. Serieport: prova en annan under Avancerat. Nätverk: kontrollera dem i enheten, till exempel ser2net, och att den skickar rådata",
+            "timeout_read_messages": "Ingen läsbar data kom från mätaren. Kontrollera att läsaren är ansluten till HAN-porten och att porten är aktiverad. Nätverk: kontrollera även enheten i andra änden. MQTT: kontrollera ämnena och att läsaren skickar rådata, inte JSON",
+            "unreadable_data": "Data kom, men kunde inte läsas. Oftast är pariteten eller baudhastigheten fel. Serieport: välj baudhastighet och paritet under Avancerat om auto inte hittade dem. Nätverk: kontrollera dem i enheten, till exempel ser2net, och att den skickar rådata",
             "serial_exception_general": "Kunde inte upprätta kontakt med serieporten. Se loggen för mer information",
             "serial_exception_errno_2": "Serieporten hittades inte. Kontrollera att adaptern är ansluten och välj den i listan eller kontrollera namnet som angavs",
             "serial_permission_denied": "Home Assistant har inte åtkomst till serieporten. I en container måste enheten göras tillgänglig för containern. Körs Home Assistant direkt på Linux måste användaren som kör Home Assistant ha åtkomst till porten, vanligtvis genom att vara medlem i gruppen som äger den (ofta dialout)",
@@ -59,7 +59,7 @@
                 "sections": {
                     "advanced": {
                         "name": "Avancerat",
-                        "description": "Standardvärdena passar en M-Bus-adapter på HAN-porten. De används för USB-adaptrar, rfc2217:// och ESPHome-serieproxy. För socket:// och tcp:// ställs de in i enheten i andra änden, till exempel ser2net.",
+                        "description": "Vanligtvis behöver inget ändras här: baudhastighet och paritet hittas genom att prova. Inställningarna används för USB-adaptrar, rfc2217:// och ESPHome-serieproxy. För socket:// och tcp:// ställs de in i enheten i andra änden, till exempel ser2net.",
                         "data": {
                             "baudrate": "Baudhastighet",
                             "parity": "Paritet",
@@ -70,8 +70,8 @@
                             "dsrdtr": "Hårdvaruflödeskontroll (DSR/DTR)"
                         },
                         "data_description": {
-                            "baudrate": "2400 för en M-Bus-adapter på HAN-porten, 115200 för P1 och läsare som OSS-brikken. Du kan också skriva ett annat värde.",
-                            "parity": "Prova jämn (E) för en M-Bus-adapter på HAN-porten. Kommer det ingen data, prova ingen (N) eller udda (O), eftersom mätare och adaptrar varierar. P1 använder ingen (N)."
+                            "baudrate": "Auto provar 2400 (M-Bus på HAN-porten), 115200 (P1 och läsare som OSS-brikken) och 9600. Ett annat värde kan också anges.",
+                            "parity": "Auto provar jämn (E), ingen (N) och udda (O). Det som fungerar sparas. P1 använder ingen (N)."
                         }
                     }
                 }
@@ -120,6 +120,7 @@
         },
         "progress": {
             "connect": "Ansluter till {connection}.",
+            "try_settings": "Provar {settings} på {connection} ({number} av {total}).\nDet kan ta upp till två minuter.",
             "wait_for_data": "Väntar på data från elmätaren på {connection}.\nUtan data avslutas läsningen efter drygt en minut.",
             "wait_for_meter_id": "Fick data från elmätaren ({meter}).\nLetar efter mätar-ID:t."
         }
@@ -264,8 +265,16 @@
         }
     },
     "selector": {
+        "baudrate": {
+            "options": {
+                "auto": "Auto",
+                "2400": "2400",
+                "115200": "115200"
+            }
+        },
         "parity": {
             "options": {
+                "auto": "Auto",
                 "n": "Ingen (N)",
                 "e": "Jämn (E)",
                 "o": "Udda (O)"
