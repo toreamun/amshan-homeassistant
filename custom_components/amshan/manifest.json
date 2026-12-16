@@ -30,5 +30,5 @@
   "requirements": [
     "amshan[serialx]==2.4.0"
   ],
-  "version": "2026.12.4"
+  "version": "2026.12.5b0"
 }
