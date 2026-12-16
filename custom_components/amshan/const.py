@@ -14,6 +14,10 @@ CONF_CONNECTION_CONFIG = "connection"
 # The meter info read when the entry was set up (MeterInfo.as_dict)
 CONF_METER_INFO = "meter_info"
 
+# Set when there is no more to ask about the sensors of values that are always 0: they
+# are disabled, or the user has answered
+CONF_ALWAYS_ZERO_HANDLED = "always_zero_handled"
+
 CONF_SERIAL_PORT = ha_const.CONF_PORT
 CONF_SERIAL_BAUDRATE = "baudrate"
 CONF_SERIAL_PARITY = "parity"

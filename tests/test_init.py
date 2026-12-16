@@ -438,7 +438,8 @@ async def test_reload_keeps_entities(
 ) -> None:
     """Reloading reconnects and gives the same entities."""
     await async_receive(hass, tcp_entry, "issue055_kaifa_hdlc_15.hex")
-    entity_ids = set(entity_registry.entities)
+    entities = entity_registry.entities
+    entity_ids = set(entities)
 
     assert await hass.config_entries.async_reload(tcp_entry.entry_id)
     await hass.async_block_till_done()
@@ -446,7 +447,8 @@ async def test_reload_keeps_entities(
 
     assert tcp_entry.state is ConfigEntryState.LOADED
     assert set(entity_registry.entities) == entity_ids
-    states = {x: hass.states.get(x).state for x in entity_ids}
+    enabled = [x for x in entity_ids if not entities[x].disabled]
+    states = {x: hass.states.get(x).state for x in enabled}
     assert "unavailable" not in states.values()
     assert states["sensor.kaifa_active_power_import"] == "5419"
     assert states["sensor.kaifa_voltage_l1"] == "234.2"

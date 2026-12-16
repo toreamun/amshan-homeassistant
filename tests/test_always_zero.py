@@ -1,0 +1,327 @@
+"""Tests for sensors of values that the meter does not measure, and sends as 0."""
+
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.amshan import MeterInfo
+from custom_components.amshan.always_zero import (
+    ALWAYS_ZERO_BY_KAIFA_TYPE,
+    always_zero_measures,
+)
+from custom_components.amshan.const import CONF_ALWAYS_ZERO_HANDLED, DOMAIN
+from homeassistant.components.repairs import (
+    DOMAIN as REPAIRS_DOMAIN,
+    RepairsFlowManager,
+    repairs_flow_manager,
+)
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
+from homeassistant.setup import async_setup_component
+
+from . import AIDON_HOURLY, KAIFA_METER_INFO, assert_no_errors, async_receive, tcp_data
+
+KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+UNIQUE_ID = "Kaifa-7359992890941742-voltage_l2"
+VOLTAGE_L2 = "sensor.kaifa_voltage_l2"
+VOLTAGE_L2_SHOWN = f"Phase L2 voltage ({VOLTAGE_L2})"
+KAIFA = MeterInfo.from_dict(KAIFA_METER_INFO)
+
+pytestmark = pytest.mark.usefixtures("mock_meter_connection")
+
+
+async def _async_load(
+    hass: HomeAssistant, fixture: str = KAIFA_LONG
+) -> MockConfigEntry:
+    """Load an entry, and let it receive a list that makes the sensors."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await async_receive(hass, entry, fixture)
+    return entry
+
+
+async def _async_load_with_sensor(
+    hass: HomeAssistant, disabled_by: er.RegistryEntryDisabler | None = None
+) -> MockConfigEntry:
+    """Load an entry that has the sensor from an earlier version."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        DOMAIN,
+        UNIQUE_ID,
+        suggested_object_id="kaifa_voltage_l2",
+        config_entry=entry,
+        disabled_by=disabled_by,
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+    return entry
+
+
+def _issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
+    return [i for i in ir.async_get(hass).issues.values() if i.domain == DOMAIN]
+
+
+async def _async_open_question(
+    hass: HomeAssistant, sensors: str = VOLTAGE_L2_SHOWN
+) -> tuple[RepairsFlowManager, str]:
+    """Open the question as the user does, and return its flow."""
+    assert await async_setup_component(hass, REPAIRS_DOMAIN, {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    [issue] = _issues(hass)
+
+    result = await manager.async_init(DOMAIN, context={"issue_id": issue.issue_id})
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["disable", "keep"]
+    assert result["description_placeholders"] == {
+        "meter": "Kaifa MA304H3E",
+        "sensors": sensors,
+    }
+    return manager, result["flow_id"]
+
+
+async def _async_answer(
+    hass: HomeAssistant, answer: str, sensors: str = VOLTAGE_L2_SHOWN
+) -> None:
+    """Open the question and answer it."""
+    manager, flow_id = await _async_open_question(hass, sensors)
+    result = await manager.async_configure(flow_id, {"next_step_id": answer})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("meter_info", "measures"),
+    [
+        pytest.param(KAIFA, {"voltage_l2"}, id="direct"),
+        pytest.param(
+            replace(KAIFA, type="MA304T3"), {"voltage_l2", "current_l2"}, id="ct"
+        ),
+        pytest.param(replace(KAIFA, type="MA304H4"), set(), id="four-wires"),
+        pytest.param(replace(KAIFA, list_version_id="other"), set(), id="other-list"),
+        pytest.param(replace(KAIFA, manufacturer="Aidon"), set(), id="other-maker"),
+        pytest.param(replace(KAIFA, type=None), set(), id="no-type"),
+    ],
+)
+def test_measures_of_each_meter(meter_info: MeterInfo, measures: set[str]) -> None:
+    """Only the values that the specification of the meter says are always 0."""
+    assert always_zero_measures(meter_info) == measures
+
+
+async def test_new_sensor_is_disabled(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The user can enable it, and is not asked about it."""
+    entry = await _async_load(hass)
+
+    registered = er.async_get(hass).async_get(VOLTAGE_L2)
+    assert registered is not None
+    assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get("sensor.kaifa_voltage_l1") is not None
+    assert hass.states.get("sensor.kaifa_voltage_l3") is not None
+    assert not _issues(hass)
+    assert entry.data[CONF_ALWAYS_ZERO_HANDLED] is True
+    assert_no_errors(caplog)
+
+
+async def test_sensor_the_user_enables_is_not_asked_about(hass: HomeAssistant) -> None:
+    """Enabling it is an answer."""
+    entry = await _async_load(hass)
+    er.async_get(hass).async_update_entity(VOLTAGE_L2, disabled_by=None)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert hass.states.get(VOLTAGE_L2) is not None
+    assert not _issues(hass)
+
+
+async def test_sensor_from_before_is_kept_until_the_user_answers(
+    hass: HomeAssistant,
+) -> None:
+    """The user may have it in a dashboard, so it is asked about."""
+    entry = await _async_load_with_sensor(hass)
+
+    [issue] = _issues(hass)
+    assert issue.is_fixable
+    assert hass.states.get(VOLTAGE_L2).state == "0.0"
+    assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
+
+
+@pytest.mark.parametrize("answer", ["disable", "keep"])
+async def test_the_user_is_asked_once(hass: HomeAssistant, answer: str) -> None:
+    """The answer is remembered, also when the sensor is enabled later."""
+    entry = await _async_load_with_sensor(hass)
+
+    await _async_answer(hass, answer)
+
+    is_disabled = er.async_get(hass).async_get(VOLTAGE_L2).disabled
+    assert is_disabled is (answer == "disable")
+    assert (hass.states.get(VOLTAGE_L2) is None) is is_disabled
+    assert entry.state is ConfigEntryState.LOADED
+    assert not _issues(hass)
+
+    er.async_get(hass).async_update_entity(VOLTAGE_L2, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+    assert not _issues(hass)
+
+
+async def test_sensor_already_disabled_is_not_asked_about(hass: HomeAssistant) -> None:
+    """The user has found out, and has disabled it."""
+    await _async_load_with_sensor(hass, er.RegistryEntryDisabler.USER)
+
+    assert not _issues(hass)
+
+
+async def test_sensor_disabled_while_asked(hass: HomeAssistant) -> None:
+    """The question is gone at the next load."""
+    entry = await _async_load_with_sensor(hass)
+    er.async_get(hass).async_update_entity(
+        VOLTAGE_L2, disabled_by=er.RegistryEntryDisabler.USER
+    )
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert not _issues(hass)
+
+
+async def test_question_is_gone_with_the_entry(hass: HomeAssistant) -> None:
+    """There is nothing left to disable."""
+    entry = await _async_load_with_sensor(hass)
+
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not _issues(hass)
+
+
+async def test_other_meters_are_as_before(hass: HomeAssistant) -> None:
+    """Nothing is disabled, asked or stored."""
+    entry = await _async_load(hass, AIDON_HOURLY)
+
+    assert not _issues(hass)
+    assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
+
+
+async def test_renamed_sensor_is_disabled(hass: HomeAssistant) -> None:
+    """Also when another sensor has been given its old name."""
+    await _async_load_with_sensor(hass)
+    manager, flow_id = await _async_open_question(hass)
+    registry = er.async_get(hass)
+    registry.async_update_entity(VOLTAGE_L2, new_entity_id="sensor.renamed")
+    registry.async_update_entity("sensor.kaifa_voltage_l1", new_entity_id=VOLTAGE_L2)
+
+    await manager.async_configure(flow_id, {"next_step_id": "disable"})
+
+    assert registry.async_get("sensor.renamed").disabled
+    assert not registry.async_get(VOLTAGE_L2).disabled
+
+
+async def test_question_shows_the_names_in_use(hass: HomeAssistant) -> None:
+    """The sensor can be renamed after the question was made."""
+    await _async_load_with_sensor(hass)
+    er.async_get(hass).async_update_entity(VOLTAGE_L2, new_entity_id="sensor.renamed")
+
+    await _async_open_question(hass, "Phase L2 voltage (sensor.renamed)")
+
+
+async def test_entry_deleted_while_the_question_is_open(hass: HomeAssistant) -> None:
+    """The flow ends, and does not fail."""
+    entry = await _async_load_with_sensor(hass)
+    manager, flow_id = await _async_open_question(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+
+    result = await manager.async_configure(flow_id, {"next_step_id": "disable"})
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "entry_removed"
+
+
+async def test_sensor_restored_with_a_new_entry_is_asked_about(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant restores it as it was when the meter is set up again."""
+    entry = await _async_load_with_sensor(hass)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    entry = await _async_load(hass)
+    assert not er.async_get(hass).async_get(VOLTAGE_L2).disabled
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert len(_issues(hass)) == 1
+
+
+async def test_sensor_of_a_disabled_device_is_asked_about_later(
+    hass: HomeAssistant,
+) -> None:
+    """It comes back with the device, so nothing is settled."""
+    entry = await _async_load_with_sensor(hass)
+    devices = dr.async_get(hass)
+    [device] = dr.async_entries_for_config_entry(devices, entry.entry_id)
+
+    devices.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    registered = er.async_get(hass).async_get(VOLTAGE_L2)
+    assert registered.disabled_by is er.RegistryEntryDisabler.DEVICE
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+    assert not _issues(hass)
+    assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
+
+    devices.async_update_device(device.id, disabled_by=None)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+    assert len(_issues(hass)) == 1
+
+
+async def test_two_sensors_in_one_question(hass: HomeAssistant) -> None:
+    """As for a meter that measures neither the voltage nor the current."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    for measure in ("voltage_l2", "current_l2"):
+        registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"Kaifa-7359992890941742-{measure}",
+            suggested_object_id=f"kaifa_{measure}",
+            config_entry=entry,
+        )
+    with patch.dict(
+        ALWAYS_ZERO_BY_KAIFA_TYPE,
+        {"MA304H3E": ALWAYS_ZERO_BY_KAIFA_TYPE["MA304T3"]},
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await async_receive(hass, entry, KAIFA_LONG)
+
+    await _async_answer(
+        hass,
+        "disable",
+        f"Current phase L2 (sensor.kaifa_current_l2), {VOLTAGE_L2_SHOWN}",
+    )
+
+    assert registry.async_get(VOLTAGE_L2).disabled
+    assert registry.async_get("sensor.kaifa_current_l2").disabled
+
+
+async def test_question_shows_the_name_the_user_gave(hass: HomeAssistant) -> None:
+    """It is what the user knows the sensor by."""
+    await _async_load_with_sensor(hass)
+    er.async_get(hass).async_update_entity(VOLTAGE_L2, name="My voltage")
+
+    await _async_open_question(hass, f"My voltage ({VOLTAGE_L2})")

@@ -280,5 +280,25 @@
         "o": "Oddetall (O)"
       }
     }
+  },
+  "issues": {
+    "always_zero": {
+      "title": "Sensorer for {meter} som alltid viser 0",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Sensorer for {meter} som alltid viser 0",
+            "description": "{meter} måler ikke disse verdiene, og sender dem alltid som 0: {sensors}\n\nSlik er måleren laget for IT-nett. Nullene betyr ikke at det er feil på fasen. Vil du deaktivere sensorene? Historikken beholdes, men automasjoner og dashbord som bruker dem, må endres. Du kan aktivere dem igjen senere.",
+            "menu_options": {
+              "disable": "Deaktiver sensorene",
+              "keep": "Behold sensorene"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Måleren er fjernet, så det er ikke noe å endre."
+        }
+      }
+    }
   }
 }
