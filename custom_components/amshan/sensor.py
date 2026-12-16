@@ -67,6 +67,9 @@ POWER_GAPS_WARNING = 3
 # No limit: the meter pushes its data, and the sensors have no update or action
 PARALLEL_UPDATES = 0
 
+# Broken messages in a row before a warning, so that noise now and then gives none
+BROKEN_MESSAGES_WARNING = 10
+
 
 # Signals per config entry, formatted with the entry id. A meter id cannot tell the
 # meters apart, as meters that do not send one would share the signal.
@@ -1043,6 +1046,7 @@ class MeterMeasureProcessor:
         )
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
+        self._broken_in_a_row = 0
         self._meter_info: MeterInfo | None = None
         self._is_p1 = False
         self._watchdog = NoDataWatchdog(
@@ -1103,11 +1107,10 @@ class MeterMeasureProcessor:
             # The library also passes on messages with a wrong checksum, such as from
             # noise on the line. Many can be decoded, but with wrong values.
             if not message.is_valid:
-                _LOGGER.debug(
-                    "Ignored an invalid meter message: %s",
-                    message.as_bytes.hex() if message.as_bytes else b"",
-                )
+                self._note_broken_message(message)
                 continue
+
+            self._broken_in_a_row = 0
 
             try:
                 decoded_measure = self._decoder.decode_message(message)
@@ -1127,6 +1130,23 @@ class MeterMeasureProcessor:
                     "Exception when decoding meter message: %s",
                     message.as_bytes.hex() if message.as_bytes else b"",
                 )
+
+    def _note_broken_message(self, message: han_type.MeterMessageBase) -> None:
+        """Log a broken message, and warn once when there are many in a row."""
+        _LOGGER.debug(
+            "Ignored a broken meter message: %s",
+            message.as_bytes.hex() if message.as_bytes else b"",
+        )
+
+        self._broken_in_a_row += 1
+        if self._broken_in_a_row == BROKEN_MESSAGES_WARNING:
+            # Without the message, which can have the meter ID and the consumption
+            _LOGGER.warning(
+                "%d messages in a row from the meter were broken, such as with a "
+                "wrong checksum, and were not used. Check the cable or the network "
+                "connection, and the settings of the serial port",
+                self._broken_in_a_row,
+            )
 
     def _is_from_another_meter(self, measure_data: MeasureData, *, is_p1: bool) -> bool:
         """Return whether a list has another meter id than the stored one.
