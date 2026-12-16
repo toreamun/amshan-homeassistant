@@ -142,7 +142,9 @@ def _meter(
     """Patch the connection of the flow to one to a meter that sends the fixture."""
     factory = _fake_connection_factory(fixture, delay, error)
 
-    def get_connection_factory(config: object, queue: asyncio.Queue) -> Connect:
+    def get_connection_factory(
+        config: object, queue: asyncio.Queue, *_: object
+    ) -> Connect:
         on_connect()
         return factory(config, queue)
 

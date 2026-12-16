@@ -12,6 +12,7 @@
       "cannot_connect": "Kunne ikkje kopla til. Sjekk adressa, at eininga er på, og at ikkje eit anna program er kopla til henne. Prøv så igjen",
       "timeout_connect": "Fekk ikkje kontakt innan 10 sekund. Sjekk at eininga er på og kan nåast, og prøv igjen",
       "timeout_read_messages": "Fekk ingen data frå målaren som kunne lesast. Sjekk at lesaren er kopla til HAN-porten, og at nettselskapet har opna porten. Serieport: prøv ein annan paritet eller baudrate under Avansert. Nettverk: sjekk dei i eininga. MQTT: sjekk emna, og at lesaren sender rådata, ikkje JSON",
+      "unreadable_data": "Det kom data, men dei kunne ikkje lesast. Det er som regel feil paritet eller baudrate. Serieport: prøv ein annan under Avansert. Nettverk: sjekk dei i eininga, til dømes ser2net, og at ho sender rådata",
       "serial_exception_general": "Kunne ikkje opna serieporten. Sjå loggen for meir informasjon",
       "serial_exception_errno_2": "Fann ikkje serieporten. Sjekk at adapteren er kopla til, og vel han i lista eller sjekk namnet som vart skrive inn",
       "serial_permission_denied": "Home Assistant har ikkje tilgang til serieporten. I ein container må eininga gjerast tilgjengeleg i containeren. Køyrer Home Assistant rett på Linux, må brukaren som køyrer Home Assistant, ha tilgang til porten, vanlegvis ved å vera med i gruppa som eig han (ofte dialout)",

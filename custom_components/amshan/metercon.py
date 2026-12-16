@@ -147,14 +147,20 @@ def _stop_bits(config: Mapping[str, Any]) -> float:
 def get_connection_factory(
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+    reader: han_type.MeterReaderBase[Any] | None = None,
 ) -> meter_connection.AsyncConnectionFactory:
-    """Get connection factory based on configured connection type."""
+    """Get connection factory based on configured connection type.
+
+    The messages are read by the reader, or by those of the library.
+    """
+    readers = [reader] if reader else None
 
     async def tcp_connection_factory() -> meter_connection.MeterTransportProtocol:
         return await han_tcp.create_tcp_message_connection(
             measure_queue,
             host=config[CONF_TCP_HOST],
             port=config[CONF_TCP_PORT],
+            readers=readers,
         )
 
     async def serial_connection_factory() -> meter_connection.MeterTransportProtocol:
@@ -170,6 +176,7 @@ def get_connection_factory(
             dsrdtr=config[CONF_SERIAL_DSRDTR],
             # Two readers of one port would each get only part of the data
             exclusive=True,
+            readers=readers,
         )
 
     # select tcp or serial connection factory
