@@ -397,9 +397,18 @@ def _get_meter_message(
         payload.hex(),
     )
 
-    # Try message containing DLMS (binary) message without HDLC framing
+    return _read_dlms(payload)
+
+
+def _read_dlms(payload: bytes) -> han_type.DlmsMessage | None:
+    """Read a DLMS (binary) message without HDLC framing.
+
+    Return None if the payload is too short for one, such as a status, or an empty
+    payload that clears a retained topic.
+    """
     # Some bridges encode the binary data as hex string, and this must be decoded
-    return han_type.DlmsMessage(_from_hex(payload) or payload)
+    message = han_type.DlmsMessage(_from_hex(payload) or payload)
+    return message if message.is_valid else None
 
 
 def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
@@ -425,7 +434,7 @@ def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
         return frames[0]
 
     binary = _from_hex(payload)
-    if binary is None:
+    if not binary:
         return None
 
     return _try_read_meter_message(binary)
