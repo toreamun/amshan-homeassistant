@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 from han import common as han_type, meter_connection, obis_map
 
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import CONF_DEVICE, Platform
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import async_get_platforms
@@ -21,6 +21,7 @@ from .const import (
     CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
+    CONF_SERIAL_PORT,
     DEFAULT_METER_NAME,
     DOMAIN,
     LIVE_ENERGY_INTERVAL_DEFAULT,
@@ -30,6 +31,7 @@ from .const import (
 from .metercon import (
     async_setup_meter_mqtt_subscriptions,
     is_network_connection,
+    redact_serial_port,
     setup_meter_connection,
 )
 
@@ -93,6 +95,21 @@ class ConnectionType(Enum):
     SERIAL = "serial"
     NETWORK = "network_tcpip"
     MQTT = "hass_mqtt"
+
+
+def with_serial_device(entry_data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the data of an entry with its serial port also in CONF_DEVICE.
+
+    Home Assistant looks there, and not in the connection, to show which entry uses
+    a port. The copy is only for that. It has no password or key, as it is shown in
+    the list of ports. An entry without a serial port has no copy.
+    """
+    data = {key: value for key, value in entry_data.items() if key != CONF_DEVICE}
+
+    if data[CONF_CONNECTION_TYPE] == ConnectionType.SERIAL.value:
+        port = data[CONF_CONNECTION_CONFIG][CONF_SERIAL_PORT]
+        data[CONF_DEVICE] = redact_serial_port(port)
+    return data
 
 
 class AmsHanIntegration:
@@ -194,6 +211,12 @@ async def async_setup_entry(
     hass: HomeAssistant, config_entry: AmsHanConfigEntry
 ) -> None:
     """Set up amshan from a config entry."""
+    # An entry from an earlier version has no copy, or that of an earlier connection.
+    # Nothing is changed or stored when the data is the same.
+    hass.config_entries.async_update_entry(
+        config_entry, data=with_serial_device(config_entry.data)
+    )
+
     integration = AmsHanIntegration()
 
     await integration.async_setup_receiver(hass, config_entry)

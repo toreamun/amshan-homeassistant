@@ -33,6 +33,7 @@ from . import (
     is_live_energy_interval,
     is_scale_factor,
     live_energy_interval,
+    with_serial_device,
 )
 from .const import (
     CONF_CONNECTION_CONFIG,
@@ -597,11 +598,13 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_create_entry(
             title=_entry_title(meter_info, connection_type),
-            data={
-                CONF_CONNECTION_TYPE: connection_type.value,
-                CONF_CONNECTION_CONFIG: config,
-                CONF_METER_INFO: meter_info.as_dict(),
-            },
+            data=with_serial_device(
+                {
+                    CONF_CONNECTION_TYPE: connection_type.value,
+                    CONF_CONNECTION_CONFIG: config,
+                    CONF_METER_INFO: meter_info.as_dict(),
+                }
+            ),
         )
 
     async def _async_reconfigure(
@@ -704,6 +707,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return refusal
 
         data: dict[str, Any] = {
+            **entry.data,
             CONF_CONNECTION_TYPE: connection_type.value,
             CONF_CONNECTION_CONFIG: config,
         }
@@ -725,7 +729,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title = _entry_title(meter, connection_type)
 
         result = self.async_update_reload_and_abort(
-            entry, title=title, data_updates=data
+            entry, title=title, data=with_serial_device(data)
         )
 
         # Loaded with the new connection here, and not again when the reading ends

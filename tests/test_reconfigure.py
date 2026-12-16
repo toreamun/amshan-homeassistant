@@ -27,6 +27,7 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.const import CONF_DEVICE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -1825,3 +1826,46 @@ def test_settings_of_raw_tcp_are_automatic_when_changed() -> None:
     advanced = _form_input(ConnectionType.SERIAL, stored)["advanced"]
 
     assert (advanced["baudrate"], advanced["parity"]) == ("auto", "auto")
+
+
+@pytest.mark.usefixtures("first_settings_work")
+async def test_serial_device_follows_the_connection(hass: HomeAssistant) -> None:
+    """The entry has the new port there, and none for the network."""
+    entry = await _async_set_up(hass, _entry())
+    assert CONF_DEVICE not in entry.data
+
+    for port in ("/dev/ttyUSB0", "/dev/ttyUSB1"):
+        _assert_reconfigured(
+            await _async_reconfigure(
+                hass,
+                entry,
+                {"port": port, "advanced": {}},
+                step="serial_connection",
+            )
+        )
+        assert entry.data[CONF_DEVICE] == port
+
+    _assert_reconfigured(await _async_reconfigure(hass, entry, NEW_ADDRESS))
+    assert entry.data == _data("network_tcpip", NEW_ADDRESS)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {CONF_CONNECTION_TYPE: "serial", CONF_CONNECTION_CONFIG: {}},
+        {CONF_CONNECTION_TYPE: "serial", CONF_CONNECTION_CONFIG: None},
+    ],
+)
+async def test_entry_that_cannot_be_loaded_can_be_changed(
+    hass: HomeAssistant, data: dict[str, Any]
+) -> None:
+    """Its connection cannot be read, and the change is not refused for that."""
+    entry = _entry(data=data)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+    _assert_reconfigured(await _async_reconfigure(hass, entry, NEW_ADDRESS))
+
+    assert entry.state is ConfigEntryState.LOADED
