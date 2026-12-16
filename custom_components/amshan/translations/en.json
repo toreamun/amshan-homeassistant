@@ -280,5 +280,25 @@
         "o": "Odd (O)"
       }
     }
+  },
+  "issues": {
+    "always_zero": {
+      "title": "Sensors of {meter} that always show 0",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Sensors of {meter} that always show 0",
+            "description": "{meter} does not measure these values, and always sends them as 0: {sensors}\n\nThe meter is made this way for IT networks. The zeros do not mean that there is a fault on the phase. Do you want to disable the sensors? Their history is kept, but automations and dashboards that use them must be changed. You can enable them again later.",
+            "menu_options": {
+              "disable": "Disable the sensors",
+              "keep": "Keep the sensors"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "The meter has been removed, so there is nothing to change."
+        }
+      }
+    }
   }
 }

@@ -45,6 +45,7 @@ from . import (
     live_energy_interval,
     log_task_error,
 )
+from .always_zero import always_zero_measures, async_ask_about_sensors
 from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
 from .live_energy import MAX_GAP, LiveEnergyEstimator
 from .watchdog import NoDataWatchdog
@@ -504,6 +505,8 @@ class AmsHanEntity(SensorEntity):
         info = (
             MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else meter_info
         )
+        if entity_description.key in always_zero_measures(meter_info):
+            self._attr_entity_registry_enabled_default = False
         self._attr_device_info = DeviceInfo(
             name=info.name,
             identifiers={(DOMAIN, meter_info.unique_id or config_entry.entry_id)},
@@ -1333,4 +1336,14 @@ class MeterMeasureProcessor:
                 new_enitities.append(new_entity)
             else:
                 _LOGGER.debug("Ignore unhandled measure_id %s", measure_id)
+
+        self._ask_about_always_zero_sensors(new_enitities)
         return new_enitities
+
+    def _ask_about_always_zero_sensors(self, entities: list[AmsHanEntity]) -> None:
+        """Ask about sensors of values that are always 0, if they are enabled."""
+        if self._meter_info is None:
+            return
+        always_zero = always_zero_measures(self._meter_info)
+        if any(entity.entity_description.key in always_zero for entity in entities):
+            async_ask_about_sensors(self._hass, self._config_entry, self._meter_info)

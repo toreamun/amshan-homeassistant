@@ -7,7 +7,11 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.amshan import MeterInfo
-from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from custom_components.amshan.const import (
+    CONF_ALWAYS_ZERO_HANDLED,
+    CONF_METER_INFO,
+    DOMAIN,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -48,7 +52,11 @@ async def test_entry_without_meter_info_stores_it_once(
     await async_receive(hass, entry, KAIFA_LONG)
     await hass.async_block_till_done()
 
-    assert entry.data == {**tcp_data(), CONF_METER_INFO: KAIFA_METER_INFO}
+    assert entry.data == {
+        **tcp_data(),
+        CONF_METER_INFO: KAIFA_METER_INFO,
+        CONF_ALWAYS_ZERO_HANDLED: True,
+    }
     assert mock_meter_connection.connect_loop.await_count == 1
     assert _device(hass, entry).name == "Kaifa MA304H3E"
 

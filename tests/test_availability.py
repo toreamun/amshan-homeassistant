@@ -89,10 +89,11 @@ async def _async_advance(
 
 
 def _amshan_states(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
-    """Return the states of all sensors of the entry."""
+    """Return the states of all enabled sensors of the entry."""
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert entities
-    return {hass.states.get(e.entity_id).state for e in entities}
+    enabled = [e.entity_id for e in entities if not e.disabled]
+    assert enabled
+    return {hass.states.get(entity_id).state for entity_id in enabled}
 
 
 def _count(caplog: pytest.LogCaptureFixture, text: str) -> int:

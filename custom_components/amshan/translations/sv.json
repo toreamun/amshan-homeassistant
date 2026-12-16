@@ -280,5 +280,25 @@
                 "o": "Udda (O)"
             }
         }
+    },
+    "issues": {
+        "always_zero": {
+            "title": "Sensorer för {meter} som alltid visar 0",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Sensorer för {meter} som alltid visar 0",
+                        "description": "{meter} mäter inte dessa värden och skickar dem alltid som 0: {sensors}\n\nSå är mätaren gjord för IT-nät. Nollorna betyder inte att det är fel på fasen. Vill du inaktivera sensorerna? Historiken behålls, men automationer och dashboards som använder dem måste ändras. Du kan aktivera dem igen senare.",
+                        "menu_options": {
+                            "disable": "Inaktivera sensorerna",
+                            "keep": "Behåll sensorerna"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_removed": "Mätaren har tagits bort, så det finns inget att ändra."
+                }
+            }
+        }
     }
 }

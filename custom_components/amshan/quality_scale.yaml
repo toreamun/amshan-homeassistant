@@ -124,7 +124,9 @@ rules:
   reconfiguration-flow: done
   repair-issues:
     status: todo
-    comment: No problems are raised as repair issues.
+    comment: >-
+      Only sensors of values that the meter always sends as 0 are a repair
+      issue. Problems with the connection or the meter are not.
   stale-devices:
     status: done
     comment: |

@@ -662,14 +662,7 @@
         'unique_id': 'Kaifa-7359992890941742-voltage_l1',
       }),
       'sensor.kaifa_voltage_l2': dict({
-        'attributes': dict({
-          'device_class': 'voltage',
-          'friendly_name': 'Kaifa MA304H3E Phase L2 voltage',
-          'state_class': 'measurement',
-          'unit_of_measurement': 'V',
-        }),
-        'entity_category': None,
-        'state': '0.0',
+        'disabled_by': 'integration',
         'unique_id': 'Kaifa-7359992890941742-voltage_l2',
       }),
       'sensor.kaifa_voltage_l3': dict({
