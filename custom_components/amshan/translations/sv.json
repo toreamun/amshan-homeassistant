@@ -2,8 +2,11 @@
     "config": {
         "abort": {
             "already_configured": "Den här mätaren är redan konfigurerad som ”{title}” på {connection}.",
-            "connection_in_use": "”{title}” använder redan {connection}.\nDen posten har inget mätar-ID, så anslutningen kan inte delas med en annan post.",
-            "meter_needs_own_connection": "Inget mätar-ID hittades i data från mätaren, och ”{title}” använder redan {connection}.\nEn mätare utan mätar-ID måste ha en egen anslutning."
+            "connection_in_use": "”{title}” använder redan {connection}.\nDen posten konfigurerades utan mätar-ID, så anslutningen kan inte delas med en annan post.",
+            "meter_needs_own_connection": "Inget mätar-ID hittades i data från mätaren, och ”{title}” använder redan {connection}.\nEn mätare utan mätar-ID måste ha en egen anslutning.",
+            "wrong_meter": "Mätaren som hittades är {meter}, och inte den som hör till ”{title}”.\nLägg i stället till en ny mätare som en egen post.",
+            "restart_needed": "”{title}” kunde inte stoppas, så anslutningen kan fortfarande användas av den.\nStarta om Home Assistant och försök igen.",
+            "cannot_migrate": "”{title}” skapades av en för gammal version av integrationen och kan inte ändras.\nTa bort posten och lägg till mätaren igen."
         },
         "error": {
             "cannot_connect": "Kunde inte ansluta. Kontrollera adressen, att enheten är på och att inget annat program är anslutet till den. Försök sedan igen",
@@ -12,7 +15,7 @@
             "serial_exception_general": "Kunde inte upprätta kontakt med serieporten. Se loggen för mer information",
             "serial_exception_errno_2": "Serieporten hittades inte. Kontrollera att adaptern är ansluten och välj den i listan eller kontrollera namnet som angavs",
             "serial_permission_denied": "Home Assistant har inte åtkomst till serieporten. I en container måste enheten göras tillgänglig för containern. Körs Home Assistant direkt på Linux måste användaren som kör Home Assistant ha åtkomst till porten, vanligtvis genom att vara medlem i gruppen som äger den (ofta dialout)",
-            "serial_port_in_use": "Serieporten används av ett annat program eller av en annan post i den här integrationen. Är mätaren redan konfigurerad behöver du inte göra något mer. Annars: stoppa det andra programmet, eller ta bort eller inaktivera den andra posten",
+            "serial_port_in_use": "Serieporten används av ett annat program eller av en annan post i den här integrationen. Om du lägger till en mätare som redan är konfigurerad behöver du inte göra något mer. Annars: stoppa det andra programmet, eller ta bort eller inaktivera den andra posten",
             "serial_unsupported_url": "Serieporten är varken ett enhetsnamn eller en URL av en typ som stöds. Använd ett enhetsnamn som /dev/serial/by-id/…, eller rfc2217://VÄRD:PORT, socket://VÄRD:PORT eller tcp://VÄRD:PORT. En ESPHome-serieproxy väljs i listan",
             "serial_port_not_released": "Mätaren lästes, men serieporten släpptes inte i tid. Försök igen om en stund",
             "unknown": "Oväntat fel. Se loggen för mer information",
@@ -23,7 +26,10 @@
             "voluptuous_serial_port": "Måste vara ett enhetsnamn som /dev/serial/by-id/…, eller en URL som socket://VÄRD:PORT",
             "voluptuous_mqtt_topics": "Måste vara ett eller flera MQTT-ämnen",
             "mqtt_not_available": "Kontrollera att MQTT-integrationen är konfigurerad och aktiverad, och skicka formuläret igen",
-            "invalid_subscribe_topic": "Ogiltigt MQTT-ämne. + och # måste utgöra en hel nivå i ämnet, och # måste stå sist"
+            "invalid_subscribe_topic": "Ogiltigt MQTT-ämne. + och # måste utgöra en hel nivå i ämnet, och # måste stå sist",
+            "no_meter_id": "Inget mätar-ID hittades i data från mätaren, så det går inte att kontrollera att det är mätaren för ”{title}”. Försök igen",
+            "connection_in_use": "”{title}” använder redan den här anslutningen. Den posten konfigurerades utan mätar-ID, så anslutningen kan inte delas med en annan post",
+            "meter_needs_own_connection": "”{title}” använder redan den här anslutningen. En mätare utan mätar-ID, eller en post som konfigurerades utan, måste ha en egen anslutning"
         },
         "step": {
             "read_meter": {
@@ -91,11 +97,29 @@
                     "network_connection": "En TCP-server som skickar data från mätaren, som ser2net eller ESPHome stream server",
                     "hass_mqtt_connection": "En läsare som skickar data till en MQTT-broker, som Tibber Pulse"
                 }
+            },
+            "reconfigure": {
+                "title": "Välj hur mätaren är ansluten",
+                "description": "”{title}” använder nu {connection}.\nSensorerna och deras historik behålls när anslutningen ändras.",
+                "menu_options": {
+                    "serial_connection": "USB-adapter eller serieport",
+                    "network_connection": "Nätverk (TCP)",
+                    "hass_mqtt_connection": "MQTT"
+                },
+                "menu_option_descriptions": {
+                    "serial_connection": "En M-Bus-adapter på USB, en serieport, en ESPHome-serieproxy, eller en serieport över nätverket angiven som URL, som rfc2217://",
+                    "network_connection": "En TCP-server som skickar data från mätaren, som ser2net eller ESPHome stream server",
+                    "hass_mqtt_connection": "En läsare som skickar data till en MQTT-broker, som Tibber Pulse"
+                }
+            },
+            "confirm_meter": {
+                "title": "Är det här samma mätare?",
+                "description": "Hittade elmätaren {meter} på {connection}.\nTillverkare och typ stämmer med det som är känt om ”{title}”, men den posten konfigurerades utan mätar-ID, så en annan mätare av samma slag kan kanske inte skiljas från den. Fortsätt bara om det är samma mätare."
             }
         },
         "progress": {
             "connect": "Ansluter till {connection}.",
-            "wait_for_data": "Väntar på data från elmätaren på {connection}.\nUtan data ger installationen upp efter drygt en minut.",
+            "wait_for_data": "Väntar på data från elmätaren på {connection}.\nUtan data avslutas läsningen efter drygt en minut.",
             "wait_for_meter_id": "Fick data från elmätaren ({meter}).\nLetar efter mätar-ID:t."
         }
     },

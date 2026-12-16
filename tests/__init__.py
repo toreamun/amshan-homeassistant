@@ -40,6 +40,15 @@ KAIFA_METER_INFO = {
     "list_version_id": "KFM_001",
     "meter_id": "7359992890941742",
 }
+# The meter info of AIDON_HOURLY, which has no meter id
+AIDON_METER_INFO = {
+    "manufacturer": "Aidon",
+    "manufacturer_id": None,
+    "type": None,
+    "type_id": None,
+    "list_version_id": None,
+    "meter_id": None,
+}
 AIDON_REACTIVE_IMPORT = "sensor.aidon_reactive_power_import_total"
 AIDON_REACTIVE_IMPORT_UNIQUE_ID = (
     "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-reactive_power_import_total"
