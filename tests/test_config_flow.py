@@ -3483,6 +3483,7 @@ async def test_serial_flow_creates_entry(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Kaifa MA304H3E (serial)"
     assert result["data"] == {
+        "device": "/dev/ttyUSB0",
         CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
         CONF_CONNECTION_CONFIG: _serial_config("/dev/ttyUSB0"),
         CONF_METER_INFO: KAIFA_METER_INFO,
