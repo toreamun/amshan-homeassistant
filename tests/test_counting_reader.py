@@ -5,13 +5,9 @@ import pytest
 from custom_components.amshan.counting_reader import CountingReader
 
 from . import read_fixture_bytes
-from .frames import p1_readout
+from .frames import NOISE, p1_readout, with_bad_fcs
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-
-
-def _with_wrong_checksum(frame: bytes) -> bytes:
-    return frame[:-3] + bytes([frame[-3] ^ 0xFF]) + frame[-2:]
 
 
 def test_valid_messages_are_returned_and_counted() -> None:
@@ -41,7 +37,7 @@ def test_noise_is_unreadable() -> None:
     """Many bytes without a message are what a wrong parity or baud rate gives."""
     reader = CountingReader()
 
-    assert reader.read(bytes.fromhex("7e032d17") * 20) == []
+    assert reader.read(NOISE) == []
 
     assert reader.valid == 0
     assert reader.is_unreadable
@@ -62,7 +58,7 @@ def test_wrong_checksum_is_counted_also_before_a_valid_message() -> None:
     frame = read_fixture_bytes(KAIFA_LONG)
     reader = CountingReader()
 
-    assert reader.read(_with_wrong_checksum(frame)) == []
+    assert reader.read(with_bad_fcs(frame)) == []
     assert (reader.valid, reader.invalid) == (0, 1)
     assert reader.is_unreadable
 

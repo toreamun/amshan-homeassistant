@@ -1,5 +1,6 @@
 """A reader of meter messages that counts what it gets."""
 
+import asyncio
 from typing import TYPE_CHECKING, Any, override
 
 from han import common as han_type, dlde, hdlc
@@ -22,6 +23,7 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
 
     def __init__(self) -> None:
         """Initialize CountingReader class."""
+        self._got_data = asyncio.Event()
         self.restart()
 
     def restart(self) -> None:
@@ -29,6 +31,7 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
         self.received_bytes = 0
         self.valid = 0
         self.invalid = 0
+        self.valid_in_a_row = 0
 
         # The same as those of the library. The first one to read a valid message is
         # used alone after it.
@@ -55,13 +58,31 @@ class CountingReader(han_type.MeterReaderBase[han_type.MeterMessageBase]):
         does.
         """
         self.received_bytes += len(data_chunk)
+        self._got_data.set()
         for reader in self._readers:
             messages: list[han_type.MeterMessageBase] = reader.read(data_chunk)
-            valid = sum(message.is_valid for message in messages)
-            self.valid += valid
-            self.invalid += len(messages) - valid
-            if valid:
+            for message in messages:
+                self._count(is_valid=message.is_valid)
+            if any(message.is_valid for message in messages):
                 self._readers = [reader]
             if self.valid:
                 return messages
         return []
+
+    async def async_wait_for_data(self, wait: float) -> bool:
+        """Return whether more data came within a time."""
+        self._got_data.clear()
+        try:
+            async with asyncio.timeout(wait):
+                await self._got_data.wait()
+        except TimeoutError:
+            return False
+        return True
+
+    def _count(self, *, is_valid: bool) -> None:
+        if is_valid:
+            self.valid += 1
+            self.valid_in_a_row += 1
+        else:
+            self.invalid += 1
+            self.valid_in_a_row = 0

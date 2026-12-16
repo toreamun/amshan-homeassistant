@@ -61,9 +61,11 @@ from .metercon import (
     get_connection_factory,
     get_meter_messages,
     is_network_connection,
+    is_raw_tcp_serial,
     mqtt_topics,
     redact_serial_port,
 )
+from .serial_settings import LineSettings, async_find_settings, settings_to_try
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -97,6 +99,8 @@ SERIAL_BY_ID_FOLDER = "/dev/serial/by-id/"
 SECTION_ADVANCED = "advanced"
 # 2400 for M-Bus from the meter, 115200 for P1 and readers such as the OSS
 BAUD_RATES = ["2400", "115200"]
+# Of the baud rate and the parity: found by trying, and stored as what was found
+AUTOMATIC = "auto"
 
 
 def _dropdown(
@@ -138,8 +142,8 @@ MQTT_SCHEMA = probatio.Schema(
 # stores them as numbers, as before. The parity is in lower case, as the options
 # of a dropdown are keys of its texts, and stored in upper case, as before.
 _SERIAL_DEFAULTS: dict[str, Any] = {
-    CONF_SERIAL_BAUDRATE: BAUD_RATES[0],
-    CONF_SERIAL_PARITY: "e",
+    CONF_SERIAL_BAUDRATE: AUTOMATIC,
+    CONF_SERIAL_PARITY: AUTOMATIC,
     CONF_SERIAL_BYTESIZE: "8",
     CONF_SERIAL_STOPBITS: "1",
     CONF_SERIAL_XONXOFF: False,
@@ -162,10 +166,10 @@ SERIAL_SCHEMA = probatio.Schema(
             probatio.Schema(
                 {
                     _with_default(CONF_SERIAL_BAUDRATE): _dropdown(
-                        BAUD_RATES, custom_value=True
+                        [AUTOMATIC, *BAUD_RATES], "baudrate", custom_value=True
                     ),
                     _with_default(CONF_SERIAL_PARITY): _dropdown(
-                        ["n", "e", "o"], "parity"
+                        [AUTOMATIC, "e", "n", "o"], "parity"
                     ),
                     _with_default(CONF_SERIAL_BYTESIZE): _dropdown(
                         ["5", "6", "7", "8"]
@@ -522,6 +526,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             meter_info = await self._validator.async_read_meter(
                 self.hass, self._connection_type, self._config, self._phase_changed
             )
+            if meter_info:
+                self._config = {**self._config, **self._validator.found_settings}
             if meter_info and self._is_reconfigure():
                 self._reconfigure_result = await self._async_reconfigure(meter_info)
             return meter_info  # noqa: TRY300
@@ -1048,7 +1054,8 @@ def _stored_form(
                 config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
             config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
             config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
-            config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
+            if config[CONF_SERIAL_PARITY] != AUTOMATIC:
+                config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
     elif connection_type == ConnectionType.NETWORK:
         # A port with decimals is refused by the validation, not cut to another
         config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
@@ -1059,6 +1066,29 @@ def _stored_form(
             mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
         )
     return connection_type, config
+
+
+def _candidates_for(config: Mapping[str, Any]) -> list[LineSettings]:
+    """Return the settings to try on a serial port, the only one if it is chosen.
+
+    A port that has them set in the device at the other end gets the first, as
+    they are not used. Empty for a network connection.
+    """
+    if CONF_SERIAL_PORT not in config or CONF_TCP_HOST in config:
+        return []
+    baudrate, parity = config[CONF_SERIAL_BAUDRATE], config[CONF_SERIAL_PARITY]
+    candidates = settings_to_try(
+        None if baudrate == AUTOMATIC else baudrate,
+        None if parity == AUTOMATIC else parity,
+    )
+    return candidates[:1] if is_raw_tcp_serial(config) else candidates
+
+
+def _as_config(settings: LineSettings) -> dict[str, Any]:
+    return {
+        CONF_SERIAL_BAUDRATE: settings.baudrate,
+        CONF_SERIAL_PARITY: settings.parity,
+    }
 
 
 def _form_input(
@@ -1080,6 +1110,9 @@ def _form_input(
         # Stop bits are stored as 1.0, and are 1 in the dropdown
         advanced[key] = str(advanced[key]).removesuffix(".0")
     advanced[CONF_SERIAL_PARITY] = advanced[CONF_SERIAL_PARITY].lower()
+    if is_raw_tcp_serial(config):
+        # Stored without being tried, and wrong for another port
+        advanced[CONF_SERIAL_BAUDRATE] = advanced[CONF_SERIAL_PARITY] = AUTOMATIC
     return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
 
 
@@ -1371,6 +1404,22 @@ def _wait_for_data(connection: str) -> Phase:
     return Phase("wait_for_data", {"connection": connection})
 
 
+def _try_settings(
+    config: Mapping[str, Any], settings: LineSettings, number: int, total: int
+) -> Phase:
+    stop_bits = f"{config[CONF_SERIAL_STOPBITS]:g}"
+    return Phase(
+        "try_settings",
+        {
+            "connection": _shown_connection(config),
+            "settings": f"{settings.baudrate} "
+            f"{config[CONF_SERIAL_BYTESIZE]}{settings.parity}{stop_bits}",
+            "number": str(number),
+            "total": str(total),
+        },
+    )
+
+
 def _wait_for_meter_id(meter: str) -> Phase:
     return Phase("wait_for_meter_id", {"meter": meter})
 
@@ -1384,6 +1433,9 @@ class ConfigFlowValidation:
 
         # The meter that was read last sent P1
         self.is_p1 = False
+
+        # The baud rate and parity that were found by trying, to be stored
+        self.found_settings: dict[str, Any] = {}
 
         # Told of each phase while the meter is read
         self._on_phase: Callable[[Phase], None] | None = None
@@ -1507,8 +1559,12 @@ class ConfigFlowValidation:
     ) -> MeterInfo | None:
         """Try to connect and get meter information to validate connection data.
 
-        Tells the phase of waiting for data once connected.
+        Tells the phase of waiting for data once connected, after finding the baud
+        rate and parity if they are to be found.
         """
+        candidates = _candidates_for(user_input)
+        if candidates:
+            user_input = {**user_input, **_as_config(candidates[0])}
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
         reader = CountingReader()
         connection_factory = get_connection_factory(user_input, measure_queue, reader)
@@ -1531,14 +1587,21 @@ class ConfigFlowValidation:
                 )
                 self._set_base_error(VALIDATION_ERROR_TIMEOUT_CONNECT)
                 return None
-            error = _connection_error(ex, user_input)
-            self._set_base_error(error)
-            _log_connection_error(ex, user_input, error)
+            self._connection_failed(ex, user_input)
             return None
 
         meter_info = None
         closed = False
         try:
+            settings = candidates[0] if candidates else None
+            if len(candidates) > 1:
+                settings = await self._async_find_settings(
+                    transport, reader, measure_queue, user_input, candidates
+                )
+                if settings is None:
+                    return None
+            if settings is not None:
+                self.found_settings = _as_config(settings)
             self._phase(_wait_for_data(_shown_connection(user_input)))
             meter_info = await self._async_read_meter_info(
                 measure_queue, f"HAN-port {name}"
@@ -1550,11 +1613,7 @@ class ConfigFlowValidation:
                 reader.valid,
                 reader.invalid,
             )
-            if (
-                self.errors.get(VALIDATION_ERROR_BASE)
-                == VALIDATION_ERROR_TIMEOUT_READ_MESSAGE
-                and reader.is_unreadable
-            ):
+            if reader.is_unreadable:
                 self._set_base_error(VALIDATION_ERROR_UNREADABLE_DATA)
         finally:
             transport.close()
@@ -1587,6 +1646,46 @@ class ConfigFlowValidation:
         if meter_info is not None:
             self._set_base_error(VALIDATION_ERROR_SERIAL_PORT_NOT_RELEASED)
         return None
+
+    async def _async_find_settings(
+        self,
+        transport: Any,
+        reader: CountingReader,
+        measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+        config: Mapping[str, Any],
+        candidates: list[LineSettings],
+    ) -> LineSettings | None:
+        """Find the baud rate and parity on the open port, or set an error."""
+
+        def on_try(settings: LineSettings, number: int) -> None:
+            self._phase(_try_settings(config, settings, number, len(candidates)))
+
+        try:
+            found = await async_find_settings(
+                transport, reader, measure_queue, candidates, on_try
+            )
+        # Every error is shown in the form, and logged by _log_connection_error
+        except Exception as ex:  # noqa: BLE001
+            self._connection_failed(ex, config)
+            return None
+
+        if found.settings is None:
+            self._set_base_error(
+                VALIDATION_ERROR_UNREADABLE_DATA
+                if found.got_data
+                else VALIDATION_ERROR_TIMEOUT_READ_MESSAGE
+            )
+        else:
+            _LOGGER.debug(
+                "HAN-port %s is read with %s", _connection_name(config), found.settings
+            )
+        return found.settings
+
+    def _connection_failed(self, ex: Exception, config: Mapping[str, Any]) -> None:
+        """Show the error in the form, and log it."""
+        error = _connection_error(ex, config)
+        self._set_base_error(error)
+        _log_connection_error(ex, config, error)
 
     async def _async_validate_mqtt_connection(
         self, hass: HomeAssistant, user_input: dict[str, Any]
@@ -1671,9 +1770,12 @@ class ConfigFlowValidation:
             schema = probatio.Schema(
                 {
                     probatio.Required(CONF_SERIAL_PORT): cv.string,
-                    probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.All(
-                        cv.positive_int,
-                        probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
+                    probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.Any(
+                        AUTOMATIC,
+                        probatio.All(
+                            cv.positive_int,
+                            probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
+                        ),
                     ),
                 },
                 extra=probatio.ALLOW_EXTRA,
@@ -1756,6 +1858,7 @@ class ConfigFlowValidation:
         of each phase after the first, which first_phase gives.
         """
         self._on_phase = on_phase
+        self.found_settings = {}
         try:
             if connection_type == ConnectionType.MQTT:
                 return await self._async_validate_mqtt_connection(hass, user_input)

@@ -11,8 +11,8 @@
     "error": {
       "cannot_connect": "Kunne ikkje kopla til. Sjekk adressa, at eininga er på, og at ikkje eit anna program er kopla til henne. Prøv så igjen",
       "timeout_connect": "Fekk ikkje kontakt innan 10 sekund. Sjekk at eininga er på og kan nåast, og prøv igjen",
-      "timeout_read_messages": "Fekk ingen data frå målaren som kunne lesast. Sjekk at lesaren er kopla til HAN-porten, og at nettselskapet har opna porten. Serieport: prøv ein annan paritet eller baudrate under Avansert. Nettverk: sjekk dei i eininga. MQTT: sjekk emna, og at lesaren sender rådata, ikkje JSON",
-      "unreadable_data": "Det kom data, men dei kunne ikkje lesast. Det er som regel feil paritet eller baudrate. Serieport: prøv ein annan under Avansert. Nettverk: sjekk dei i eininga, til dømes ser2net, og at ho sender rådata",
+      "timeout_read_messages": "Fekk ingen data frå målaren som kunne lesast. Sjekk at lesaren er kopla til HAN-porten, og at nettselskapet har opna porten. Nettverk: sjekk òg eininga i andre enden. MQTT: sjekk emna, og at lesaren sender rådata, ikkje JSON",
+      "unreadable_data": "Det kom data, men dei kunne ikkje lesast. Det er som regel feil paritet eller baudrate. Serieport: vel baudrate og paritet under Avansert dersom auto ikkje fann dei. Nettverk: sjekk dei i eininga, til dømes ser2net, og at ho sender rådata",
       "serial_exception_general": "Kunne ikkje opna serieporten. Sjå loggen for meir informasjon",
       "serial_exception_errno_2": "Fann ikkje serieporten. Sjekk at adapteren er kopla til, og vel han i lista eller sjekk namnet som vart skrive inn",
       "serial_permission_denied": "Home Assistant har ikkje tilgang til serieporten. I ein container må eininga gjerast tilgjengeleg i containeren. Køyrer Home Assistant rett på Linux, må brukaren som køyrer Home Assistant, ha tilgang til porten, vanlegvis ved å vera med i gruppa som eig han (ofte dialout)",
@@ -59,7 +59,7 @@
         "sections": {
           "advanced": {
             "name": "Avansert",
-            "description": "Standardverdiane passar for ein M-Bus-adapter på HAN-porten. Dei vert brukte for USB-adaptrar, rfc2217:// og ESPHome-serieproxy. For socket:// og tcp:// vert dei stilte inn i eininga i andre enden, til dømes ser2net.",
+            "description": "Vanlegvis treng du ikkje endre noko her: baudrate og paritet vert funne ved å prøve. Innstillingane vert brukte for USB-adapterar, rfc2217:// og ESPHome-serieproxy. For socket:// og tcp:// vert dei stilte inn i eininga i andre enden, til dømes ser2net.",
             "data": {
               "baudrate": "Baudrate",
               "parity": "Paritet",
@@ -70,8 +70,8 @@
               "dsrdtr": "Maskinvareflytkontroll (DSR/DTR)"
             },
             "data_description": {
-              "baudrate": "2400 for ein M-Bus-adapter på HAN-porten, 115200 for P1 og lesarar som OSS-brikka. Du kan òg skriva inn ein annan verdi.",
-              "parity": "Prøv partal (E) for ein M-Bus-adapter på HAN-porten. Kjem det ikkje data, prøv ingen (N) eller oddetal (O), sidan målarar og adaptrar varierer. P1 brukar ingen (N)."
+              "baudrate": "Auto prøver 2400 (M-Bus på HAN-porten), 115200 (P1 og lesarar som OSS-brikka) og 9600. Du kan òg skriva inn ein annan verdi.",
+              "parity": "Auto prøver partal (E), ingen (N) og oddetal (O). Det som verkar, vert lagra. P1 brukar ingen (N)."
             }
           }
         }
@@ -120,6 +120,7 @@
     },
     "progress": {
       "connect": "Koplar til {connection}.",
+      "try_settings": "Prøver {settings} på {connection} ({number} av {total}).\nDet kan ta opptil to minutt.",
       "wait_for_data": "Ventar på data frå straummålaren på {connection}.\nUtan data vert lesinga avslutta etter drygt eitt minutt.",
       "wait_for_meter_id": "Fekk data frå straummålaren ({meter}).\nSer etter målar-ID-en."
     }
@@ -264,8 +265,16 @@
     }
   },
   "selector": {
+    "baudrate": {
+      "options": {
+        "auto": "Auto",
+        "2400": "2400",
+        "115200": "115200"
+      }
+    },
     "parity": {
       "options": {
+        "auto": "Auto",
         "n": "Ingen (N)",
         "e": "Partal (E)",
         "o": "Oddetal (O)"

@@ -45,6 +45,7 @@ from custom_components.amshan.const import (
     CONF_TCP_PORT,
     DOMAIN,
 )
+from custom_components.amshan.counting_reader import CountingReader
 from homeassistant.components import mqtt
 
 # The real function, imported before the tests patch it
@@ -73,6 +74,7 @@ from . import (
     read_hdlc_fixture,
     tcp_data,
 )
+from .frames import NOISE
 from .test_entity_names import LANGUAGES, _translations
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
@@ -2279,7 +2281,7 @@ async def test_unreadable_data_is_told_apart_from_no_data(
 
     def send(phase: config_flow.Phase) -> None:
         if phase.action == "wait_for_data":
-            os.write(pty[0], bytes.fromhex("7e032d17") * 20)
+            os.write(pty[0], NOISE)
 
     validation._on_phase = send  # noqa: SLF001
     with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.05):
@@ -2334,8 +2336,8 @@ async def test_serial_flow_sets_up_a_real_port(
         outcomes.append("opened")
         if len(outcomes) > 1:
             opened_by_entry.set()
-        # The meter sends a frame
-        os.write(controller, read_fixture_bytes(KAIFA_LONG))
+        # The meter sends two frames, as many as the baud rate is found by
+        os.write(controller, read_fixture_bytes(KAIFA_LONG) * 2)
         return result
 
     result = await _async_form(hass, "serial_connection")
@@ -2654,8 +2656,8 @@ async def test_mqtt_flow_sent_again_once_mqtt_is_set_up(
 # The form gives the baud rate, byte size and stop bits as text, and the parity
 # in lower case
 ADVANCED_DEFAULTS = {
-    "baudrate": "2400",
-    "parity": "e",
+    "baudrate": "auto",
+    "parity": "auto",
     "bytesize": "8",
     "stopbits": "1",
     "xonxoff": False,
@@ -2667,7 +2669,7 @@ ADVANCED_DEFAULTS = {
 # on a pseudo terminal, where parity cannot be set.
 SERIAL_INPUT = {
     "port": "/dev/ttyUSB0",
-    "advanced": {**ADVANCED_DEFAULTS, "parity": "n"},
+    "advanced": {**ADVANCED_DEFAULTS, "baudrate": "2400", "parity": "n"},
 }
 
 
@@ -3202,7 +3204,7 @@ async def test_entry_made_on_the_port_while_the_meter_is_read_ends_the_flow(
     ],
     ids=["left-out", "empty", "only-parity"],
 )
-@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.usefixtures("mock_meter_connection", "first_settings_work")
 async def test_serial_flow_stores_the_defaults_of_what_was_not_entered(
     hass: HomeAssistant, user_input: dict[str, Any], parity: str
 ) -> None:
@@ -3226,8 +3228,8 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
 ) -> None:
     """The port is chosen or entered, and the rest are in a collapsed section.
 
-    The section has the defaults an earlier version suggested, except for the
-    parity: even, since some M-Bus adapters read nothing with none.
+    The section has the defaults an earlier version suggested, except for the baud
+    rate and parity, which are found by trying.
     """
     result = await _async_form(hass, "serial_connection")
 
@@ -3240,7 +3242,7 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     assert isinstance(advanced, section)
     assert advanced.options == {"collapsed": True}
     baudrate = advanced.schema.schema["baudrate"]
-    assert baudrate.config["options"] == ["2400", "115200"]
+    assert baudrate.config["options"] == ["auto", "2400", "115200"]
     assert baudrate.config["custom_value"] is True
     assert result["data_schema"]({"port": "/dev/ttyUSB0", "advanced": {}}) == {
         "port": "/dev/ttyUSB0",
@@ -3313,7 +3315,7 @@ async def test_serial_flow_stores_the_advanced_settings_as_before(
 @pytest.mark.parametrize(
     ("baudrate", "stored"), [("9600", 9600), (" 38400 ", 38400)], ids=["", "blanks"]
 )
-@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.usefixtures("mock_meter_connection", "first_settings_work")
 async def test_serial_flow_takes_a_baud_rate_of_its_own(
     hass: HomeAssistant, baudrate: str, stored: int
 ) -> None:
@@ -3398,6 +3400,7 @@ async def test_serial_form_shows_the_defaults_in_the_section(
     } == ADVANCED_DEFAULTS
 
 
+@pytest.mark.usefixtures("first_settings_work")
 async def test_serial_input_without_the_section_gets_the_defaults(
     hass: HomeAssistant,
 ) -> None:
@@ -3418,12 +3421,8 @@ async def test_serial_input_without_the_section_gets_the_defaults(
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_parity_description_tells_what_to_try(language: str) -> None:
-    """Even is the default, the other two are named, and P1 uses none.
-
-    Meters and adapters vary, so the description tells what to try, and P1 at
-    115200 baud sends with no parity.
-    """
+def test_parity_description_tells_what_is_tried(language: str) -> None:
+    """Each parity is named, and P1 uses none."""
     parity = _translations(language)["config"]["step"]["serial_connection"]["sections"][
         "advanced"
     ]["data_description"]["parity"]
@@ -3442,20 +3441,21 @@ def test_serial_form_has_texts_for_the_section_and_the_parity(language: str) -> 
 
     assert step["sections"]["advanced"]["description"]
     parity = _translations(language)["selector"]["parity"]["options"]
-    assert sorted(parity) == ["e", "n", "o"]
+    assert sorted(parity) == ["auto", "e", "n", "o"]
     assert all(parity.values())
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_each_parity_of_the_form_has_a_text(language: str) -> None:
-    """The options of the parity in the form are the keys of their texts."""
+@pytest.mark.parametrize("field", ["baudrate", "parity"])
+def test_each_option_of_the_form_has_a_text(language: str, field: str) -> None:
+    """The options of the field in the form are the keys of their texts."""
     section = config_flow.SERIAL_SCHEMA.schema[
         next(k for k in config_flow.SERIAL_SCHEMA.schema if k == "advanced")
     ]
-    parity = next(v for k, v in section.schema.schema.items() if k == "parity")
+    selector = next(v for k, v in section.schema.schema.items() if k == field)
 
-    texts = _translations(language)["selector"]["parity"]["options"]
-    assert sorted(parity.config["options"]) == sorted(texts)
+    texts = _translations(language)["selector"][field]["options"]
+    assert sorted(selector.config["options"]) == sorted(texts)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -4838,3 +4838,248 @@ async def test_serial_form_shows_the_advanced_settings_after_an_error(
 
     assert result["errors"] == {"base": "serial_exception_errno_2"}
     assert _shown(result["data_schema"])["advanced"] == entered
+
+
+def _meter_on_port(
+    sends: dict[tuple[int, str], bytes], opened: list[MagicMock]
+) -> Callable[..., Connect]:
+    """Return a get_connection_factory to a meter that sends by the settings used."""
+
+    def get_connection_factory(
+        config: dict[str, Any], queue: asyncio.Queue, reader: CountingReader
+    ) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            settings = [(config["baudrate"], config["parity"])]
+            loop = asyncio.get_running_loop()
+
+            async def reconfigure_port(*, baudrate: int, parity: str) -> None:
+                settings[0] = (baudrate, parity)
+
+            def send() -> None:
+                nonlocal sending
+                for message in reader.read(sends.get(settings[0], b"")):
+                    queue.put_nowait(message)
+                sending = loop.call_later(0.02, send)
+
+            sending = loop.call_later(0.02, send)
+            transport = MagicMock(spec=asyncio.Transport)
+            transport.is_closing.return_value = False
+            transport.reconfigure_port = reconfigure_port
+            opened.append(transport)
+            # The timer is another one after each time it sends
+            transport.close.side_effect = lambda: sending.cancel()  # noqa: PLW0108
+            return transport, _closed_protocol()
+
+        return connect
+
+    return get_connection_factory
+
+
+_short_search = patch.multiple(
+    "custom_components.amshan.serial_settings",
+    QUIET_TIME=0.005,
+    SETTLE_TIME=0.001,
+    MAX_FIRST_DATA_TIME=0.1,
+)
+
+
+@pytest.mark.parametrize(
+    ("advanced", "baudrate", "parity", "tried"),
+    [
+        ({}, 2400, "E", ["2400 8E1"]),
+        ({}, 2400, "O", ["2400 8E1", "2400 8N1", "2400 8O1"]),
+        ({"baudrate": "4800"}, 4800, "N", ["4800 8E1", "4800 8N1"]),
+        ({"parity": "n"}, 115200, "N", ["2400 8N1", "115200 8N1"]),
+    ],
+    ids=["first", "odd", "chosen-baudrate", "chosen-parity"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_serial_flow_finds_and_stores_the_baud_rate_and_parity(
+    hass: HomeAssistant,
+    advanced: dict[str, str],
+    baudrate: int,
+    parity: str,
+    tried: list[str],
+) -> None:
+    """The port is opened once, and what works is stored, not that it was found."""
+    meter = read_fixture_bytes(KAIFA_LONG)
+    rates = {2400, 4800, 9600, 115200}
+    sends = {(rate, p): NOISE for rate in rates for p in "ENO"}
+    sends[baudrate, parity] = meter
+    opened: list[MagicMock] = []
+    phases: list[config_flow.Phase] = []
+    changed = config_flow.AmsHanConfigFlow._phase_changed  # noqa: SLF001
+
+    def phase_changed(flow: Any, phase: config_flow.Phase) -> None:
+        phases.append(phase)
+        changed(flow, phase)
+
+    result = await _async_form(hass, "serial_connection")
+    with (
+        _short_search,
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            _meter_on_port(sends, opened),
+        ),
+        patch.object(config_flow.AmsHanConfigFlow, "_phase_changed", phase_changed),
+    ):
+        result = await _async_submit(
+            hass, result["flow_id"], {"port": "/dev/ttyUSB0", "advanced": advanced}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    config = result["data"][CONF_CONNECTION_CONFIG]
+    assert (config["baudrate"], config["parity"]) == (baudrate, parity)
+    assert len(opened) == 1
+    tries = [p.placeholders for p in phases if p.action == "try_settings"]
+    assert [p["settings"] for p in tries] == tried
+    assert [p["number"] for p in tries] == [str(n + 1) for n in range(len(tried))]
+    assert phases[-1].action == "wait_for_data"
+
+
+@pytest.mark.parametrize(
+    ("data", "error"), [(NOISE, "unreadable_data"), (b"", "timeout_read_messages")]
+)
+async def test_serial_flow_that_finds_no_settings_shows_the_form(
+    hass: HomeAssistant, data: bytes, error: str
+) -> None:
+    """The form is shown again with the automatic choice that was sent."""
+    sends = {(rate, p): data for rate in (2400, 9600, 115200) for p in "ENO"}
+    result = await _async_form(hass, "serial_connection")
+    with (
+        _short_search,
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            _meter_on_port(sends, []),
+        ),
+    ):
+        result = await _async_submit(
+            hass, result["flow_id"], {"port": "/dev/ttyUSB0", "advanced": {}}
+        )
+
+    assert result["errors"] == {"base": error}
+    assert _shown(result["data_schema"])["advanced"] == ADVANCED_DEFAULTS
+
+
+async def test_chosen_settings_that_do_not_work_are_not_replaced(
+    hass: HomeAssistant,
+) -> None:
+    """Only what is automatic is tried."""
+    sends = {(9600, "N"): NOISE, (2400, "E"): read_fixture_bytes(KAIFA_LONG)}
+    advanced = {"baudrate": "9600", "parity": "n"}
+    result = await _async_form(hass, "serial_connection")
+    with (
+        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.05),
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            _meter_on_port(sends, []),
+        ),
+        patch(
+            "custom_components.amshan.config_flow.async_find_settings"
+        ) as find_settings,
+    ):
+        result = await _async_submit(
+            hass, result["flow_id"], {"port": "/dev/ttyUSB0", "advanced": advanced}
+        )
+
+    assert result["errors"] == {"base": "unreadable_data"}
+    find_settings.assert_not_called()
+
+
+async def test_a_port_that_cannot_be_changed_is_an_error_and_is_closed(
+    hass: HomeAssistant,
+) -> None:
+    """An adapter that is unplugged during the search ends it."""
+    result = await _async_form(hass, "serial_connection")
+    transport = MagicMock(spec=asyncio.Transport)
+
+    def get_connection_factory(*_: object) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            return transport, _closed_protocol()
+
+        return connect
+
+    with (
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            get_connection_factory,
+        ),
+        patch(
+            "custom_components.amshan.config_flow.async_find_settings",
+            side_effect=OSError(errno.EIO, "Input/output error"),
+        ),
+    ):
+        result = await _async_submit(hass, result["flow_id"], {"port": "/dev/ttyUSB0"})
+
+    assert result["errors"] == {"base": "serial_exception_general"}
+    transport.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("port", "number"),
+    [
+        ("/dev/ttyUSB0", 6),
+        ("rfc2217://192.0.2.10:2217", 6),
+        ("esphome://192.0.2.10:6053?key=a", 6),
+        ("tcp://192.0.2.10:3001", 1),
+        ("TCP://192.0.2.10:3001", 1),
+        ("socket://192.0.2.10:3001?a=b", 1),
+    ],
+)
+def test_settings_are_not_tried_where_they_are_not_used(port: str, number: int) -> None:
+    """Raw TCP has them set in the device at the other end."""
+    config = {**SERIAL_CONFIG, "port": port, "baudrate": "auto", "parity": "auto"}
+
+    assert len(config_flow._candidates_for(config)) == number  # noqa: SLF001
+
+
+async def test_error_of_the_search_is_logged_without_secrets(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The text of the error can have the URL in it."""
+    url = "rfc2217://user:hunter2@192.0.2.10:2217"
+    validation = ConfigFlowValidation()
+    transport = MagicMock(spec=asyncio.Transport)
+    config = {**SERIAL_CONFIG, "port": url, "baudrate": "auto", "parity": "auto"}
+
+    def get_connection_factory(*_: object) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            return transport, _closed_protocol()
+
+        return connect
+
+    with (
+        patch(
+            "custom_components.amshan.config_flow.get_connection_factory",
+            get_connection_factory,
+        ),
+        patch(
+            "custom_components.amshan.config_flow.async_find_settings",
+            side_effect=ConnectionResetError(f"Lost {url}"),
+        ),
+    ):
+        await validation._async_validate_device_connection(config)  # noqa: SLF001
+
+    assert validation.errors == {"base": "cannot_connect"}
+    assert "hunter2" not in caplog.text
+
+
+async def test_search_that_is_cancelled_closes_the_port(hass: HomeAssistant) -> None:
+    """The cancel is passed on, so that the reading ends with the dialog."""
+    opened: list[MagicMock] = []
+    noise = {(rate, p): NOISE for rate in (2400, 9600, 115200) for p in "ENO"}
+    validation = ConfigFlowValidation()
+    config = {**SERIAL_CONFIG, "baudrate": "auto", "parity": "auto"}
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        _meter_on_port(noise, opened),
+    ):
+        reading = asyncio.create_task(
+            validation._async_validate_device_connection(config)  # noqa: SLF001
+        )
+        await asyncio.sleep(0.05)
+        reading.cancel()
+        await asyncio.wait([reading])
+
+    assert reading.cancelled()
+    opened[0].close.assert_called_once()

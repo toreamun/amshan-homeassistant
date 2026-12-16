@@ -47,8 +47,12 @@ if TYPE_CHECKING:
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
+# The URL types of serialx that carry only the data, and not the settings of the
+# port, which are set in the device at the other end
+RAW_TCP_URL_SCHEMES = frozenset({"socket", "tcp"})
+
 # The URL types of serialx that connect to a host and port over TCP
-TCP_SERIAL_URL_SCHEMES = frozenset({"socket", "tcp", "rfc2217"})
+TCP_SERIAL_URL_SCHEMES = RAW_TCP_URL_SCHEMES | {"rfc2217"}
 
 # The URL types of serialx that go over the network. esphome:// is only there
 # when aioesphomeapi is installed. esphome-hass:// is an ESPHome serial proxy as
@@ -96,12 +100,21 @@ def is_network_connection(config: Mapping[str, Any]) -> bool:
     """
     if CONF_TCP_HOST in config:
         return True
+    return _serial_url_scheme(config) in NETWORK_SERIAL_URL_SCHEMES
+
+
+def is_raw_tcp_serial(config: Mapping[str, Any]) -> bool:
+    """Return whether the serial port is a URL whose settings are not used."""
+    return _serial_url_scheme(config) in RAW_TCP_URL_SCHEMES
+
+
+def _serial_url_scheme(config: Mapping[str, Any]) -> str:
+    """Return the type of the URL of a serial port, or nothing if it is no URL."""
     try:
         # As serialx finds the type of a URL, so blanks before it are skipped
-        scheme = urlparse(config.get(CONF_SERIAL_PORT, "")).scheme
+        return urlparse(str(config.get(CONF_SERIAL_PORT, ""))).scheme
     except ValueError:
-        return False
-    return scheme in NETWORK_SERIAL_URL_SCHEMES
+        return ""
 
 
 def mqtt_topics(value: str) -> list[str]:
