@@ -1100,6 +1100,15 @@ class MeterMeasureProcessor:
                 return None
             self._watchdog.message_received()
 
+            # The library also passes on messages with a wrong checksum, such as from
+            # noise on the line. Many can be decoded, but with wrong values.
+            if not message.is_valid:
+                _LOGGER.debug(
+                    "Ignored an invalid meter message: %s",
+                    message.as_bytes.hex() if message.as_bytes else b"",
+                )
+                continue
+
             try:
                 decoded_measure = self._decoder.decode_message(message)
                 if decoded_measure:

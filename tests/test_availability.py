@@ -53,6 +53,11 @@ DROP_LOG = "connecting again"
 class UndecodableMessage(han_type.MeterMessageBase):
     """A message from the meter that the decoder does not understand."""
 
+    def __init__(self, *, is_valid: bool = True) -> None:
+        """Initialize the message."""
+        super().__init__()
+        self._is_valid = is_valid
+
     @property
     def message_type(self) -> han_type.MeterMessageType:
         """Return the message type."""
@@ -60,8 +65,8 @@ class UndecodableMessage(han_type.MeterMessageBase):
 
     @property
     def is_valid(self) -> bool:
-        """Return that the message is valid."""
-        return True
+        """Return whether the message is valid."""
+        return self._is_valid
 
     @property
     def as_bytes(self) -> bytes | None:
@@ -448,11 +453,13 @@ async def test_tcp_connection_dropped_with_growing_pause(
     assert_no_errors(caplog)
 
 
+@pytest.mark.parametrize("is_valid", [True, False])
 @pytest.mark.usefixtures("tcp_connection")
 async def test_undecodable_data_keeps_the_connection(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     transports: list[MagicMock],
+    is_valid: bool,  # noqa: FBT001
 ) -> None:
     """Data not understood keeps the connection, but not the sensors, available."""
     entry = await async_setup_tcp_entry(hass)
@@ -462,7 +469,7 @@ async def test_undecodable_data_keeps_the_connection(
     queue = entry.runtime_data.integration.measure_queue
     for _ in range(6):
         await _async_advance(hass, freezer, 30)
-        queue.put_nowait(UndecodableMessage())
+        queue.put_nowait(UndecodableMessage(is_valid=is_valid))
         await hass.async_block_till_done()
 
     assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
