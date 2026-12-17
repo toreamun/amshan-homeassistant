@@ -1,8 +1,13 @@
 """Constants for the AMS HAN meter integration."""
 
+from enum import Enum
+
 from homeassistant import const as ha_const
 
 DOMAIN = "amshan"
+
+# The version of the data of config entries
+CONFIG_VERSION = 3
 
 # For a meter that sends neither manufacturer nor type
 DEFAULT_METER_NAME = "AMS HAN meter"
@@ -39,3 +44,11 @@ CONF_OPTIONS_LIVE_ENERGY_INTERVAL = "live_energy_interval"
 LIVE_ENERGY_INTERVAL_DEFAULT = 60
 LIVE_ENERGY_INTERVAL_MIN = 10
 LIVE_ENERGY_INTERVAL_MAX = 300
+
+
+class ConnectionType(Enum):
+    """How the meter is connected, as stored in the config entry."""
+
+    SERIAL = "serial"
+    NETWORK = "network_tcpip"
+    MQTT = "hass_mqtt"

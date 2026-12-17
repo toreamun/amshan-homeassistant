@@ -46,7 +46,6 @@ Words used in the code:
 import asyncio
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
-from enum import Enum
 import logging
 import math
 from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
@@ -65,11 +64,13 @@ from .const import (
     CONF_METER_INFO,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_SERIAL_PORT,
+    CONFIG_VERSION,
     DEFAULT_METER_NAME,
     DOMAIN,
     LIVE_ENERGY_INTERVAL_DEFAULT,
     LIVE_ENERGY_INTERVAL_MAX,
     LIVE_ENERGY_INTERVAL_MIN,
+    ConnectionType,
 )
 from .metercon import (
     async_setup_meter_mqtt_subscriptions,
@@ -84,8 +85,6 @@ if TYPE_CHECKING:
     import datetime as dt
 
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
-
-CONFIG_VERSION = 3
 
 # Seconds to wait for the meter connection to close when unloading
 CONNECTION_CLOSE_TIMEOUT = 5
@@ -131,14 +130,6 @@ class AmsHanData:
     """Integration runtime data."""
 
     integration: AmsHanIntegration
-
-
-class ConnectionType(Enum):
-    """Meter connection type."""
-
-    SERIAL = "serial"
-    NETWORK = "network_tcpip"
-    MQTT = "hass_mqtt"
 
 
 def with_serial_device(entry_data: Mapping[str, Any]) -> dict[str, Any]:
