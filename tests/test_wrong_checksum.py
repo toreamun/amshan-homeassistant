@@ -7,7 +7,7 @@ from han import common as han_type, dlde, hdlc
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.amshan.config_flow import ConfigFlowValidation, MeterInfo
+from custom_components.amshan.config_flow import MeterInfo, MeterReader
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 
@@ -98,7 +98,7 @@ async def test_setup_does_not_take_the_meter_id_of_a_wrong_checksum() -> None:
     )
     queue.put_nowait(valid[0])
 
-    meter_info = await ConfigFlowValidation()._async_get_meter_info(queue)  # noqa: SLF001
+    meter_info = await MeterReader()._async_get_meter_info(queue)  # noqa: SLF001
 
     assert meter_info is not None
     assert meter_info.meter_id == METER_ID.decode()
@@ -116,7 +116,7 @@ async def _async_read_in_setup(
     timers = [loop.call_later(at, queue.put_nowait, msg) for at, msg in messages]
     try:
         with patch_frame_wait(0.3):
-            return await ConfigFlowValidation()._async_get_meter_info(queue)  # noqa: SLF001
+            return await MeterReader()._async_get_meter_info(queue)  # noqa: SLF001
     finally:
         for timer in timers:
             timer.cancel()

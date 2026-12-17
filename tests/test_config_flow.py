@@ -31,7 +31,13 @@ import pytest_socket
 import serialx
 
 from custom_components.amshan import config_flow, metercon
-from custom_components.amshan.config_flow import ConfigFlowValidation, _connection_key
+from custom_components.amshan.config_flow import (
+    FormError,
+    MeterReader,
+    ReadResult,
+    _connection_key,
+    input_errors,
+)
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -87,9 +93,10 @@ from .flow import (
     async_wait_for_reading,
     closed_protocol,
     fake_connection_factory,
-    input_errors,
     patch_connection,
     patch_frame_wait,
+    patch_read,
+    read_result,
     shown_in_form,
     suggested_value,
     suggested_values,
@@ -898,7 +905,7 @@ async def test_network_flow_no_frames(hass: HomeAssistant) -> None:
 async def test_network_flow_connection_refused(hass: HomeAssistant) -> None:
     """A refused connection shows the connection error, without waiting for frames."""
     with patch.object(
-        ConfigFlowValidation, "_async_get_meter_info", autospec=True
+        MeterReader, "_async_get_meter_info", autospec=True
     ) as get_meter_info:
         result = await _async_network_flow(hass, None, error=ConnectionRefusedError())
 
@@ -1443,19 +1450,14 @@ async def test_mqtt_form_keeps_the_topics_when_mqtt_is_gone_after_reading(
     """MQTT gone while the meter is read shows the form with the topics entered."""
 
     async def read_meter(
-        validator: ConfigFlowValidation, hass: HomeAssistant, *_args: object
-    ) -> None:
+        _reader: MeterReader, hass: HomeAssistant, *_args: object
+    ) -> ReadResult:
         hass.config.components.remove(mqtt.DOMAIN)
-        validator.errors["base"] = "mqtt_not_available"
+        return read_result(error=FormError.MQTT_NOT_AVAILABLE)
 
     result = await _async_form(hass, "hass_mqtt_connection")
     try:
-        with patch.object(
-            ConfigFlowValidation,
-            "async_read_meter",
-            autospec=True,
-            side_effect=read_meter,
-        ):
+        with patch_read(side_effect=read_meter):
             result = await async_submit(
                 hass, result["flow_id"], {CONF_MQTT_TOPICS: ["han/a"]}
             )
@@ -1577,11 +1579,11 @@ async def test_mqtt_flow_sets_up_a_p1_meter_without_waiting(
 ) -> None:
     """A P1 telegram holds all values each time, so no later one is waited for."""
     telegram = frames.p1_readout("ABC5XYZ", ["1-0:1.8.0(000001.000*kWh)"])
-    try_get_message = ConfigFlowValidation._async_try_get_message  # noqa: SLF001
+    try_get_message = MeterReader._async_try_get_message  # noqa: SLF001
     with (
         patch_frame_wait(0.01),
         patch.object(
-            ConfigFlowValidation,
+            MeterReader,
             "_async_try_get_message",
             autospec=True,
             side_effect=try_get_message,
@@ -1741,9 +1743,9 @@ async def test_device_connection_with_one_and_a_half_stop_bits() -> None:
 
 async def test_wait_for_frame_passes_cancellation_on() -> None:
     """A cancelled flow, as at shutdown, is not taken for a timeout."""
-    validation = ConfigFlowValidation()
+    reader = MeterReader()
     task = asyncio.create_task(
-        validation._async_try_get_message(asyncio.Queue(), 10)  # noqa: SLF001
+        reader._async_try_get_message(asyncio.Queue(), 10)  # noqa: SLF001
     )
     await asyncio.sleep(0)
 
@@ -1900,9 +1902,9 @@ async def test_mqtt_validation_cancelled_while_waiting_unsubscribes(
 
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
     """A wait that times out gives None and leaves no pending cancellation."""
-    validation = ConfigFlowValidation()
+    reader = MeterReader()
     with patch_frame_wait(0.01):
-        result = await validation._async_try_get_message(asyncio.Queue())  # noqa: SLF001
+        result = await reader._async_try_get_message(asyncio.Queue())  # noqa: SLF001
 
     assert result is None
     assert asyncio.current_task().cancelling() == 0
@@ -2129,6 +2131,28 @@ async def test_unreadable_data_is_told_apart_from_no_data(
         _, errors = await async_read({**SERIAL_CONFIG, "port": pty[1]}, on_phase=send)
 
     assert errors == {"base": "unreadable_data"}
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="Opens a pseudo terminal, tried on Linux only"
+)
+async def test_noise_before_a_valid_message_is_no_error(
+    pty: tuple[int, str],
+) -> None:
+    """A meter read means a valid message came, so the data was not unreadable."""
+
+    def send(phase: config_flow.Phase) -> None:
+        if phase.action == "wait_for_data":
+            os.write(pty[0], NOISE + read_fixture_bytes(KAIFA_LONG))
+
+    with patch_frame_wait(0.5):
+        meter, errors = await async_read(
+            {**SERIAL_CONFIG, "port": pty[1]}, on_phase=send
+        )
+
+    assert meter is not None
+    assert meter.meter_id == KAIFA_METER_INFO["meter_id"]
+    assert errors == {}
 
 
 @pytest.mark.skipif(
@@ -2427,6 +2451,96 @@ async def test_device_connection_with_a_meter_that_does_not_close(
     assert record.levelno == level
 
 
+async def test_local_port_that_does_not_close_keeps_the_error_of_the_reading(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """With no meter read, the error of the reading is shown, and the port logged."""
+    transport = MagicMock(spec=asyncio.Transport)
+    never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+
+    def get_connection_factory(_config: object, *_: object) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            return transport, MagicMock(done=never_done)
+
+        return connect
+
+    with (
+        patch_connection(get_connection_factory),
+        patch_frame_wait(0.01),
+        patch("custom_components.amshan.config_flow.MAX_CLOSE_WAIT_TIME", 0.01),
+    ):
+        async with asyncio.timeout(1):
+            result = await async_read(_serial_config("/dev/ttyUSB0"))
+
+    assert result == (None, {"base": "timeout_read_messages"})
+    assert "is not closed 0.0 s after it was tried" in caplog.text
+
+
+async def test_form_sent_again_while_the_port_closes_shows_the_error_of_the_reading(
+    hass: HomeAssistant,
+) -> None:
+    """The error of the reading is shown when the port is closed.
+
+    The form is sent again while the first is checked, and is still checked when the
+    reading has failed and waits for the port to close.
+    """
+    result = await _async_form(hass, "network_connection")
+    flow_id = result["flow_id"]
+    lookups: dict[str, asyncio.Event] = {
+        "a.lan": asyncio.Event(),
+        "b.lan": asyncio.Event(),
+    }
+    looking_up = {host: asyncio.Event() for host in lookups}
+
+    async def getaddrinfo(host: str, *_args: object, **_kwargs: object) -> list:
+        looking_up[host].set()
+        await lookups[host].wait()
+        return [object()]
+
+    closed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    close_called = asyncio.Event()
+    transport = MagicMock(spec=asyncio.Transport)
+    transport.close.side_effect = close_called.set
+
+    def get_connection_factory(_config: object, *_: object) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            return transport, MagicMock(done=closed)
+
+        return connect
+
+    def send(host: str) -> asyncio.Task:
+        return asyncio.create_task(
+            hass.config_entries.flow.async_configure(
+                flow_id, {CONF_TCP_HOST: host, CONF_TCP_PORT: 3001}
+            )
+        )
+
+    with (
+        patch.object(hass.loop, "getaddrinfo", getaddrinfo),
+        patch_connection(get_connection_factory),
+        patch_frame_wait(0.01),
+    ):
+        first = send("a.lan")
+        await looking_up["a.lan"].wait()
+        second = send("b.lan")
+        await looking_up["b.lan"].wait()
+
+        lookups["a.lan"].set()
+        assert (await first)["type"] is FlowResultType.SHOW_PROGRESS
+        async with asyncio.timeout(1):
+            await close_called.wait()
+
+        lookups["b.lan"].set()
+        assert (await second)["type"] is FlowResultType.SHOW_PROGRESS
+
+        closed.set_result(None)
+        await async_wait_for_reading(hass)
+        result = await hass.config_entries.flow.async_configure(flow_id)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "timeout_read_messages"}
+
+
 async def test_mqtt_flow_mqtt_not_loaded(hass: HomeAssistant) -> None:
     """Choosing MQTT before the MQTT integration is loaded shows that it is missing."""
     result = await _async_form(hass, "hass_mqtt_connection")
@@ -2693,9 +2807,7 @@ async def test_unexpected_error_while_reading_shows_the_form(
 ) -> None:
     """An error not handled in the reading shows the form, and is logged."""
     result = await _async_form(hass, "serial_connection")
-    with patch.object(
-        ConfigFlowValidation, "async_read_meter", autospec=True, side_effect=error
-    ):
+    with patch_read(side_effect=error):
         result = await async_submit(hass, result["flow_id"], SERIAL_INPUT)
 
     assert result["type"] is FlowResultType.FORM
@@ -2705,17 +2817,16 @@ async def test_unexpected_error_while_reading_shows_the_form(
 
 
 async def test_reading_without_meter_or_error_shows_an_error(
-    hass: HomeAssistant,
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A reading that gives no meter shows an error, also if it set none."""
     result = await _async_form(hass, "serial_connection")
-    with patch.object(
-        ConfigFlowValidation, "async_read_meter", autospec=True, return_value=None
-    ):
+    with patch_read(return_value=read_result()):
         result = await async_submit(hass, result["flow_id"], SERIAL_INPUT)
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "unknown"}
+    assert "Reading the meter gave neither a meter nor an error" in caplog.text
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -2774,12 +2885,7 @@ async def test_unexpected_error_on_a_port_with_secrets_logs_no_secrets(
     """An error text that may hold the key of the port URL is not logged."""
     port = "esphome://meter.lan/?port_name=han&key=SECRET"
     result = await _async_form(hass, "serial_connection")
-    with patch.object(
-        ConfigFlowValidation,
-        "async_read_meter",
-        autospec=True,
-        side_effect=OSError(errno.EIO, f"Failed on {port}"),
-    ):
+    with patch_read(side_effect=OSError(errno.EIO, f"Failed on {port}")):
         result = await async_submit(
             hass, result["flow_id"], {**SERIAL_INPUT, "port": port}
         )
@@ -2912,8 +3018,8 @@ async def test_reading_closes_the_port_when_telling_the_phase_fails(
         patch_connection(get_connection_factory),
         pytest.raises(RuntimeError, match="Broken"),
     ):
-        await ConfigFlowValidation().async_read_meter(
-            hass, ConnectionType.SERIAL, _serial_config("/dev/ttyUSB0"), on_phase
+        await MeterReader(on_phase).async_read(
+            hass, ConnectionType.SERIAL, _serial_config("/dev/ttyUSB0")
         )
 
     transport.close.assert_called_once()
@@ -3542,9 +3648,7 @@ async def test_network_flow_on_a_connection_of_a_meter_without_id_does_not_conne
     """
     MockConfigEntry(domain=DOMAIN, version=3, data=data).add_to_hass(hass)
 
-    with patch.object(
-        ConfigFlowValidation, "async_read_meter", autospec=True
-    ) as validate:
+    with patch_read() as validate:
         result = await _async_network_flow(hass, KAIFA_LONG)
 
     assert result["type"] is FlowResultType.ABORT
@@ -4128,12 +4232,10 @@ async def test_every_field_of_the_forms_has_a_name_and_a_description(
 def test_each_phase_of_the_progress_has_a_text_with_its_placeholders() -> None:
     """Each language has a text for each phase, with the placeholders it is given."""
     phases = [
-        config_flow.ConfigFlowValidation.first_phase(
+        config_flow.first_phase(
             ConnectionType.SERIAL, {CONF_SERIAL_PORT: "/dev/ttyUSB0"}
         ),
-        config_flow.ConfigFlowValidation.first_phase(
-            ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/a"}
-        ),
+        config_flow.first_phase(ConnectionType.MQTT, {CONF_MQTT_TOPICS: "han/a"}),
         config_flow._wait_for_data("/dev/ttyUSB0"),  # noqa: SLF001
         config_flow._wait_for_meter_id("Kaifa"),  # noqa: SLF001
     ]
@@ -4815,3 +4917,75 @@ async def test_search_that_is_cancelled_closes_the_port(hass: HomeAssistant) -> 
 
     assert reading.cancelled()
     opened[0].close.assert_called_once()
+
+
+async def test_error_of_a_reading_that_ends_while_the_form_is_checked_is_kept(
+    hass: HomeAssistant,
+) -> None:
+    """A form sent again shows the error, and reads no meter.
+
+    The reading of the form sent first ends while the host is looked up.
+    """
+    result = await _async_form(hass, "network_connection")
+    flow = hass.config_entries.flow._progress[result["flow_id"]]  # noqa: SLF001
+
+    async def look_up_host(*_: object) -> dict[str, str]:
+        flow._errors["base"] = "timeout_read_messages"  # noqa: SLF001
+        return {}
+
+    with (
+        patch(
+            "custom_components.amshan.config_flow.async_connection_errors",
+            side_effect=look_up_host,
+        ),
+        patch_connection(side_effect=fake_connection_factory(KAIFA_LONG)) as connection,
+    ):
+        result = await async_submit(
+            hass, result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "timeout_read_messages"}
+    connection.assert_not_called()
+
+
+async def test_errors_of_a_form_sent_again_while_the_host_is_looked_up_are_kept(
+    hass: HomeAssistant,
+) -> None:
+    """The meter is not read for the form sent first, as the form sent again has errors.
+
+    The host of the form sent again is not found while that of the first one is
+    looked up. Both forms are shown with the error.
+    """
+    result = await _async_form(hass, "network_connection")
+    flow_id = result["flow_id"]
+    looking_up = asyncio.Event()
+    go_on = asyncio.Event()
+
+    async def getaddrinfo(host: str, *_args: object, **_kwargs: object) -> list:
+        if host != "meter.lan":
+            raise OSError
+        looking_up.set()
+        await go_on.wait()
+        return [object()]
+
+    with (
+        patch.object(hass.loop, "getaddrinfo", getaddrinfo),
+        patch_connection(side_effect=fake_connection_factory(KAIFA_LONG)) as connection,
+    ):
+        first = asyncio.create_task(
+            hass.config_entries.flow.async_configure(
+                flow_id, {CONF_TCP_HOST: "meter.lan", CONF_TCP_PORT: 3001}
+            )
+        )
+        await looking_up.wait()
+        second = await hass.config_entries.flow.async_configure(
+            flow_id, {CONF_TCP_HOST: "no.such.host", CONF_TCP_PORT: 3001}
+        )
+        go_on.set()
+        result = await first
+
+    assert second["errors"] == {"host": "host_check"}
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"host": "host_check"}
+    connection.assert_not_called()
