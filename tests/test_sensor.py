@@ -11,6 +11,7 @@ import math
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from han import dlde
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
@@ -20,7 +21,11 @@ from pytest_homeassistant.common import (
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.amshan import MeterInfo
-from custom_components.amshan.const import CONF_OPTIONS_SCALE_FACTOR, DOMAIN
+from custom_components.amshan.const import (
+    CONF_METER_INFO,
+    CONF_OPTIONS_SCALE_FACTOR,
+    DOMAIN,
+)
 from custom_components.amshan.sensor import (
     PARALLEL_UPDATES,
     SENSOR_TYPES,
@@ -42,8 +47,11 @@ from . import (
     AIDON_REACTIVE_IMPORT_UNIQUE_ID,
     assert_no_errors,
     async_receive,
+    async_receive_message,
     async_setup_tcp_entry,
 )
+from .frames import p1_readout
+from .test_another_meter import P1_IDENT
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -51,6 +59,34 @@ KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 # A long frame without the hourly list, so the hourly sensors restore their value
 KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 KAMSTRUP_METER_ID = "7359992890941742"
+
+# The values that P1 meters send, from three phases and with a gas meter
+P1_LINES = [
+    "1-3:0.2.8(50)",
+    "0-0:1.0.0(261217120000W)",
+    "0-0:96.1.1(4530303533303037353137303531353139)",
+    "1-0:1.8.0(001234.567*kWh)",
+    "1-0:2.8.0(000012.345*kWh)",
+    "1-0:3.8.0(000100.001*kVArh)",
+    "1-0:4.8.0(000200.002*kVArh)",
+    "1-0:1.7.0(01.234*kW)",
+    "1-0:2.7.0(00.000*kW)",
+    "1-0:3.7.0(00.100*kVAr)",
+    "1-0:4.7.0(00.000*kVAr)",
+    "1-0:21.7.0(00.400*kW)",
+    "1-0:41.7.0(00.410*kW)",
+    "1-0:61.7.0(00.424*kW)",
+    "1-0:22.7.0(00.000*kW)",
+    "1-0:42.7.0(00.000*kW)",
+    "1-0:62.7.0(00.000*kW)",
+    "1-0:32.7.0(230.1*V)",
+    "1-0:52.7.0(231.2*V)",
+    "1-0:72.7.0(232.3*V)",
+    "1-0:31.7.0(001.7*A)",
+    "1-0:51.7.0(001.8*A)",
+    "1-0:71.7.0(001.9*A)",
+    "0-1:96.1.0(4730303339303031)",
+]
 
 
 def _plain(value: Any) -> Any:
@@ -120,6 +156,34 @@ async def test_entities_from_meter_frame(
     # No sensors without a registry entry, which the snapshot would not show
     enabled = {k for k, v in visible["entities"].items() if "disabled_by" not in v}
     assert set(hass.states.async_entity_ids("sensor")) == enabled
+
+
+async def test_entities_from_p1_telegram(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+    snapshot: SnapshotAssertion,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A P1 telegram creates the same entities and device as before.
+
+    The first telegrams also decide whether the live energy sensors are enabled.
+    """
+    telegram = dlde.DataReadout(p1_readout(P1_IDENT, P1_LINES))
+    assert telegram.is_valid
+
+    for _ in range(5):
+        await async_receive_message(hass, tcp_entry, telegram)
+
+    assert_no_errors(caplog)
+    visible = _user_visible(hass, entity_registry, device_registry, tcp_entry.entry_id)
+    assert visible == snapshot
+    enabled = {k for k, v in visible["entities"].items() if "disabled_by" not in v}
+    assert set(hass.states.async_entity_ids("sensor")) == enabled
+
+    # The meter as stored for an entry of an older version, which had none
+    assert tcp_entry.data[CONF_METER_INFO] == snapshot(name="meter_info")
 
 
 async def test_short_frame_updates_existing_entities(

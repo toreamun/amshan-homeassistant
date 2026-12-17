@@ -679,3 +679,286 @@
     }),
   })
 # ---
+# name: test_entities_from_p1_telegram
+  dict({
+    'devices': list([
+      dict({
+        'identifiers': list([
+          tuple(
+            'amshan',
+            'none-4530303533303037353137303531353139-4730303339303031',
+          ),
+        ]),
+        'manufacturer': 'ISK',
+        'model': '4530303533303037353137303531353139',
+        'name': 'ISK 4530303533303037353137303531353139',
+        'serial_number': '4730303339303031',
+        'sw_version': None,
+      }),
+    ]),
+    'entities': dict({
+      'sensor.isk_active_energy_export_estimated': dict({
+        'disabled_by': 'integration',
+        'unique_id': 'None-4730303339303031-active_energy_export_estimated',
+      }),
+      'sensor.isk_active_energy_import_estimated': dict({
+        'disabled_by': 'integration',
+        'unique_id': 'None-4730303339303031-active_energy_import_estimated',
+      }),
+      'sensor.isk_active_power_export': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power export (Q2+Q3)',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'None-4730303339303031-active_power_export',
+      }),
+      'sensor.isk_active_power_export_l1': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power export (Q2+Q3) phase L1',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'None-4730303339303031-active_power_export_l1',
+      }),
+      'sensor.isk_active_power_export_l2': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power export (Q2+Q3) phase L2',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'None-4730303339303031-active_power_export_l2',
+      }),
+      'sensor.isk_active_power_export_l3': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power export (Q2+Q3) phase L3',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'None-4730303339303031-active_power_export_l3',
+      }),
+      'sensor.isk_active_power_export_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Cumulative hourly active export energy (A-) (Q2+Q3)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': '12.345',
+        'unique_id': 'None-4730303339303031-active_power_export_total',
+      }),
+      'sensor.isk_active_power_import': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power import (Q1+Q4)',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '1234',
+        'unique_id': 'None-4730303339303031-active_power_import',
+      }),
+      'sensor.isk_active_power_import_l1': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power import (Q1+Q4) phase L1',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '400',
+        'unique_id': 'None-4730303339303031-active_power_import_l1',
+      }),
+      'sensor.isk_active_power_import_l2': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power import (Q1+Q4) phase L2',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '410',
+        'unique_id': 'None-4730303339303031-active_power_import_l2',
+      }),
+      'sensor.isk_active_power_import_l3': dict({
+        'attributes': dict({
+          'device_class': 'power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Active power import (Q1+Q4) phase L3',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'W',
+        }),
+        'entity_category': None,
+        'state': '424',
+        'unique_id': 'None-4730303339303031-active_power_import_l3',
+      }),
+      'sensor.isk_active_power_import_total': dict({
+        'attributes': dict({
+          'device_class': 'energy',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Cumulative hourly active import energy (A+) (Q1+Q4)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kWh',
+        }),
+        'entity_category': None,
+        'state': '1234.567',
+        'unique_id': 'None-4730303339303031-active_power_import_total',
+      }),
+      'sensor.isk_current_l1': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Current phase L1',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.7',
+        'unique_id': 'None-4730303339303031-current_l1',
+      }),
+      'sensor.isk_current_l2': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Current phase L2',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.8',
+        'unique_id': 'None-4730303339303031-current_l2',
+      }),
+      'sensor.isk_current_l3': dict({
+        'attributes': dict({
+          'device_class': 'current',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Current phase L3',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'A',
+        }),
+        'entity_category': None,
+        'state': '1.9',
+        'unique_id': 'None-4730303339303031-current_l3',
+      }),
+      'sensor.isk_meter_id': dict({
+        'attributes': dict({
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter ID',
+        }),
+        'entity_category': 'diagnostic',
+        'state': '4730303339303031',
+        'unique_id': 'None-4730303339303031-meter_id',
+      }),
+      'sensor.isk_meter_manufacturer_id': dict({
+        'attributes': dict({
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter manufacturer ID',
+        }),
+        'entity_category': 'diagnostic',
+        'state': 'ISK',
+        'unique_id': 'None-4730303339303031-meter_manufacturer_id',
+      }),
+      'sensor.isk_meter_type': dict({
+        'attributes': dict({
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter type',
+        }),
+        'entity_category': 'diagnostic',
+        'state': '4530303533303037353137303531353139',
+        'unique_id': 'None-4730303339303031-meter_type',
+      }),
+      'sensor.isk_reactive_power_export': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Reactive power export (Q3+Q4)',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '0',
+        'unique_id': 'None-4730303339303031-reactive_power_export',
+      }),
+      'sensor.isk_reactive_power_export_total': dict({
+        'attributes': dict({
+          'device_class': 'reactive_energy',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Cumulative hourly reactive export energy (R-) (Q3+Q4)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': '200.002',
+        'unique_id': 'None-4730303339303031-reactive_power_export_total',
+      }),
+      'sensor.isk_reactive_power_import': dict({
+        'attributes': dict({
+          'device_class': 'reactive_power',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Reactive power import (Q1+Q2)',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'var',
+        }),
+        'entity_category': None,
+        'state': '100',
+        'unique_id': 'None-4730303339303031-reactive_power_import',
+      }),
+      'sensor.isk_reactive_power_import_total': dict({
+        'attributes': dict({
+          'device_class': 'reactive_energy',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Cumulative hourly reactive import energy (R+) (Q1+Q2)',
+          'state_class': 'total_increasing',
+          'unit_of_measurement': 'kvarh',
+        }),
+        'entity_category': None,
+        'state': '100.001',
+        'unique_id': 'None-4730303339303031-reactive_power_import_total',
+      }),
+      'sensor.isk_voltage_l1': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Phase L1 voltage',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '230.1',
+        'unique_id': 'None-4730303339303031-voltage_l1',
+      }),
+      'sensor.isk_voltage_l2': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Phase L2 voltage',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '231.2',
+        'unique_id': 'None-4730303339303031-voltage_l2',
+      }),
+      'sensor.isk_voltage_l3': dict({
+        'attributes': dict({
+          'device_class': 'voltage',
+          'friendly_name': 'ISK 4530303533303037353137303531353139 Phase L3 voltage',
+          'state_class': 'measurement',
+          'unit_of_measurement': 'V',
+        }),
+        'entity_category': None,
+        'state': '232.3',
+        'unique_id': 'None-4730303339303031-voltage_l3',
+      }),
+    }),
+  })
+# ---
+# name: test_entities_from_p1_telegram[meter_info]
+  dict({
+    'list_version_id': None,
+    'manufacturer': None,
+    'manufacturer_id': 'ISK',
+    'meter_id': '4730303339303031',
+    'type': '4530303533303037353137303531353139',
+    'type_id': 'M550T-1012',
+  })
+# ---
