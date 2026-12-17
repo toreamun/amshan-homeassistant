@@ -8,7 +8,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from . import async_receive, async_receive_message
+from . import SENSOR_UPDATE, async_receive, async_receive_message
 from .test_availability import UndecodableMessage
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
@@ -67,10 +67,7 @@ async def test_warning_again_after_a_reload(
     ("target", "text"),
     [
         ("han.autodecoder.AutoDecoder.decode_message", "Error decoding"),
-        (
-            "custom_components.amshan.sensor.MeterMeasureProcessor._update_entities",
-            "Error processing",
-        ),
+        (SENSOR_UPDATE, "Error processing"),
     ],
 )
 async def test_unexpected_error_is_logged_once_for_each_kind(
@@ -100,15 +97,14 @@ async def test_error_of_the_same_kind_from_another_place_is_logged(
 ) -> None:
     """It is another fault, and is not hidden by the first."""
 
-    def first(*_: object) -> None:
+    def first(*_: object, **__: object) -> None:
         raise ValueError
 
-    def second(*_: object) -> None:
+    def second(*_: object, **__: object) -> None:
         raise ValueError
 
-    target = "custom_components.amshan.sensor.MeterMeasureProcessor._update_entities"
     for fail in (first, second, first, second):
-        with patch(target, fail):
+        with patch(SENSOR_UPDATE, fail):
             await async_receive(hass, tcp_entry, KAIFA_SHORT)
 
     assert len(_records(caplog, "Error processing", logging.ERROR)) == 2

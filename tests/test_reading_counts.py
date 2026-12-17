@@ -13,7 +13,13 @@ from custom_components.amshan.const import CONF_METER_INFO, DOMAIN, ConnectionTy
 from custom_components.amshan.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.core import HomeAssistant
 
-from . import KAIFA_METER_INFO, async_setup_tcp_entry, read_fixture_bytes, tcp_data
+from . import (
+    KAIFA_METER_INFO,
+    SENSOR_UPDATE,
+    async_setup_tcp_entry,
+    read_fixture_bytes,
+    tcp_data,
+)
 from .frames import frame, han_record, pulse_envelope, with_bad_fcs
 
 KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
@@ -184,10 +190,7 @@ async def test_message_that_the_sensors_are_not_updated_from_is_not_used(
     entry = await async_setup_tcp_entry(hass)
     await _async_let_tasks_run(hass)
 
-    with patch(
-        "custom_components.amshan.sensor.MeterMeasureProcessor._update_entities",
-        side_effect=ValueError,
-    ):
+    with patch(SENSOR_UPDATE, side_effect=ValueError):
         await server.async_send(hass, KAIFA_LONG)
 
     reading = await _async_reading(hass, entry)

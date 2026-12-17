@@ -7,6 +7,7 @@ entities or device data.
 """
 
 from enum import Enum
+import logging
 import math
 from typing import Any
 
@@ -569,6 +570,16 @@ async def test_scale_factor_that_cannot_be_a_ratio_is_not_used(
 
     assert hass.states.get("sensor.kaifa_active_power_import").state == "5419"
     assert_no_errors(caplog)
+    warnings = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "custom_components.amshan.sensor" and r.levelno == logging.WARNING
+    ]
+    expected = (
+        f"The scale factor {stored} is not a number above 0, so 1 is used. Set it "
+        "in the options of the integration"
+    )
+    assert warnings == [expected]
 
 
 async def test_energy_keeps_whole_watt_hours(
