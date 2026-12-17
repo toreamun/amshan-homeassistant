@@ -44,6 +44,22 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
+from .flow import (
+    ADVANCED_DEFAULTS,
+    KAIFA_LONG,
+    KAIFA_SHORT,
+    MENU_OPTIONS,
+    READ_METER_TASK,
+    SERIAL_INPUT,
+    Connect,
+    async_submit,
+    async_wait_for_reading,
+    fake_connection_factory,
+    patch_connection,
+    patch_frame_wait,
+    shown_in_form,
+    suggested_value,
+)
 from .frames import p1_readout
 from .test_another_meter import (
     ELECTRICITY_METER_ID,
@@ -54,23 +70,8 @@ from .test_another_meter import (
     P1_STORED,
     _p1_with_gas_meter,
 )
-from .test_config_flow import (
-    ADVANCED_DEFAULTS,
-    KAIFA_LONG,
-    KAIFA_SHORT,
-    MENU_OPTIONS,
-    READ_METER_TASK,
-    SERIAL_INPUT,
-    Connect,
-    _async_submit,
-    _async_wait_for_reading,
-    _fake_connection_factory,
-    _shown,
-    _suggested,
-)
 from .test_entity_names import LANGUAGES, _translations
 
-WAIT_TIME = "custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME"
 BY_ID_PORT = "/dev/serial/by-id/usb-Reader-if00-port0"
 KAIFA_UNIQUE_ID = "kaifa-ma304h3e-7359992890941742"
 KAIFA_TITLE = "Kaifa MA304H3E (network)"
@@ -143,7 +144,7 @@ def _meter(
     on_connect: Callable[[], None] = lambda: None,
 ) -> Any:
     """Patch the connection of the flow to one to a meter that sends the fixture."""
-    factory = _fake_connection_factory(fixture, delay, error)
+    factory = fake_connection_factory(fixture, delay, error)
 
     def get_connection_factory(
         config: object, queue: asyncio.Queue, *_: object
@@ -151,10 +152,7 @@ def _meter(
         on_connect()
         return factory(config, queue)
 
-    return patch(
-        "custom_components.amshan.config_flow.get_connection_factory",
-        side_effect=get_connection_factory,
-    )
+    return patch_connection(side_effect=get_connection_factory)
 
 
 async def _async_reconfigure(
@@ -169,9 +167,9 @@ async def _async_reconfigure(
     result = await _async_form(hass, entry, step)
     with (
         _meter(fixture, **meter),
-        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.05),
+        patch_frame_wait(0.05),
     ):
-        result = await _async_submit(hass, result["flow_id"], user_input)
+        result = await async_submit(hass, result["flow_id"], user_input)
     await hass.async_block_till_done()
     return result
 
@@ -205,8 +203,8 @@ async def test_network_form_shows_the_connection_of_the_entry(
 
     result = await _async_form(hass, entry)
 
-    assert _suggested(result, CONF_TCP_HOST) == "192.0.2.10"
-    assert _suggested(result, CONF_TCP_PORT) == 3001
+    assert suggested_value(result, CONF_TCP_HOST) == "192.0.2.10"
+    assert suggested_value(result, CONF_TCP_PORT) == 3001
 
 
 @pytest.mark.parametrize(("stopbits", "shown"), [(1.0, "1"), (1.5, "1.5")])
@@ -225,8 +223,8 @@ async def test_serial_form_shows_the_connection_of_the_entry(
 
     result = await _async_form(hass, entry, "serial_connection")
 
-    assert _suggested(result, CONF_SERIAL_PORT) == SERIAL_CONFIG[CONF_SERIAL_PORT]
-    assert _shown(result["data_schema"])["advanced"] == {
+    assert suggested_value(result, CONF_SERIAL_PORT) == SERIAL_CONFIG[CONF_SERIAL_PORT]
+    assert shown_in_form(result["data_schema"])["advanced"] == {
         **ADVANCED_DEFAULTS,
         "baudrate": "9600",
         "parity": "o",
@@ -245,7 +243,7 @@ async def test_mqtt_form_shows_the_topics_of_the_entry(
 
     result = await _async_form(hass, entry, "hass_mqtt_connection")
 
-    assert _suggested(result, CONF_MQTT_TOPICS) == ["han/a", "han/b"]
+    assert suggested_value(result, CONF_MQTT_TOPICS) == ["han/a", "han/b"]
 
 
 async def test_form_of_another_type_is_not_filled_from_the_entry(
@@ -256,7 +254,7 @@ async def test_form_of_another_type_is_not_filled_from_the_entry(
 
     result = await _async_form(hass, entry, "serial_connection")
 
-    assert _suggested(result, CONF_SERIAL_PORT) is None
+    assert suggested_value(result, CONF_SERIAL_PORT) is None
 
 
 async def test_new_address_keeps_the_entry_and_its_entities(
@@ -508,7 +506,7 @@ async def test_entry_is_stopped_if_it_may_hold_what_is_read(
         assert result["type"] is FlowResultType.SHOW_PROGRESS
         assert entry.state is state
         hass.config_entries.flow.async_abort(result["flow_id"])
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.LOADED
 
@@ -592,7 +590,7 @@ async def test_entry_is_loaded_again_when_the_dialog_is_closed(
             "custom_components.amshan.setup_meter_connection", side_effect=connect
         ):
             hass.config_entries.flow.async_abort(flow_id)
-            await _async_wait_for_reading(hass)
+            await async_wait_for_reading(hass)
 
     # The reading ends, and closes the port, before the entry opens it
     assert done == [True]
@@ -683,7 +681,7 @@ async def test_entry_disabled_while_the_meter_is_read_is_not_started(
             entry.entry_id, ConfigEntryDisabler.USER
         )
         hass.config_entries.flow.async_abort(flow_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.NOT_LOADED
 
@@ -699,7 +697,7 @@ async def test_entry_loaded_by_another_while_the_meter_is_read(
         flow_id = await _async_begin_on_the_same_connection(hass, entry)
         assert await hass.config_entries.async_reload(entry.entry_id)
         hass.config_entries.flow.async_abort(flow_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.LOADED
     assert mock_meter_connection.connect_loop.await_count == 2
@@ -744,7 +742,7 @@ async def test_new_reconfigure_takes_over_from_one_left_open(
         left = await _async_begin_on_the_same_connection(hass, entry)
 
         new = await entry.start_reconfigure_flow(hass)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert new["type"] is FlowResultType.MENU
     in_progress = {f["flow_id"] for f in hass.config_entries.flow.async_progress()}
@@ -761,10 +759,10 @@ async def test_entry_goes_on_when_the_browser_is_closed(
     entry = await _async_set_up(hass, _entry())
     with (
         _meter(fixture),
-        patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.01),
+        patch_frame_wait(0.01),
     ):
         await _async_begin_on_the_same_connection(hass, entry)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.LOADED
 
@@ -798,7 +796,7 @@ async def test_connection_of_an_entry_without_id_is_an_error_in_the_form(
 
     # The next error is not about that entry
     with _meter(None, error=OSError("Failed")):
-        result = await _async_submit(
+        result = await async_submit(
             hass, result["flow_id"], {**NEW_ADDRESS, CONF_TCP_PORT: 3003}
         )
     assert result["errors"] == {"base": "cannot_connect"}
@@ -931,7 +929,7 @@ async def test_mqtt_entry_goes_on_while_its_topics_are_read(
     assert result["type"] is FlowResultType.SHOW_PROGRESS
     assert entry.state is ConfigEntryState.LOADED
     hass.config_entries.flow.async_abort(result["flow_id"])
-    await _async_wait_for_reading(hass)
+    await async_wait_for_reading(hass)
 
 
 async def test_entry_is_loaded_again_while_an_error_after_the_reading_is_shown(
@@ -956,7 +954,7 @@ async def test_entry_is_loaded_again_when_the_reading_is_cancelled(
     with _meter(None):
         flow_id = await _async_begin_on_the_same_connection(hass, entry)
         _reading().cancel()
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
     result = await hass.config_entries.flow.async_configure(flow_id)
     await hass.async_block_till_done()
 
@@ -991,7 +989,7 @@ async def test_entry_that_is_being_loaded_is_unloaded_before_the_reading(
     assert result["type"] is FlowResultType.SHOW_PROGRESS
     assert entry.state is ConfigEntryState.NOT_LOADED
     hass.config_entries.flow.async_abort(result["flow_id"])
-    await _async_wait_for_reading(hass)
+    await async_wait_for_reading(hass)
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -1017,7 +1015,7 @@ async def test_entry_is_loaded_again_when_the_dialog_is_closed_as_it_unloads(
         closed.set()
         await asyncio.wait([sending])
         sending.exception()
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     tried.assert_not_called()
     assert entry.state is ConfigEntryState.LOADED
@@ -1032,7 +1030,7 @@ async def test_entry_is_not_loaded_again_when_home_assistant_stops(
         flow_id = await _async_begin_on_the_same_connection(hass, entry)
         hass.set_state(CoreState.stopping)
         hass.config_entries.flow.async_abort(flow_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
         hass.set_state(CoreState.running)
 
     assert entry.state is ConfigEntryState.NOT_LOADED
@@ -1046,7 +1044,7 @@ async def test_entry_deleted_while_the_meter_is_read(
     with _meter(None):
         flow_id = await _async_begin_on_the_same_connection(hass, entry)
         await hass.config_entries.async_remove(entry.entry_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     with pytest.raises(UnknownFlow):
         hass.config_entries.flow.async_get(flow_id)
@@ -1075,6 +1073,41 @@ async def test_connection_taken_while_the_meter_is_read_is_an_error(
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
 
 
+async def test_socket_url_of_a_connection_in_use_is_refused(
+    hass: HomeAssistant,
+) -> None:
+    """A socket:// URL is a network connection, which another entry can have.
+
+    The error is for the whole form, and not moved to the serial port field.
+    """
+    entry = await _async_set_up(hass, _entry())
+    await _async_set_up(
+        hass,
+        _entry_without_id(
+            data={
+                CONF_CONNECTION_TYPE: "network_tcpip",
+                CONF_CONNECTION_CONFIG: NEW_ADDRESS,
+                CONF_METER_INFO: AIDON_METER_INFO,
+            }
+        ),
+    )
+    tried = MagicMock()
+
+    result = await _async_reconfigure(
+        hass,
+        entry,
+        {**SERIAL_INPUT, "port": "socket://192.0.2.20:3002"},
+        step="serial_connection",
+        on_connect=tried,
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "serial_connection"
+    assert result["errors"] == {"base": "connection_in_use"}
+    tried.assert_not_called()
+    assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
+
+
 async def test_port_that_is_not_released_is_an_error(hass: HomeAssistant) -> None:
     """The meter was read, but the entry could not open the port, so nothing changes."""
     entry = await _async_set_up(hass, _entry())
@@ -1082,7 +1115,7 @@ async def test_port_that_is_not_released_is_an_error(hass: HomeAssistant) -> Non
 
     with (
         patch("custom_components.amshan.config_flow.MAX_CLOSE_WAIT_TIME", 0.01),
-        patch("tests.test_config_flow._closed_protocol", return_value=never),
+        patch("tests.flow.closed_protocol", return_value=never),
     ):
         result = await _async_reconfigure(
             hass, entry, SERIAL_INPUT, step="serial_connection"
@@ -1213,12 +1246,12 @@ async def test_connection_taken_before_the_meter_is_confirmed_is_an_error(
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "network_connection"
     assert result["errors"] == {"base": error}
-    assert _suggested(result, CONF_TCP_HOST) == "192.0.2.20"
+    assert suggested_value(result, CONF_TCP_HOST) == "192.0.2.20"
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
 
     # Another connection can be chosen, and is confirmed and stored
-    with _meter(AIDON_HOURLY), patch(WAIT_TIME, 0.05):
-        result = await _async_submit(
+    with _meter(AIDON_HOURLY), patch_frame_wait(0.05):
+        result = await async_submit(
             hass, result["flow_id"], {**NEW_ADDRESS, CONF_TCP_PORT: 3003}
         )
     assert result["step_id"] == "confirm_meter"
@@ -1274,7 +1307,7 @@ async def test_entry_that_failed_to_unload_since_the_menu_is_not_changed(
     ):
         assert not await hass.config_entries.async_unload(entry.entry_id)
 
-    result = await _async_submit(hass, result["flow_id"], SAME_ADDRESS)
+    result = await async_submit(hass, result["flow_id"], SAME_ADDRESS)
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "restart_needed"
@@ -1337,7 +1370,7 @@ async def test_form_sent_again_while_the_entry_unloads_keeps_it_stopped(
         assert hass.data[_READING_LOCKS][entry.entry_id].locked()
 
         hass.config_entries.flow.async_abort(result["flow_id"])
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.LOADED
     assert not hass.data[_READING_LOCKS][entry.entry_id].locked()
@@ -1363,7 +1396,7 @@ async def test_entry_is_loaded_again_when_a_form_sent_twice_is_closed(
         assert entry.state is ConfigEntryState.NOT_LOADED
 
         hass.config_entries.flow.async_abort(flow_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     tried.assert_called_once()
     assert entry.state is ConfigEntryState.LOADED
@@ -1402,13 +1435,13 @@ async def test_form_sent_after_a_cancelled_reading_does_not_leave_the_entry_stop
         assert (await first)["type"] is FlowResultType.SHOW_PROGRESS
         go_on.set()
         assert (await second)["errors"] == {"host": "host_check"}
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
         assert entry.state is ConfigEntryState.LOADED
 
         result = await hass.config_entries.flow.async_configure(flow_id, address)
         assert result["type"] is FlowResultType.SHOW_PROGRESS
         hass.config_entries.flow.async_abort(flow_id)
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.LOADED
     assert not hass.data[_READING_LOCKS][entry.entry_id].locked()
@@ -1451,7 +1484,7 @@ async def test_new_reconfigure_waits_for_the_reading_it_took_over_from(
     entry = await _async_set_up(hass, _entry())
     closing = MagicMock(done=hass.loop.create_future())
     with _meter(None):
-        with patch("tests.test_config_flow._closed_protocol", return_value=closing):
+        with patch("tests.flow.closed_protocol", return_value=closing):
             await _async_begin_on_the_same_connection(hass, entry)
             await asyncio.sleep(0.01)
         first = _reading()
@@ -1471,7 +1504,7 @@ async def test_new_reconfigure_waits_for_the_reading_it_took_over_from(
         assert entry.state is state
 
         hass.config_entries.flow.async_abort(result["flow_id"])
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
     assert entry.state is ConfigEntryState.LOADED
 
 
@@ -1508,7 +1541,7 @@ async def test_form_being_checked_when_the_dialog_is_closed_does_nothing(
         go_on.set()
         with pytest.raises(UnknownFlow):
             await sending
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
 
     tried.assert_not_called()
 
@@ -1539,7 +1572,7 @@ async def test_form_closed_while_the_port_is_looked_up_changes_nothing(
     ):
         sending = asyncio.create_task(
             hass.config_entries.flow.async_configure(
-                result["flow_id"], _shown(result["data_schema"])
+                result["flow_id"], shown_in_form(result["data_schema"])
             )
         )
         await looking_up.wait()
@@ -1665,7 +1698,7 @@ async def test_serial_setting_that_is_not_stored_is_shown_as_the_default(
 
     result = await _async_form(hass, entry, "serial_connection")
 
-    assert _shown(result["data_schema"])["advanced"] == {
+    assert shown_in_form(result["data_schema"])["advanced"] == {
         **ADVANCED_DEFAULTS,
         "baudrate": "9600",
     }
@@ -1680,8 +1713,8 @@ async def test_serial_form_sent_as_shown_changes_nothing(hass: HomeAssistant) ->
     tried = MagicMock()
 
     with _meter(KAIFA_LONG, on_connect=tried):
-        result = await _async_submit(
-            hass, result["flow_id"], _shown(result["data_schema"])
+        result = await async_submit(
+            hass, result["flow_id"], shown_in_form(result["data_schema"])
         )
     await hass.async_block_till_done()
 
@@ -1709,8 +1742,8 @@ async def test_port_that_the_user_clears_is_refused(hass: HomeAssistant) -> None
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {CONF_TCP_PORT: "voluptuous_port"}
-    assert _suggested(result, CONF_TCP_HOST) == "192.0.2.99"
-    assert _suggested(result, CONF_TCP_PORT) is None
+    assert suggested_value(result, CONF_TCP_HOST) == "192.0.2.99"
+    assert suggested_value(result, CONF_TCP_PORT) is None
     assert entry.data == before
     assert entry.state is ConfigEntryState.LOADED
 
@@ -1726,7 +1759,7 @@ async def test_form_keeps_what_was_entered_when_the_reading_fails(
     )
 
     assert result["errors"] == {"base": "cannot_connect"}
-    assert _suggested(result, CONF_TCP_HOST) == "192.0.2.20"
+    assert suggested_value(result, CONF_TCP_HOST) == "192.0.2.20"
 
 
 async def test_mqtt_topics_are_changed(
@@ -1736,7 +1769,7 @@ async def test_mqtt_topics_are_changed(
     entry = await _async_set_up(hass, _entry(data=_data(*MQTT)))
     result = await _async_form(hass, entry, "hass_mqtt_connection")
     sending = asyncio.create_task(
-        _async_submit(hass, result["flow_id"], {CONF_MQTT_TOPICS: ["han/b"]})
+        async_submit(hass, result["flow_id"], {CONF_MQTT_TOPICS: ["han/b"]})
     )
     async with asyncio.timeout(5):
         while not mqtt_mock.is_active_subscription("han/b"):  # noqa: ASYNC110
@@ -1781,7 +1814,7 @@ async def test_dialog_closed_while_it_waits_for_its_turn_does_not_stop_the_entry
     entry = await _async_set_up(hass, _entry())
     closing = MagicMock(done=hass.loop.create_future())
     with _meter(None):
-        with patch("tests.test_config_flow._closed_protocol", return_value=closing):
+        with patch("tests.flow.closed_protocol", return_value=closing):
             await _async_begin_on_the_same_connection(hass, entry)
             await asyncio.sleep(0.01)
         result = await _async_form(hass, entry, "serial_connection")
@@ -1795,7 +1828,7 @@ async def test_dialog_closed_while_it_waits_for_its_turn_does_not_stop_the_entry
         closing.done.set_result(None)
         with pytest.raises(UnknownFlow):
             await sending
-        await _async_wait_for_reading(hass)
+        await async_wait_for_reading(hass)
     assert entry.state is ConfigEntryState.LOADED
 
     # Only for the first dialog

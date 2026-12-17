@@ -1,7 +1,6 @@
 """Tests for messages with a wrong checksum, which the library passes on."""
 
 import asyncio
-from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
 from han import common as han_type, dlde, hdlc
@@ -12,11 +11,15 @@ from custom_components.amshan.config_flow import ConfigFlowValidation, MeterInfo
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 
-from . import async_receive, read_fixture_bytes, read_hdlc_fixture
+from . import (
+    async_receive,
+    async_receive_message,
+    read_fixture_bytes,
+    read_hdlc_fixture,
+)
+from .flow import KAIFA_LONG, KAIFA_SHORT, patch_frame_wait
 from .frames import p1_readout
 
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 POWER = "sensor.kaifa_active_power_import"
 WARNING = "messages in a row from the meter were broken"
 METER_ID = b"7359992890941742"
@@ -48,8 +51,7 @@ def _broken_telegram() -> dlde.DataReadout:
 async def _async_put(
     hass: HomeAssistant, entry: MockConfigEntry, message: han_type.MeterMessageBase
 ) -> None:
-    entry.runtime_data.integration.measure_queue.put_nowait(message)
-    await hass.async_block_till_done()
+    await async_receive_message(hass, entry, message)
 
 
 async def test_values_with_a_wrong_checksum_are_not_used(
@@ -113,7 +115,7 @@ async def _async_read_in_setup(
     loop = asyncio.get_running_loop()
     timers = [loop.call_later(at, queue.put_nowait, msg) for at, msg in messages]
     try:
-        with patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", 0.3):
+        with patch_frame_wait(0.3):
             return await ConfigFlowValidation()._async_get_meter_info(queue)  # noqa: SLF001
     finally:
         for timer in timers:

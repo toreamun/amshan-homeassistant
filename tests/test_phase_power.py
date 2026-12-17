@@ -13,7 +13,7 @@ from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from . import tcp_data
+from . import async_receive_message, tcp_data
 from .frames import p1_readout
 from .test_another_meter import P1_IDENT
 
@@ -73,8 +73,7 @@ async def _async_receive_p1_telegram(
         )
     )
     assert readout.is_valid
-    entry.runtime_data.integration.measure_queue.put_nowait(readout)
-    await hass.async_block_till_done()
+    await async_receive_message(hass, entry, readout)
 
 
 async def _async_setup_with_every_phase_enabled(

@@ -1,0 +1,187 @@
+"""Helpers for tests of the config flow.
+
+The inner names of the config flow that the tests depend on are here, so that they
+are changed in one place.
+"""
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from han.common import MeterMessageBase
+import probatio
+
+from custom_components.amshan import ConnectionType, MeterInfo
+from custom_components.amshan.config_flow import ConfigFlowValidation, Phase
+from custom_components.amshan.const import CONF_MQTT_TOPICS
+from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType, section
+
+from . import read_hdlc_fixture
+
+KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
+
+# The name of the background task of the flow that reads the meter
+READ_METER_TASK = "amshan read meter"
+
+MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
+
+# The form gives the baud rate, byte size and stop bits as text, and the parity
+# in lower case
+ADVANCED_DEFAULTS = {
+    "baudrate": "auto",
+    "parity": "auto",
+    "bytesize": "8",
+    "stopbits": "1",
+    "xonxoff": False,
+    "rtscts": False,
+    "dsrdtr": False,
+}
+
+# The input that gives SERIAL_CONFIG. It has no parity, as tests open SERIAL_CONFIG
+# on a pseudo terminal, where parity cannot be set.
+SERIAL_INPUT = {
+    "port": "/dev/ttyUSB0",
+    "advanced": {**ADVANCED_DEFAULTS, "baudrate": "2400", "parity": "n"},
+}
+
+
+type Connect = Callable[[], Awaitable[tuple[MagicMock, MagicMock]]]
+
+
+def closed_protocol() -> MagicMock:
+    """Return a protocol whose connection is lost as soon as it is closed."""
+    done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+    done.set_result(None)
+    return MagicMock(done=done)
+
+
+def fake_connection_factory(
+    fixture: str | list[str] | MeterMessageBase | None,
+    delay: float = 0,
+    error: Exception | None = None,
+) -> Callable[..., Connect]:
+    """Return a get_connection_factory that fails with error or queues frames.
+
+    The frames are read from HDLC fixtures, or a message is given as it is.
+    """
+
+    def get_connection_factory(
+        _config: object, measure_queue: asyncio.Queue, *_: object
+    ) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            if error is not None:
+                raise error
+            if isinstance(fixture, MeterMessageBase):
+                messages = [fixture]
+            else:
+                names = [fixture] if isinstance(fixture, str) else fixture or []
+                messages = [read_hdlc_fixture(name) for name in names]
+            for message in messages:
+                asyncio.get_running_loop().call_later(
+                    delay, measure_queue.put_nowait, message
+                )
+            return MagicMock(spec=asyncio.Transport), closed_protocol()
+
+        return connect
+
+    return get_connection_factory
+
+
+def patch_connection(*factory: Callable[..., Connect], **mock: Any) -> Any:
+    """Patch how the flow connects, with the factory, or else with a mock."""
+    return patch(
+        "custom_components.amshan.config_flow.get_connection_factory",
+        *factory,
+        **mock,
+    )
+
+
+def patch_frame_wait(seconds: float) -> AbstractContextManager[Any]:
+    """Let the flow wait this long for a message from the meter."""
+    return patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", seconds)
+
+
+def input_errors(
+    connection_type: ConnectionType, config: dict[str, Any]
+) -> dict[str, str]:
+    """Return the errors of the fields of the input, found without connecting."""
+    validation = ConfigFlowValidation()
+    validation.validate_input(connection_type, config)
+    return validation.errors
+
+
+async def async_read(
+    config: dict[str, Any],
+    *,
+    hass: HomeAssistant | None = None,
+    on_phase: Callable[[Phase], None] | None = None,
+) -> tuple[MeterInfo | None, dict[str, str]]:
+    """Read the meter as the flow does. Return the meter info and the errors.
+
+    Only MQTT needs hass.
+    """
+    connection_type = (
+        ConnectionType.MQTT if CONF_MQTT_TOPICS in config else ConnectionType.NETWORK
+    )
+    validation = ConfigFlowValidation()
+    meter_info = await validation.async_read_meter(
+        hass, connection_type, config, on_phase
+    )
+    return meter_info, validation.errors
+
+
+async def async_wait_for_reading(hass: HomeAssistant) -> None:
+    """Wait until the meter is read, and the flow has noted it.
+
+    Not for all background tasks: those of a loaded entry go on until it is unloaded.
+    """
+    if reading := [t for t in asyncio.all_tasks() if t.get_name() == READ_METER_TASK]:
+        await asyncio.wait(reading)
+    await hass.async_block_till_done()
+
+
+async def async_submit(
+    hass: HomeAssistant, flow_id: str, user_input: dict[str, Any] | None = None
+) -> dict:
+    """Send a form, and if the meter is read, wait for it and return what comes."""
+    result = await hass.config_entries.flow.async_configure(flow_id, user_input)
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        await async_wait_for_reading(hass)
+        result = await hass.config_entries.flow.async_configure(flow_id)
+    return result
+
+
+def suggested_value(result: ConfigFlowResult, key: str) -> Any:
+    """Return the suggested value of a field of the form."""
+    return suggested_values(result["data_schema"])[key]
+
+
+def shown_in_form(schema: probatio.Schema) -> dict[str, Any]:
+    """Return what the frontend shows in a form when it opens.
+
+    As computeInitialHaFormData of the frontend: the suggested value of a field, else
+    its default. A section with neither gets what is shown of the fields in it.
+    """
+    shown: dict[str, Any] = {}
+    for key, value in schema.schema.items():
+        suggested = (key.description or {}).get("suggested_value")
+        if suggested is not None:
+            shown[str(key)] = suggested
+        elif not isinstance(key.default, probatio.Undefined):
+            shown[str(key)] = key.default()
+        elif isinstance(value, section):
+            shown[str(key)] = shown_in_form(value.schema)
+    return shown
+
+
+def suggested_values(schema: probatio.Schema) -> dict[str, Any]:
+    """Return the suggested value of each field of a form, None for no value."""
+    return {
+        str(key): (key.description or {}).get("suggested_value")
+        for key in schema.schema
+    }

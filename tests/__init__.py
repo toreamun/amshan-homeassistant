@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from han import hdlc
+from han.common import MeterMessageBase
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, load_fixture
 
@@ -116,7 +117,14 @@ async def async_receive(
     hass: HomeAssistant, entry: MockConfigEntry, fixture: str
 ) -> None:
     """Let the integration receive a frame as if from the meter connection."""
-    entry.runtime_data.integration.measure_queue.put_nowait(read_hdlc_fixture(fixture))
+    await async_receive_message(hass, entry, read_hdlc_fixture(fixture))
+
+
+async def async_receive_message(
+    hass: HomeAssistant, entry: MockConfigEntry, message: MeterMessageBase
+) -> None:
+    """Let the integration receive a message as if from the meter connection."""
+    entry.runtime_data.integration.measure_queue.put_nowait(message)
     # The processing loop is not a tracked task. This works because it handles
     # a frame without awaiting between taking it from the queue and adding
     # or updating entities.
