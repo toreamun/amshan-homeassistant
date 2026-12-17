@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan import MeterInfo
+from custom_components.amshan import MeterInfo, stored_meter_info
 from custom_components.amshan.const import (
     CONF_ALWAYS_ZERO_HANDLED,
     CONF_METER_INFO,
@@ -136,6 +136,47 @@ async def test_meter_info_that_is_not_a_mapping_is_not_used(
     await async_receive(hass, entry, KAIFA_LONG)
 
     assert _device(hass, entry).name == "Kaifa MA304H3E"
+
+
+@pytest.mark.parametrize("stored", [None, "Kaifa", ["Kaifa"]])
+def test_stored_meter_info_that_is_not_a_mapping_is_none(stored: Any) -> None:
+    """Only a mapping is read as meter info."""
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_METER_INFO: stored})
+
+    assert stored_meter_info(entry) is None
+
+
+def test_stored_meter_info_is_read() -> None:
+    """The stored mapping gives the meter info."""
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_METER_INFO: KAIFA_METER_INFO})
+
+    assert stored_meter_info(entry) == MeterInfo(
+        manufacturer="Kaifa",
+        manufacturer_id=None,
+        type="MA304H3E",
+        type_id=None,
+        list_version_id="KFM_001",
+        meter_id="7359992890941742",
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "unique_id"),
+    [
+        ({}, "Kaifa-7359992890941742-voltage_l1"),
+        (
+            {"meter_id": None, "manufacturer_id": "KFM", "type_id": "6"},
+            "CEID-ENTRY-{'KFM'}6-voltage_l1",
+        ),
+        ({"meter_id": None}, "CEID-ENTRY-{'Kaifa'}None-voltage_l1"),
+    ],
+    ids=["meter-id", "manufacturer-id", "manufacturer"],
+)
+def test_sensor_unique_id(changes: dict[str, str | None], unique_id: str) -> None:
+    """The unique ids must not change, or the sensors would lose their history."""
+    meter = MeterInfo.from_dict({**KAIFA_METER_INFO, **changes})
+
+    assert meter.sensor_unique_id("voltage_l1", "ENTRY") == unique_id
 
 
 def test_meter_info_from_dict_keeps_only_known_text() -> None:

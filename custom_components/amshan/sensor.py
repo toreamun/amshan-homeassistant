@@ -7,7 +7,6 @@ measure.
 """
 
 import asyncio
-from collections.abc import Mapping
 from dataclasses import dataclass, replace
 import datetime as dt
 import logging
@@ -51,6 +50,7 @@ from . import (
     is_scale_factor,
     live_energy_interval,
     log_task_error,
+    stored_meter_info,
 )
 from .always_zero import always_zero_measures, async_ask_about_sensors
 from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
@@ -494,26 +494,14 @@ class AmsHanEntity(SensorEntity):
         manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
 
-        if meter_info.meter_id:
-            self._attr_unique_id = (
-                f"{meter_info.manufacturer}-{meter_info.meter_id}-"
-                f"{entity_description.key}"
-            )
-        else:
-            # The set is written as in existing unique ids, such as "{'Aidon'}None"
-            manufacturer_set = {meter_info.manufacturer_id or meter_info.manufacturer}
-            self._attr_unique_id = (
-                f"CEID-{config_entry.entry_id}-"
-                f"{manufacturer_set}{meter_info.type_id}"
-                f"-{entity_description.key}"
-            )
-
-        stored = config_entry.data.get(CONF_METER_INFO)
-        info = (
-            MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else meter_info
+        self._attr_unique_id = meter_info.sensor_unique_id(
+            entity_description.key, config_entry.entry_id
         )
+
         if entity_description.key in always_zero_measures(meter_info):
             self._attr_entity_registry_enabled_default = False
+
+        info = stored_meter_info(config_entry) or meter_info
         self._attr_device_info = DeviceInfo(
             name=info.name,
             identifiers={(DOMAIN, meter_info.unique_id or config_entry.entry_id)},
@@ -1046,14 +1034,7 @@ class MeterMeasureProcessor:
             scale_factor = 1.0
         self._scale_factor = float(scale_factor)
         self._config_entry = config_entry
-        self._config_entry_id: str = config_entry.entry_id
-        stored = config_entry.data.get(CONF_METER_INFO)
-        self._stored_meter_info = (
-            MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else None
-        )
-        self._stored_meter_id = (
-            self._stored_meter_info.meter_id if self._stored_meter_info else None
-        )
+        self._stored_meter_info = stored_meter_info(config_entry)
         self._counts = config_entry.runtime_data.integration.counts
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
@@ -1199,22 +1180,23 @@ class MeterMeasureProcessor:
         meter id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the
         meter type, and P1 is checked by that, when it is stored and sent.
         """
+        stored = self._stored_meter_info
+        if stored is None:
+            return False
+
         if is_p1:
             # Only when both are there, and without the lists after it
-            stored = self._stored_meter_info and self._stored_meter_info.type
             meter_id = measure_data.get(obis_map.FIELD_METER_TYPE)
-            if not stored or not meter_id:
+            if not stored.type or not meter_id:
                 return False
-            is_another = meter_id != stored
+            is_another = meter_id != stored.type
         else:
-            if not self._stored_meter_id:
+            if not stored.meter_id:
                 return False
             meter_id = measure_data.get(obis_map.FIELD_METER_ID)
             if not meter_id:
                 return self._last_meter_id_was_another
-            is_another = self._last_meter_id_was_another = (
-                meter_id != self._stored_meter_id
-            )
+            is_another = self._last_meter_id_was_another = meter_id != stored.meter_id
         if is_another and not self._warned_about_another_meter:
             self._warned_about_another_meter = True
             # Without the meter ids, which are serial numbers
@@ -1229,7 +1211,9 @@ class MeterMeasureProcessor:
 
     def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
         dispatcher.async_dispatcher_send(
-            self._hass, SIGNAL_AVAILABILITY.format(self._config_entry_id), available
+            self._hass,
+            SIGNAL_AVAILABILITY.format(self._config_entry.entry_id),
+            available,
         )
 
     def _update_entities(self, measure_data: MeasureData) -> None:
@@ -1238,7 +1222,9 @@ class MeterMeasureProcessor:
         # signal all entities to update with new measure data
         if self._known_measures:
             dispatcher.async_dispatcher_send(
-                self._hass, SIGNAL_MEASURE.format(self._config_entry_id), measure_data
+                self._hass,
+                SIGNAL_MEASURE.format(self._config_entry.entry_id),
+                measure_data,
             )
 
     def _ensure_entities_are_created(self, measure_data: MeasureData) -> None:
@@ -1321,7 +1307,6 @@ class MeterMeasureProcessor:
                 entry, data={**entry.data, CONF_METER_INFO: meter_info.as_dict()}
             )
             self._stored_meter_info = meter_info
-            self._stored_meter_id = meter_info.meter_id
 
     def _meter_info_of(self, measure_data: MeasureData) -> MeterInfo:
         """Return the meter info the unique ids come from.
@@ -1330,8 +1315,9 @@ class MeterMeasureProcessor:
         that has since been replaced, and the unique ids are made with it.
         """
         meter_info = MeterInfo.from_measure_data(measure_data)
-        if self._is_p1 and self._stored_meter_id:
-            return replace(meter_info, meter_id=self._stored_meter_id)
+        stored = self._stored_meter_info
+        if self._is_p1 and stored and stored.meter_id:
+            return replace(meter_info, meter_id=stored.meter_id)
         return meter_info
 
     def _create_entities(

@@ -65,6 +65,7 @@ def registered_sensors(
     hass: HomeAssistant, entry_id: str, measures: Iterable[str]
 ) -> list[er.RegistryEntry]:
     """Return the registered sensors of the measures, whatever their entity ids are."""
+    # As made by MeterInfo.sensor_unique_id
     endings = tuple(f"-{measure}" for measure in measures)
     return [
         registered
@@ -131,22 +132,32 @@ def async_ask_about_sensors(
     # entry is restored as it was. They are looked at again the next time.
     if all(
         sensor.disabled_by is not er.RegistryEntryDisabler.DEVICE for sensor in sensors
-    ) and not _is_to_be_restored(hass, meter_info, measures):
+    ) and not _is_to_be_restored(hass, entry, meter_info, measures):
         async_set_handled(hass, entry)
 
 
 def _is_to_be_restored(
-    hass: HomeAssistant, meter_info: MeterInfo, measures: Iterable[str]
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    meter_info: MeterInfo,
+    measures: Iterable[str],
 ) -> bool:
-    """Return whether a sensor of a deleted entry of the meter will be enabled."""
+    """Return whether a sensor of a deleted entry of the meter will be enabled.
+
+    Only for a meter with a meter id: the unique ids of a meter without one have the
+    id of the entry, which a deleted entry does not share.
+    """
+    if not meter_info.meter_id:
+        return False
+
+    # The entry id is not part of the unique id of a meter with a meter id
+    unique_ids = {
+        meter_info.sensor_unique_id(measure, entry.entry_id) for measure in measures
+    }
     return any(
         deleted.platform == DOMAIN
         and deleted.disabled_by in NOT_DISABLED_BY_ITSELF
-        and deleted.unique_id
-        in {
-            f"{meter_info.manufacturer}-{meter_info.meter_id}-{measure}"
-            for measure in measures
-        }
+        and deleted.unique_id in unique_ids
         for deleted in er.async_get(hass).deleted_entities.values()
     )
 
