@@ -81,7 +81,7 @@ from .metercon import (
 from .reading_counts import ReadingCounts
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
     import datetime as dt
 
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
@@ -339,8 +339,8 @@ async def async_remove_config_entry_device(
         for entity in platform.entities.values()
         if entity.device_entry
     }
-    stored = config_entry.data.get(CONF_METER_INFO)
-    if stored and (unique_id := MeterInfo.from_dict(stored).unique_id):
+    stored = stored_meter_info(config_entry)
+    if stored and (unique_id := stored.unique_id):
         in_use.update(
             device.id
             for device in dr.async_entries_for_config_entry(
@@ -392,6 +392,19 @@ class MeterInfo:
             return f"{self.manufacturer}-{self.type}-{self.meter_id}".lower()
         return None
 
+    def sensor_unique_id(self, measure: str, entry_id: str) -> str:
+        """Return the unique id of the sensor of a measure.
+
+        It must not change, as Home Assistant would make a new sensor without the
+        history. The entry id is used for a meter that does not send its meter id.
+        """
+        if self.meter_id:
+            return f"{self.manufacturer}-{self.meter_id}-{measure}"
+
+        # The set is written as in existing unique ids, such as "{'Aidon'}None"
+        manufacturer_set = {self.manufacturer_id or self.manufacturer}
+        return f"CEID-{entry_id}-{manufacturer_set}{self.type_id}-{measure}"
+
     @classmethod
     def from_measure_data(cls, measure_data: MeasureData) -> MeterInfo:
         """Create MeterInfo from measure_data dictionary."""
@@ -417,6 +430,15 @@ class MeterInfo:
     def as_dict(self) -> dict[str, str | None]:
         """Return the meter info as a dictionary to store in a config entry."""
         return asdict(self)
+
+
+def stored_meter_info(entry: ConfigEntry) -> MeterInfo | None:
+    """Return the meter info stored in the entry, or None for an older entry.
+
+    Versions before it was stored at setup store it with the first sensors.
+    """
+    stored = entry.data.get(CONF_METER_INFO)
+    return MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else None
 
 
 def _text(value: object) -> str | None:

@@ -9,6 +9,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.amshan import MeterInfo
 from custom_components.amshan.always_zero import (
     ALWAYS_ZERO_BY_KAIFA_TYPE,
+    _is_to_be_restored,
     always_zero_measures,
     describe,
 )
@@ -445,3 +446,33 @@ async def test_sensor_without_a_name_is_shown_by_its_entity_id(
     assert sensor.original_name is None
 
     assert describe([sensor]) == sensor.entity_id
+
+
+@pytest.mark.parametrize(
+    ("meter", "unique_id", "waited_for"),
+    [
+        (KAIFA, "Kaifa-7359992890941742-voltage_l2", True),
+        (
+            replace(KAIFA, meter_id=None),
+            "CEID-ENTRY-{'Kaifa'}None-voltage_l2",
+            False,
+        ),
+    ],
+    ids=["with-id", "no-id"],
+)
+def test_only_a_deleted_sensor_with_the_meter_id_is_waited_for(
+    hass: HomeAssistant, meter: MeterInfo, unique_id: str, *, waited_for: bool
+) -> None:
+    """A sensor without the meter id has the id of the entry, so it is not restored.
+
+    Here one of the entry itself, deleted from the registry.
+    """
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data(), entry_id="ENTRY")
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registered = registry.async_get_or_create(
+        "sensor", DOMAIN, unique_id, config_entry=entry
+    )
+    registry.async_remove(registered.entity_id)
+
+    assert _is_to_be_restored(hass, entry, meter, ["voltage_l2"]) is waited_for

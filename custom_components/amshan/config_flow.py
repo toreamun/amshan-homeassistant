@@ -32,6 +32,7 @@ from . import (
     is_live_energy_interval,
     is_scale_factor,
     live_energy_interval,
+    stored_meter_info,
     with_serial_device,
 )
 from .const import (
@@ -1167,8 +1168,7 @@ def _entry_title(meter_info: MeterInfo, connection_type: ConnectionType) -> str:
 
 def _entry_meter_info(entry: config_entries.ConfigEntry) -> MeterInfo:
     """Return the meter stored in an entry, with no values if none is stored."""
-    stored = entry.data.get(CONF_METER_INFO)
-    return MeterInfo.from_dict(stored if isinstance(stored, dict) else {})
+    return stored_meter_info(entry) or MeterInfo.from_dict({})
 
 
 def _is_another_meter(stored: MeterInfo, read: MeterInfo) -> bool:
