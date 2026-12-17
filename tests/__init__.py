@@ -29,6 +29,9 @@ from homeassistant.core import HomeAssistant
 # The folder of the integration
 COMPONENT = Path(__file__).parents[1] / "custom_components/amshan"
 
+# What gives a list to the sensors, for a test to patch so that it fails
+SENSOR_UPDATE = "custom_components.amshan.sensor.MeterSensors.update"
+
 # A long Aidon frame with the hourly list, and the reactive import energy sensor it
 # makes. The fixed config entry id is part of the unique id for this meter.
 AIDON_HOURLY = "issue044_aidon_hdlc_28.hex"

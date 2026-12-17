@@ -1,9 +1,10 @@
 """The sensors of a meter, and the loop that updates them.
 
-MeterMeasureProcessor takes the messages of the meter from a queue and decodes them. It
-adds a sensor the first time a list has its measure, and sends each list to the sensors
-of the entry with a dispatcher signal. A sensor writes its state when the list has its
-measure.
+MeterMeasureProcessor takes the messages of the meter from a queue and decodes them.
+MeterSensors adds the sensors from the long lists, and sends each list to the sensors of
+the entry with a dispatcher signal. A sensor writes its state when the list has its
+measure. The live energy sensors take the power and the register of each list, and
+write at an interval.
 """
 
 import asyncio
@@ -1006,7 +1007,11 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
 
 
 class MeterMeasureProcessor:
-    """Process meter measures from queue and setup/update entities."""
+    """Take the messages of the meter from the queue, and decode them.
+
+    Lists from the meter of the entry are given to MeterSensors. The processor keeps
+    the counts for the diagnostics, and tells the watchdog that data comes.
+    """
 
     def __init__(
         self,
@@ -1017,32 +1022,16 @@ class MeterMeasureProcessor:
     ) -> None:
         """Initialize MeterMeasureProcessor class."""
         self._hass = hass
-        self._async_add_entities = async_add_entities
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
-        self._known_measures: set[str] = set()
-        # Long lists with the register, for each live sensor not yet made
-        self._lists_with_register: dict[str, int] = {}
-        scale_factor = config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0)
-        if not is_scale_factor(scale_factor):
-            # Older versions stored 0 and infinity, which is read back as None
-            _LOGGER.warning(
-                "The scale factor %s is not a number above 0, so 1 is used. "
-                "Set it in the options of the integration",
-                scale_factor,
-            )
-            scale_factor = 1.0
-        self._scale_factor = float(scale_factor)
         self._config_entry = config_entry
-        self._stored_meter_info = stored_meter_info(config_entry)
+        self._sensors = MeterSensors(hass, config_entry, async_add_entities)
         self._counts = config_entry.runtime_data.integration.counts
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
         self._broken_in_a_row = 0
         self._warned_about_not_decoded = False
         self._kinds_of_error: set[tuple[object, ...]] = set()
-        self._meter_info: MeterInfo | None = None
-        self._is_p1 = False
         self._watchdog = NoDataWatchdog(
             hass,
             self._availability_changed,
@@ -1069,17 +1058,16 @@ class MeterMeasureProcessor:
                     _LOGGER.debug("Received stop signal. Exit processing")
                     return
 
-                message, is_p1 = decoded
+                measure_data, is_p1 = decoded
                 # The sensors are removed first when unloading, so nothing would
                 # remove one added now
                 if self._config_entry.state is ConfigEntryState.UNLOAD_IN_PROGRESS:
                     continue
-                _LOGGER.debug("Received meter measures: %s", message)
-                if self._is_from_another_meter(message, is_p1=is_p1):
+                _LOGGER.debug("Received meter measures: %s", measure_data)
+                if self._is_from_another_meter(measure_data, is_p1=is_p1):
                     self._counts.ignored_from_another_meter()
                     continue
-                self._is_p1 = is_p1
-                self._update_entities(message)
+                self._sensors.update(measure_data, is_p1=is_p1)
                 self._counts.used()
                 self._watchdog.data_received()
             # Only to log it, as the cancel is passed on
@@ -1092,7 +1080,10 @@ class MeterMeasureProcessor:
     async def _async_decode_next_valid_message(
         self,
     ) -> tuple[MeasureData, bool] | None:
-        """Return the next decoded message and whether it is P1, or None to stop."""
+        """Return the list of the next valid message and whether it is P1.
+
+        None is to stop.
+        """
         while True:
             message = await self._measure_queue.get()
             if isinstance(message, StopMessage):
@@ -1180,8 +1171,9 @@ class MeterMeasureProcessor:
         meter id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the
         meter type, and P1 is checked by that, when it is stored and sent.
         """
-        stored = self._stored_meter_info
+        stored = self._sensors.stored_meter_info
         if stored is None:
+            # Nothing to compare with until MeterSensors has stored the meter
             return False
 
         if is_p1:
@@ -1216,10 +1208,62 @@ class MeterMeasureProcessor:
             available,
         )
 
-    def _update_entities(self, measure_data: MeasureData) -> None:
+
+class MeterSensors:
+    """The sensors of a meter, made from the first long list with their measure.
+
+    The hourly sensors are made with the first long list, and the live energy sensors
+    once it is known whether the lists have the register. An entry from a version that
+    did not store the meter info gets it stored here.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        config_entry: AmsHanConfigEntry,
+        async_add_entities: AddConfigEntryEntitiesCallback,
+    ) -> None:
+        """Initialize MeterSensors class."""
+        self._hass = hass
+        self._config_entry = config_entry
+        self._async_add_entities = async_add_entities
+        self._known_measures: set[str] = set()
+
+        # Long lists with the register, for each live sensor not yet made
+        self._lists_with_register: dict[str, int] = {}
+
+        scale_factor = config_entry.options.get(CONF_OPTIONS_SCALE_FACTOR, 1.0)
+        if not is_scale_factor(scale_factor):
+            # Older versions stored 0 and infinity, which is read back as None
+            _LOGGER.warning(
+                "The scale factor %s is not a number above 0, so 1 is used. "
+                "Set it in the options of the integration",
+                scale_factor,
+            )
+            scale_factor = 1.0
+        self._scale_factor = float(scale_factor)
+
+        # The meter info the unique ids come from, once the first sensors are made
+        self._meter_info: MeterInfo | None = None
+        self._stored_meter_info = stored_meter_info(config_entry)
+
+        # Of the list being handled, for _meter_info_of
+        self._is_p1 = False
+
+    @property
+    def stored_meter_info(self) -> MeterInfo | None:
+        """Return the meter info stored in the entry.
+
+        For an entry of a version that did not store it, None until the first
+        sensors are made, which store it.
+        """
+        return self._stored_meter_info
+
+    def update(self, measure_data: MeasureData, *, is_p1: bool) -> None:
+        """Add the sensors of new measures in a list, and send it to all sensors."""
+        self._is_p1 = is_p1
         self._ensure_entities_are_created(measure_data)
 
-        # signal all entities to update with new measure data
         if self._known_measures:
             dispatcher.async_dispatcher_send(
                 self._hass,
