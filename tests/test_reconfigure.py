@@ -344,6 +344,28 @@ async def test_unchanged_connection_loads_the_entry_again_without_reading(
     assert entry.state is ConfigEntryState.LOADED
 
 
+async def test_socket_url_of_the_same_connection_loads_the_entry_again(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """A socket:// URL in the serial port field is the network connection it names."""
+    entry = await _async_set_up(hass, _entry())
+    tried = MagicMock()
+
+    _assert_reconfigured(
+        await _async_reconfigure(
+            hass,
+            entry,
+            {**SERIAL_INPUT, "port": "socket://192.0.2.10:3001"},
+            step="serial_connection",
+            on_connect=tried,
+        )
+    )
+
+    tried.assert_not_called()
+    assert mock_meter_connection.connect_loop.await_count == 2
+    assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
+
+
 async def test_another_meter_is_refused(hass: HomeAssistant) -> None:
     """A meter with another meter id is not taken for the meter of the entry."""
     entry = await _async_set_up(hass, _entry(unique_id="kaifa-ma304h3e-1"))
@@ -1104,6 +1126,7 @@ async def test_socket_url_of_a_connection_in_use_is_refused(
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "serial_connection"
     assert result["errors"] == {"base": "connection_in_use"}
+    assert result["description_placeholders"] == {"title": "Aidon (network)"}
     tried.assert_not_called()
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
 

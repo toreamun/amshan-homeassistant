@@ -10,10 +10,10 @@ import math
 import os
 import re
 import socket
-from typing import TYPE_CHECKING, Any, NamedTuple, assert_never, override
+from typing import TYPE_CHECKING, Any, NamedTuple, override
 from urllib.parse import SplitResult, urlsplit
 
-from han import autodecoder, common as han_type, obis_map
+from han import autodecoder, common as han_type, meter_connection, obis_map
 import probatio
 import serialx
 
@@ -196,6 +196,9 @@ ERROR_BASE = "base"
 # Followed by the name of the field. Named after the library that was used before
 INVALID_FIELD_PREFIX = "voluptuous_"
 
+# The name of the serial port in the errors: the TCP port has the same key, "port"
+SERIAL_PORT_FIELD = "serial_port"
+
 
 class FormError(StrEnum):
     """Errors shown in the forms of the config flow, as keys of their texts.
@@ -279,7 +282,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         """Initialize AmsHanConfigFlow class."""
-        self._validator = ConfigFlowValidation()
+        # Shown in the form
+        self._errors: dict[str, str] = {}
 
         # What was entered in the form, shown again if reading the meter fails
         self._form_step = ""
@@ -290,6 +294,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._config: dict[str, Any] = {}
         self._read_task: asyncio.Task[MeterInfo | None] | None = None
         self._meter_info: MeterInfo | None = None
+        self._is_p1 = False
 
         # The flow is closed, by async_remove
         self._removed = False
@@ -383,7 +388,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not self._is_mqtt_available():
             # The form with the error, so that it can be sent again once MQTT is
             # set up
-            self._validator.errors = {ERROR_BASE: FormError.MQTT_NOT_AVAILABLE}
+            self._errors = {ERROR_BASE: FormError.MQTT_NOT_AVAILABLE}
             return self._show_form(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
         return await self._async_form_step(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
 
@@ -418,7 +423,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=self.add_suggested_values_to_schema(
                 schema, user_input or self._suggested(form_type)
             ),
-            errors=self._validator.errors,
+            errors=self._errors,
             description_placeholders=self._error_placeholders,
         )
 
@@ -446,54 +451,76 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         connection_type, config = _stored_form(form_type, user_input)
 
         # Checked first, as finding the entries on the connection needs valid input
-        self._validator.validate_input(connection_type, config)
-        if not self._validator.errors:
-            if connection_type == ConnectionType.SERIAL:
-                config[CONF_SERIAL_PORT] = await self._async_port_by_id(
-                    config[CONF_SERIAL_PORT]
-                )
+        self._errors = input_errors(connection_type, config)
+        if not self._errors and (
+            result := await self._async_check_connection(connection_type, config)
+        ):
+            return result
 
-            if self._is_reconfigure():
-                self._raise_if_closed()
-                entry = self._get_reconfigure_entry()
-                if _entry_connection(entry) == (connection_type, config):
-                    return self._update_entry(connection_type, config)
+        if self._errors:
+            if form_type != connection_type:
+                # A plain socket:// URL in the serial port field, stored as network
+                self._errors = errors_on_the_serial_port(self._errors)
+            return None
+        return await self._async_start_reading(connection_type, config)
 
-            # A connection of an entry without a unique id is that entry's alone,
-            # whatever meter would be read. It is not tried, as a try could take
-            # the connection from the entry: ser2net takes one client by default.
-            if conflict := await self._async_conflict(connection_type, config):
-                return self._refuse(*conflict)
+    async def _async_check_connection(
+        self, connection_type: ConnectionType, config: dict[str, Any]
+    ) -> ConfigFlowResult | None:
+        """Check the connection without connecting, and note the errors.
 
-            await self._validator.async_check_connection_input(
-                self.hass, connection_type, config
+        Return an abort, or the entry loaded again if it has the connection already.
+        Otherwise return None, with the errors in self._errors. The serial port in
+        config is changed to its link by id.
+        """
+        if connection_type == ConnectionType.SERIAL:
+            config[CONF_SERIAL_PORT] = await self._async_port_by_id(
+                config[CONF_SERIAL_PORT]
             )
 
-        if not self._validator.errors:
-            if self._is_reconfigure():
-                self._raise_if_closed()
-                entry = self._get_reconfigure_entry()
-                await self._async_begin_reading(entry, connection_type)
-                if refusal := self._refuse_not_loadable(entry):
-                    self._end_reading()
-                    return refusal
-            if self._read_task is not None and self._read_task.done():
-                # Cancelled when a form sent twice showed an error
-                self._read_task = None
-            if self._read_task is not None:
-                # A form sent while this one was checked reads the meter already.
-                # The entry is to have the connection that is read.
+        if self._is_reconfigure():
+            self._raise_if_closed()
+            entry = self._get_reconfigure_entry()
+            if _entry_connection(entry) == (connection_type, config):
+                return self._update_entry(connection_type, config)
+
+        # A connection of an entry without a unique id is that entry's alone,
+        # whatever meter would be read. It is not tried, as a try could take
+        # the connection from the entry: ser2net takes one client by default.
+        if conflict := await self._async_conflict(connection_type, config):
+            return self._refuse(*conflict)
+
+        # The lookup awaits, and self._errors may be replaced meanwhile, by a reading
+        # that ended or a form sent again: the errors are added to the one there now
+        errors = await async_connection_errors(self.hass, connection_type, config)
+        self._errors.update(errors)
+        return None
+
+    async def _async_start_reading(
+        self, connection_type: ConnectionType, config: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Show the progress of reading the meter, or why it cannot be read."""
+        if self._is_reconfigure():
+            self._raise_if_closed()
+            entry = self._get_reconfigure_entry()
+            await self._async_begin_reading(entry, connection_type)
+            if refusal := self._refuse_not_loadable(entry):
                 self._end_reading()
-                return await self.async_step_read_meter()
-            self._connection_type = connection_type
-            self._config = config
-            self._phase = ConfigFlowValidation.first_phase(connection_type, config)
+                return refusal
+
+        if self._read_task is not None and self._read_task.done():
+            # Cancelled when a form sent twice showed an error
+            self._read_task = None
+        if self._read_task is not None:
+            # A form sent while this one was checked reads the meter already.
+            # The entry is to have the connection that is read.
+            self._end_reading()
             return await self.async_step_read_meter()
 
-        if form_type != connection_type:
-            # A plain socket:// URL in the serial port field, stored as network
-            self._validator.show_errors_on_the_serial_port()
-        return None
+        self._connection_type = connection_type
+        self._config = config
+        self._phase = first_phase(connection_type, config)
+        return await self.async_step_read_meter()
 
     async def async_step_read_meter(
         self,
@@ -531,13 +558,13 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "Reading the meter on %s was cancelled",
                 _connection_name(self._config),
             )
-            self._validator.errors = {ERROR_BASE: FormError.UNKNOWN}
+            self._errors = {ERROR_BASE: FormError.UNKNOWN}
             return self.async_show_progress_done(next_step_id=self._form_step)
         self._meter_info = task.result()
-        if self._meter_info is None and not self._validator.errors:
+        if self._meter_info is None and not self._errors:
             _LOGGER.error("Reading the meter gave neither a meter nor an error")
-            self._validator.errors[ERROR_BASE] = FormError.UNKNOWN
-        if self._validator.errors or self._meter_info is None:
+            self._errors[ERROR_BASE] = FormError.UNKNOWN
+        if self._errors or self._meter_info is None:
             return self.async_show_progress_done(next_step_id=self._form_step)
         return self.async_show_progress_done(next_step_id="finish")
 
@@ -562,11 +589,15 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._removed:
             return None
         try:
-            meter_info = await self._validator.async_read_meter(
-                self.hass, self._connection_type, self._config, self._phase_changed
+            read_result = await MeterReader(self._phase_changed).async_read(
+                self.hass, self._connection_type, self._config
             )
+            self._is_p1 = read_result.is_p1
+            if read_result.error:
+                self._errors[ERROR_BASE] = read_result.error
+            meter_info = read_result.meter_info
             if meter_info:
-                self._config = {**self._config, **self._validator.found_settings}
+                self._config = {**self._config, **read_result.found_settings}
             if meter_info and self._is_reconfigure():
                 self._reconfigure_result = await self._async_reconfigure(meter_info)
             return meter_info  # noqa: TRY300
@@ -585,7 +616,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             else:
                 _LOGGER.exception("Unexpected error when reading the meter on %s", name)
-            self._validator.errors = {ERROR_BASE: FormError.UNKNOWN}
+            self._errors = {ERROR_BASE: FormError.UNKNOWN}
             return None
 
     @callback
@@ -659,7 +690,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # The meter id of P1 can be that of a device on the M-Bus of the meter, such
         # as a gas meter, which can be replaced or removed. The id of the electricity
         # meter itself is its type, as the sensors also compare P1 by.
-        by_type = self._validator.is_p1 and stored.type and meter_info.type
+        by_type = self._is_p1 and stored.type and meter_info.type
 
         if entry.unique_id and not meter_info.unique_id and not by_type:
             self._set_error_for(FormError.NO_METER_ID, entry)
@@ -753,7 +784,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if meter_info:
             # A short list leaves out what a long list told before
             read = {k: v for k, v in meter_info.as_dict().items() if v is not None}
-            if self._validator.is_p1 and stored.meter_id:
+            if self._is_p1 and stored.meter_id:
                 # The unique ids of the entities are made with the first one
                 read["meter_id"] = stored.meter_id
             meter = MeterInfo.from_dict({**stored.as_dict(), **read})
@@ -950,7 +981,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         The frontend shows it as text, and not as markdown like an abort.
         """
-        self._validator.errors = {ERROR_BASE: error}
+        self._errors = {ERROR_BASE: error}
         self._error_placeholders = {"title": entry.title}
 
     def _abort_for(
@@ -1470,42 +1501,80 @@ def _wait_for_meter_id(meter: str) -> Phase:
     return Phase("wait_for_meter_id", {"meter": meter})
 
 
-class ConfigFlowValidation:
-    """ConfigFlow input validation."""
+async def _async_close(
+    transport: asyncio.BaseTransport, protocol: meter_connection.SmartMeterBaseProtocol
+) -> bool:
+    """Close the connection, and return whether it was seen to close in time.
 
-    def __init__(self) -> None:
-        """Initialize ConfigFlowValidation class."""
-        self.errors: dict[str, Any] = {}
+    Waits until it is closed, so that the entry made next can open and lock a serial
+    port at once. serialx has wait_closed() for when the port is free. On Linux it
+    has let go of the port already when the protocol is told that the connection is
+    lost, but that is not promised.
+    """
+    transport.close()
+    wait_closed = getattr(transport, "wait_closed", None)
+    try:
+        async with asyncio.timeout(MAX_CLOSE_WAIT_TIME):
+            await (wait_closed() if wait_closed else protocol.done)
+    except TimeoutError:
+        return False
+    return True
 
-        # The meter that was read last sent P1
-        self.is_p1 = False
 
-        # The baud rate and parity that were found by trying, to be stored
-        self.found_settings: dict[str, Any] = {}
+class ReadResult(NamedTuple):
+    """What reading the meter gave."""
 
-        # Told of each phase while the meter is read
-        self._on_phase: Callable[[Phase], None] | None = None
+    meter_info: MeterInfo | None
+    """None when no meter was read, and then error should be set."""
 
-    @staticmethod
-    def first_phase(
-        connection_type: ConnectionType, config: Mapping[str, Any]
-    ) -> Phase:
-        """Return the phase that reading the meter begins with.
+    error: FormError | None
+    """Why no meter was read. A meter read means that a valid message came, so the
+    data was not unreadable."""
 
-        MQTT has no connection of its own to make, so it begins waiting for data.
+    is_p1: bool
+    """Whether the meter sent P1."""
+
+    found_settings: dict[str, Any]
+    """The baud rate and parity to store: those found by trying, or the only ones."""
+
+
+class MeterReader:
+    """Read the meter once, to learn which it is. A reader is for one reading.
+
+    Not a reader of the library, which takes the messages out of the bytes.
+    """
+
+    def __init__(self, on_phase: Callable[[Phase], None] | None = None) -> None:
+        """Initialize MeterReader class.
+
+        on_phase is told of each phase after the first, which first_phase gives.
         """
-        connection = _shown_connection(config)
+        self._on_phase = on_phase
+        self._error: FormError | None = None
+        self._is_p1 = False
+        self._found_settings: dict[str, Any] = {}
+
+    async def async_read(
+        self,
+        hass: HomeAssistant,
+        connection_type: ConnectionType,
+        config: dict[str, Any],
+    ) -> ReadResult:
+        """Try the connection and read the meter.
+
+        The input is to have no errors of input_errors and async_connection_errors.
+        An error while connecting or reading is the error of the reading. An error
+        after that, as when the connection is closed, is raised.
+        """
         if connection_type == ConnectionType.MQTT:
-            return _wait_for_data(connection)
-        return Phase("connect", {"connection": connection})
+            meter_info = await self._async_read_mqtt(hass, config)
+        else:
+            meter_info = await self._async_read_device(config)
+        return ReadResult(meter_info, self._error, self._is_p1, self._found_settings)
 
     def _phase(self, phase: Phase) -> None:
         if self._on_phase is not None:
             self._on_phase(phase)
-
-    def _set_base_error(self, error: FormError) -> None:
-        """Show an error that is not about one field."""
-        self.errors[ERROR_BASE] = error
 
     async def _async_get_meter_info(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase]
@@ -1539,33 +1608,33 @@ class ConfigFlowValidation:
                 if wait <= 0:
                     break
 
-            measure = await self._async_try_get_message(measure_queue, wait)
-            if measure is None:
+            message = await self._async_try_get_message(measure_queue, wait)
+            if message is None:
                 continue
 
             # A message with a wrong checksum can be decoded too, but with a wrong
             # meter ID. It may have been the list with the ID, so the next is waited
             # for, but only once, as a line with noise can have many.
-            if not measure.is_valid:
+            if not message.is_valid:
                 if without_meter_id is not None and not waited_again:
                     waited_again = True
                     deadline = loop.time() + MAX_FRAME_WAIT_TIME
                 continue
 
-            decoded_measure = decoder.decode_message(measure)
-            if not decoded_measure:
+            measure_data = decoder.decode_message(message)
+            if not measure_data:
                 continue
 
             if (
-                obis_map.FIELD_METER_MANUFACTURER_ID not in decoded_measure
-                and obis_map.FIELD_METER_MANUFACTURER not in decoded_measure
+                obis_map.FIELD_METER_MANUFACTURER_ID not in measure_data
+                and obis_map.FIELD_METER_MANUFACTURER not in measure_data
             ):
                 _LOGGER.debug("Decoded measure data is missing required info")
                 continue
 
-            meter_info = MeterInfo.from_measure_data(decoded_measure)
-            self.is_p1 = measure.message_type == han_type.MeterMessageType.P1
-            if meter_info.meter_id or self.is_p1:
+            meter_info = MeterInfo.from_measure_data(measure_data)
+            self._is_p1 = message.message_type == han_type.MeterMessageType.P1
+            if meter_info.meter_id or self._is_p1:
                 return meter_info
             if without_meter_id is None:
                 deadline = loop.time() + MAX_FRAME_WAIT_TIME
@@ -1574,7 +1643,7 @@ class ConfigFlowValidation:
 
         return without_meter_id
 
-    async def _async_read_meter_info(
+    async def _async_meter_info_or_error(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase], source: str
     ) -> MeterInfo | None:
         """Return the meter information from the queue, or None with an error set.
@@ -1586,10 +1655,10 @@ class ConfigFlowValidation:
             meter_info = await self._async_get_meter_info(measure_queue)
         except Exception:
             _LOGGER.exception("Unexpected error when reading %s", source)
-            self._set_base_error(FormError.UNKNOWN)
+            self._error = FormError.UNKNOWN
             return None
         if meter_info is None:
-            self._set_base_error(FormError.TIMEOUT_READ_MESSAGES)
+            self._error = FormError.TIMEOUT_READ_MESSAGES
         return meter_info
 
     async def _async_try_get_message(
@@ -1610,22 +1679,20 @@ class ConfigFlowValidation:
             _LOGGER.debug("Timeout waiting %.1f seconds for meter measure", wait)
             return None
 
-    async def _async_validate_device_connection(
-        self, user_input: dict[str, Any]
-    ) -> MeterInfo | None:
-        """Try to connect and get meter information to validate connection data.
+    async def _async_read_device(self, config: dict[str, Any]) -> MeterInfo | None:
+        """Connect to the meter and read it, or return None with an error set.
 
         Tells the phase of waiting for data once connected, after finding the baud
         rate and parity if they are to be found.
         """
-        candidates = _candidates_for(user_input)
+        candidates = _candidates_for(config)
         if candidates:
-            user_input = {**user_input, **_as_config(candidates[0])}
+            config = {**config, **_as_config(candidates[0])}
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
         reader = CountingReader()
-        connection_factory = get_connection_factory(user_input, measure_queue, reader)
+        connection_factory = get_connection_factory(config, measure_queue, reader)
 
-        name = _connection_name(user_input)
+        name = _connection_name(config)
 
         time_limit = asyncio.timeout(MAX_CONNECT_WAIT_TIME)
         try:
@@ -1641,25 +1708,24 @@ class ConfigFlowValidation:
                     name,
                     MAX_CONNECT_WAIT_TIME,
                 )
-                self._set_base_error(FormError.TIMEOUT_CONNECT)
+                self._error = FormError.TIMEOUT_CONNECT
                 return None
-            self._connection_failed(ex, user_input)
+            self._connection_failed(ex, config)
             return None
 
         meter_info = None
-        closed = False
         try:
             settings = candidates[0] if candidates else None
             if len(candidates) > 1:
                 settings = await self._async_find_settings(
-                    transport, reader, measure_queue, user_input, candidates
+                    transport, reader, measure_queue, config, candidates
                 )
                 if settings is None:
                     return None
             if settings is not None:
-                self.found_settings = _as_config(settings)
-            self._phase(_wait_for_data(_shown_connection(user_input)))
-            meter_info = await self._async_read_meter_info(
+                self._found_settings = _as_config(settings)
+            self._phase(_wait_for_data(_shown_connection(config)))
+            meter_info = await self._async_meter_info_or_error(
                 measure_queue, f"HAN-port {name}"
             )
             _LOGGER.debug(
@@ -1670,25 +1736,13 @@ class ConfigFlowValidation:
                 reader.invalid,
             )
             if reader.is_unreadable:
-                self._set_base_error(FormError.UNREADABLE_DATA)
+                self._error = FormError.UNREADABLE_DATA
         finally:
-            transport.close()
-            # Wait until it is closed, so that the entry made next can open and
-            # lock a serial port at once. serialx has wait_closed() for when
-            # the port is free. On Linux it has let go of the port already when
-            # the protocol is told that the connection is lost, but that is
-            # not promised.
-            wait_closed = getattr(transport, "wait_closed", None)
-            try:
-                async with asyncio.timeout(MAX_CLOSE_WAIT_TIME):
-                    await (wait_closed() if wait_closed else protocol.done)
-                closed = True
-            except TimeoutError:
-                pass
+            closed = await _async_close(transport, protocol)
 
         if closed:
             return meter_info
-        if is_network_connection(user_input):
+        if is_network_connection(config):
             # Nothing is locked, so the entry can connect while this one closes
             _LOGGER.debug("HAN-port %s is not closed yet", name)
             return meter_info
@@ -1700,7 +1754,7 @@ class ConfigFlowValidation:
             MAX_CLOSE_WAIT_TIME,
         )
         if meter_info is not None:
-            self._set_base_error(FormError.SERIAL_PORT_NOT_RELEASED)
+            self._error = FormError.SERIAL_PORT_NOT_RELEASED
         return None
 
     async def _async_find_settings(
@@ -1726,7 +1780,7 @@ class ConfigFlowValidation:
             return None
 
         if found.settings is None:
-            self._set_base_error(
+            self._error = (
                 FormError.UNREADABLE_DATA
                 if found.got_data
                 else FormError.TIMEOUT_READ_MESSAGES
@@ -1740,12 +1794,13 @@ class ConfigFlowValidation:
     def _connection_failed(self, ex: Exception, config: Mapping[str, Any]) -> None:
         """Show the error in the form, and log it."""
         error = _connection_error(ex, config)
-        self._set_base_error(error)
+        self._error = error
         _log_connection_error(ex, config, error)
 
-    async def _async_validate_mqtt_connection(
-        self, hass: HomeAssistant, user_input: dict[str, Any]
+    async def _async_read_mqtt(
+        self, hass: HomeAssistant, config: dict[str, Any]
     ) -> MeterInfo | None:
+        """Read the meter on its topics, or return None with an error set."""
         measure_queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
 
         @callback
@@ -1754,7 +1809,7 @@ class ConfigFlowValidation:
             for meter_message in get_meter_messages(mqtt_message):
                 measure_queue.put_nowait(meter_message)
 
-        topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
+        topics = mqtt_topics(config[CONF_MQTT_TOPICS])
         unsubscribers: list[CALLBACK_TYPE] = []
         try:
             try:
@@ -1768,9 +1823,9 @@ class ConfigFlowValidation:
             except HomeAssistantError as ex:
                 # MQTT is loaded, but not set up or not enabled
                 _LOGGER.debug("Could not subscribe to MQTT topic: %s", ex)
-                self._set_base_error(FormError.MQTT_NOT_AVAILABLE)
+                self._error = FormError.MQTT_NOT_AVAILABLE
                 return None
-            return await self._async_read_meter_info(measure_queue, "MQTT")
+            return await self._async_meter_info_or_error(measure_queue, "MQTT")
         finally:
             # No wait after unsubscribing: setup can subscribe to the same topic
             # again at once (amshan #32), as Home Assistant handles that since
@@ -1778,145 +1833,125 @@ class ConfigFlowValidation:
             for unsubscribe in unsubscribers:
                 unsubscribe()
 
-    async def _async_validate_host_address(
-        self, loop: asyncio.AbstractEventLoop, user_input: dict[str, Any]
-    ) -> None:
-        try:
-            await loop.getaddrinfo(
-                user_input[CONF_TCP_HOST],
-                None,
-                family=0,
-                type=socket.SOCK_STREAM,
-                proto=0,
-                flags=0,
-            )
-        # A name idna cannot encode is stopped by the schema, before the lookup
-        except OSError as ex:
-            _LOGGER.debug(
-                "Could not resolve host '%s': %s", user_input[CONF_TCP_HOST], ex
-            )
-            self.errors[CONF_TCP_HOST] = FormError.HOST_CHECK
 
-    def _validate_topics(self, user_input: dict[str, Any]) -> None:
-        topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
-        if not topics:
-            self.errors[CONF_MQTT_TOPICS] = INVALID_FIELD_PREFIX + CONF_MQTT_TOPICS
-            return
-        for topic in topics:
-            try:
-                mqtt.valid_subscribe_topic(topic)
-            except probatio.Invalid:
-                self.errors[CONF_MQTT_TOPICS] = FormError.MQTT_INVALID_SUBSCRIBE_TOPIC
+def first_phase(connection_type: ConnectionType, config: Mapping[str, Any]) -> Phase:
+    """Return the phase that reading the meter begins with.
 
-    def validate_input(
-        self, connection_type: ConnectionType, user_input: dict[str, Any]
-    ) -> None:
-        """Validate user input from a connection step, without connecting."""
-        self.errors = {}
-        self._validate_schema(connection_type, user_input)
+    MQTT has no connection of its own to make, so it begins waiting for data.
+    """
+    connection = _shown_connection(config)
+    if connection_type == ConnectionType.MQTT:
+        return _wait_for_data(connection)
+    return Phase("connect", {"connection": connection})
 
-    def _validate_schema(
-        self, connection_type: ConnectionType, user_input: dict[str, Any]
-    ) -> None:
-        if connection_type == ConnectionType.SERIAL:
-            schema = probatio.Schema(
-                {
-                    probatio.Required(CONF_SERIAL_PORT): cv.string,
-                    probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.Any(
-                        AUTOMATIC,
-                        probatio.All(
-                            cv.positive_int,
-                            probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
-                        ),
-                    ),
-                },
-                extra=probatio.ALLOW_EXTRA,
-            )
-        elif connection_type == ConnectionType.NETWORK:
-            schema = probatio.Schema(
-                {
-                    probatio.Required(CONF_TCP_HOST): _host,
-                    probatio.Required(CONF_TCP_PORT): probatio.All(
-                        _whole_number, cv.port
-                    ),
-                }
-            )
-        elif connection_type == ConnectionType.MQTT:
-            schema = probatio.Schema(
-                {
-                    probatio.Required(CONF_MQTT_TOPICS): cv.string,
-                }
-            )
-        else:
-            assert_never(connection_type)
 
-        names: dict[str, str] = {}
-        places: dict[str, str] = {}
-        if connection_type == ConnectionType.SERIAL:
-            # The serial port and the TCP port share the key "port", not the text
-            names = {CONF_SERIAL_PORT: "serial_port"}
-            # The form shows no error of a field inside a section, only of it
-            places = {CONF_SERIAL_BAUDRATE: SECTION_ADVANCED}
-        try:
-            schema(user_input)
-        except probatio.MultipleInvalid as ex:
-            for err in ex.errors:
-                for element in err.path:
-                    field = str(element)
-                    self.errors[places.get(field, field)] = (
-                        INVALID_FIELD_PREFIX + names.get(field, field)
-                    )
+# What is checked in each form before connecting
+_INPUT_SCHEMAS = {
+    ConnectionType.SERIAL: probatio.Schema(
+        {
+            probatio.Required(CONF_SERIAL_PORT): cv.string,
+            probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.Any(
+                AUTOMATIC,
+                probatio.All(
+                    cv.positive_int,
+                    probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
+                ),
+            ),
+        },
+        extra=probatio.ALLOW_EXTRA,
+    ),
+    ConnectionType.NETWORK: probatio.Schema(
+        {
+            probatio.Required(CONF_TCP_HOST): _host,
+            probatio.Required(CONF_TCP_PORT): probatio.All(_whole_number, cv.port),
+        }
+    ),
+    ConnectionType.MQTT: probatio.Schema(
+        {probatio.Required(CONF_MQTT_TOPICS): cv.string}
+    ),
+}
 
-    def show_errors_on_the_serial_port(self) -> None:
-        """Show errors of the host and port of a socket:// URL on its field.
 
-        An invalid host or port gets the error of the serial port, as the field
-        holds both. A host that is not found keeps its own error.
-        """
-        for field in (CONF_TCP_HOST, CONF_TCP_PORT):
-            error = self.errors.pop(field, None)
-            if error:
-                self.errors[CONF_SERIAL_PORT] = (
-                    error
-                    if error == FormError.HOST_CHECK
-                    else INVALID_FIELD_PREFIX + "serial_port"
+def input_errors(
+    connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return the errors of the fields of the input, found without connecting."""
+    names: dict[str, str] = {}
+    places: dict[str, str] = {}
+    if connection_type == ConnectionType.SERIAL:
+        names = {CONF_SERIAL_PORT: SERIAL_PORT_FIELD}
+        # The form shows no error of a field inside a section, only of it
+        places = {CONF_SERIAL_BAUDRATE: SECTION_ADVANCED}
+
+    errors: dict[str, str] = {}
+    try:
+        _INPUT_SCHEMAS[connection_type](config)
+    except probatio.MultipleInvalid as ex:
+        for err in ex.errors:
+            for element in err.path:
+                field = str(element)
+                errors[places.get(field, field)] = INVALID_FIELD_PREFIX + names.get(
+                    field, field
                 )
+    return errors
 
-    async def async_check_connection_input(
-        self,
-        hass: HomeAssistant,
-        connection_type: ConnectionType,
-        user_input: dict[str, Any],
-    ) -> None:
-        """Check the host or the topics, without connecting.
 
-        The input is to have passed validate_input.
-        """
-        if connection_type == ConnectionType.NETWORK:
-            await self._async_validate_host_address(hass.loop, user_input)
-        elif connection_type == ConnectionType.MQTT:
-            self._validate_topics(user_input)
+async def async_connection_errors(
+    hass: HomeAssistant, connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return the errors of the host or the topics, found without connecting.
 
-    async def async_read_meter(
-        self,
-        hass: HomeAssistant,
-        connection_type: ConnectionType,
-        user_input: dict[str, Any],
-        on_phase: Callable[[Phase], None] | None = None,
-    ) -> MeterInfo | None:
-        """Try the connection and read the meter, or return None with an error set.
+    The input is to have no errors of input_errors.
+    """
+    if connection_type == ConnectionType.NETWORK:
+        return await _async_host_errors(hass.loop, config[CONF_TCP_HOST])
+    if connection_type == ConnectionType.MQTT:
+        return _topic_errors(config[CONF_MQTT_TOPICS])
+    return {}
 
-        The input is to have passed async_check_connection_input. on_phase is told
-        of each phase after the first, which first_phase gives.
-        """
-        self._on_phase = on_phase
-        self.found_settings = {}
+
+async def _async_host_errors(
+    loop: asyncio.AbstractEventLoop, host: str
+) -> dict[str, str]:
+    try:
+        await loop.getaddrinfo(
+            host, None, family=0, type=socket.SOCK_STREAM, proto=0, flags=0
+        )
+    # A name idna cannot encode is stopped by the schema, before the lookup
+    except OSError as ex:
+        _LOGGER.debug("Could not resolve host '%s': %s", host, ex)
+        return {CONF_TCP_HOST: FormError.HOST_CHECK}
+    return {}
+
+
+def _topic_errors(topics_entered: str) -> dict[str, str]:
+    topics = mqtt_topics(topics_entered)
+    if not topics:
+        return {CONF_MQTT_TOPICS: INVALID_FIELD_PREFIX + CONF_MQTT_TOPICS}
+    for topic in topics:
         try:
-            if connection_type == ConnectionType.MQTT:
-                return await self._async_validate_mqtt_connection(hass, user_input)
-            return await self._async_validate_device_connection(user_input)
-        finally:
-            self._on_phase = None
+            mqtt.valid_subscribe_topic(topic)
+        except probatio.Invalid:
+            return {CONF_MQTT_TOPICS: FormError.MQTT_INVALID_SUBSCRIBE_TOPIC}
+    return {}
+
+
+def errors_on_the_serial_port(errors: Mapping[str, str]) -> dict[str, str]:
+    """Return the errors, with those of a socket:// URL on the serial port field.
+
+    An invalid host or port gets the error of the serial port, as the field holds
+    both. A host that is not found keeps its own error.
+    """
+    moved = dict(errors)
+    for field in (CONF_TCP_HOST, CONF_TCP_PORT):
+        error = moved.pop(field, None)
+        if error:
+            moved[CONF_SERIAL_PORT] = (
+                error
+                if error == FormError.HOST_CHECK
+                else INVALID_FIELD_PREFIX + SERIAL_PORT_FIELD
+            )
+    return moved
 
 
 # Without a default, an omitted value fails instead of replacing the stored.

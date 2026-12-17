@@ -1,6 +1,6 @@
 """Helpers for tests of the config flow.
 
-The inner names of the config flow that the tests depend on are here, so that they
+Most inner names of the config flow that the tests depend on are here, so that they
 are changed in one place.
 """
 
@@ -14,8 +14,19 @@ from han.common import MeterMessageBase
 import probatio
 
 from custom_components.amshan import MeterInfo
-from custom_components.amshan.config_flow import ConfigFlowValidation, Phase
-from custom_components.amshan.const import CONF_MQTT_TOPICS, ConnectionType
+from custom_components.amshan.config_flow import (
+    ERROR_BASE,
+    FormError,
+    MeterReader,
+    Phase,
+    ReadResult,
+)
+from custom_components.amshan.const import (
+    CONF_MQTT_TOPICS,
+    CONF_SERIAL_PORT,
+    CONF_TCP_HOST,
+    ConnectionType,
+)
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section
@@ -106,15 +117,6 @@ def patch_frame_wait(seconds: float) -> AbstractContextManager[Any]:
     return patch("custom_components.amshan.config_flow.MAX_FRAME_WAIT_TIME", seconds)
 
 
-def input_errors(
-    connection_type: ConnectionType, config: dict[str, Any]
-) -> dict[str, str]:
-    """Return the errors of the fields of the input, found without connecting."""
-    validation = ConfigFlowValidation()
-    validation.validate_input(connection_type, config)
-    return validation.errors
-
-
 async def async_read(
     config: dict[str, Any],
     *,
@@ -125,14 +127,30 @@ async def async_read(
 
     Only MQTT needs hass.
     """
-    connection_type = (
-        ConnectionType.MQTT if CONF_MQTT_TOPICS in config else ConnectionType.NETWORK
-    )
-    validation = ConfigFlowValidation()
-    meter_info = await validation.async_read_meter(
-        hass, connection_type, config, on_phase
-    )
-    return meter_info, validation.errors
+    if CONF_MQTT_TOPICS in config:
+        connection_type = ConnectionType.MQTT
+    elif CONF_SERIAL_PORT in config and CONF_TCP_HOST not in config:
+        connection_type = ConnectionType.SERIAL
+    else:
+        connection_type = ConnectionType.NETWORK
+    result = await MeterReader(on_phase).async_read(hass, connection_type, config)
+    errors = {ERROR_BASE: result.error} if result.error else {}
+    return result.meter_info, errors
+
+
+def patch_read(**mock: Any) -> AbstractContextManager[MagicMock]:
+    """Let the flow read the meter with a mock, called as the method of the reader."""
+    return patch.object(MeterReader, "async_read", autospec=True, **mock)
+
+
+def read_result(
+    meter_info: MeterInfo | None = None,
+    error: FormError | None = None,
+    *,
+    is_p1: bool = False,
+) -> ReadResult:
+    """Return what a reading gives, with no settings found."""
+    return ReadResult(meter_info, error, is_p1=is_p1, found_settings={})
 
 
 async def async_wait_for_reading(hass: HomeAssistant) -> None:
