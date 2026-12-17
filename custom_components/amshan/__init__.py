@@ -1,4 +1,47 @@
-"""The AMS HAN meter integration."""
+"""The AMS HAN meter integration.
+
+How a message gets from the meter to the sensors:
+
+- metercon: the connection to the meter, and how to take messages out of MQTT. A Tibber
+  Pulse packs several in one, which tibber_pulse unpacks.
+- AmsHanIntegration, here: the connection of one config entry, and the queue the
+  connection puts the messages in.
+- sensor: takes the messages from the queue, decodes them with the library, and makes
+  and updates the sensors. live_energy estimates the energy between the registers, and
+  watchdog tells when the meter is silent.
+
+The rest is around it:
+
+- config_flow: sets up an entry, changes its connection, and sets its options. It
+  reads the meter once to learn which it is. serial_settings finds the baud rate and
+  parity by trying them.
+- counting_reader: reads the messages of a connection and counts them, for
+  config_flow, serial_settings and reading_counts.
+- diagnostics: shows the entry, with the serial numbers hidden, and what
+  reading_counts and broken_messages have noted: how many messages came, and the
+  last ones that could not be decoded.
+- always_zero and repairs: ask about sensors of values that the meter does not measure.
+
+Words used in the code:
+
+- message: what the meter sends at a time, as bytes. For most Norwegian meters it is an
+  HDLC frame with DLMS in it. A P1 meter sends text, called a telegram.
+- list: a decoded message, with a value for each measure (MeasureData). Most Norwegian
+  meters send a short list with the power every few seconds, a long list with more
+  values less often, and the registers once an hour. Kamstrup sends the long list every
+  10 seconds and no short list. P1 and Swedish meters send the registers in each list.
+- measure: one kind of value in a list, such as the voltage of phase L1. The library
+  gives them names from their OBIS codes, in han.obis_map. A value that is wrong for one
+  type of meter is most often decoded wrong in the library, in its module for the
+  meter, and not here.
+- register: the energy counted by the meter since it was new. The names of the library
+  say active_power_import_total, though it is energy.
+- P1: a port that sends the values as text, from the Dutch standard DSMR, and used in
+  other countries too. The library keys the serial number of the electricity meter as
+  the meter type, and the meter id can be that of a gas meter connected to it.
+- entry: a config entry, one for each meter. The meter info stored in it says which
+  meter it is.
+"""
 
 import asyncio
 from collections.abc import Mapping

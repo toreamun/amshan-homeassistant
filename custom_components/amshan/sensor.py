@@ -1,4 +1,10 @@
-"""amshan platform."""
+"""The sensors of a meter, and the loop that updates them.
+
+MeterMeasureProcessor takes the messages of the meter from a queue and decodes them. It
+adds a sensor the first time a list has its measure, and sends each list to the sensors
+of the entry with a dispatcher signal. A sensor writes its state when the list has its
+measure.
+"""
 
 import asyncio
 from collections.abc import Mapping
@@ -427,7 +433,7 @@ async def async_setup_entry(
     config_entry: AmsHanConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add hantest sensor platform from a config_entry."""
+    """Start the loop that reads the meter and adds the sensors."""
     _LOGGER.debug("Sensor async_setup_entry starting")
 
     processor: MeterMeasureProcessor = MeterMeasureProcessor(
@@ -1109,7 +1115,6 @@ class MeterMeasureProcessor:
         while True:
             message = await self._measure_queue.get()
             if isinstance(message, StopMessage):
-                # stop signal reveived
                 return None
             self._watchdog.message_received()
 
@@ -1237,9 +1242,9 @@ class MeterMeasureProcessor:
             )
 
     def _ensure_entities_are_created(self, measure_data: MeasureData) -> None:
-        # Norwegian short message does not have enough data to register
+        # A Norwegian short list does not have enough data to register
         # entities with unique_id. Check for voltage to detect if this
-        # is not a short message
+        # is not a short list
         if obis_map.FIELD_VOLTAGE_L1 in measure_data:
             missing_measures = measure_data.keys() - self._known_measures
 
@@ -1252,9 +1257,9 @@ class MeterMeasureProcessor:
                 if missing_hour_sensors:
                     missing_measures.update(missing_hour_sensors)
 
-                new_enitities = self._create_entities(missing_measures, measure_data)
-                if new_enitities:
-                    self._add_entities(new_enitities)
+                new_entities = self._create_entities(missing_measures, measure_data)
+                if new_entities:
+                    self._add_entities(new_entities)
 
             self._ensure_live_entities_are_created(measure_data)
 
@@ -1334,7 +1339,7 @@ class MeterMeasureProcessor:
         new_measures: Iterable[str],
         measure_data: MeasureData,
     ) -> list[AmsHanEntity]:
-        new_enitities: list[AmsHanEntity] = []
+        new_entities: list[AmsHanEntity] = []
         for measure_id in new_measures:
             if AmsHanEntity.is_measure_id_supported(measure_id):
                 if not self._meter_info:
@@ -1359,12 +1364,12 @@ class MeterMeasureProcessor:
                         self._config_entry,
                     )
                 )
-                new_enitities.append(new_entity)
+                new_entities.append(new_entity)
             else:
                 _LOGGER.debug("Ignore unhandled measure_id %s", measure_id)
 
-        self._ask_about_always_zero_sensors(new_enitities)
-        return new_enitities
+        self._ask_about_always_zero_sensors(new_entities)
+        return new_entities
 
     def _ask_about_always_zero_sensors(self, entities: list[AmsHanEntity]) -> None:
         """Ask about sensors of values that are always 0, if they are enabled."""

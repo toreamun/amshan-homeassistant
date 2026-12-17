@@ -198,14 +198,14 @@ VALIDATION_ERROR_UNKNOWN = "unknown"
 VALIDATION_ERROR_TIMEOUT_READ_MESSAGE = "timeout_read_messages"
 VALIDATION_ERROR_UNREADABLE_DATA = "unreadable_data"
 VALIDATION_ERROR_HOST_CHECK = "host_check"
-VALIDATION_ERROR_VOLUPTUOUS_BASE = "voluptuous_"
+VALIDATION_ERROR_INVALID_FIELD_PREFIX = "voluptuous_"
 VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL = "serial_exception_general"
-VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2 = "serial_exception_errno_2"
+VALIDATION_ERROR_SERIAL_PORT_NOT_FOUND = "serial_exception_errno_2"
 VALIDATION_ERROR_SERIAL_PERMISSION_DENIED = "serial_permission_denied"
 VALIDATION_ERROR_SERIAL_PORT_IN_USE = "serial_port_in_use"
 VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL = "serial_unsupported_url"
 VALIDATION_ERROR_SERIAL_PORT_NOT_RELEASED = "serial_port_not_released"
-VALIDATION_ERROR_MQTT_NOT_AVAILAVLE = "mqtt_not_available"
+VALIDATION_ERROR_MQTT_NOT_AVAILABLE = "mqtt_not_available"
 VALIDATION_ERROR_MQTT_INVALID_SUBSCRIBE_TOPIC = "invalid_subscribe_topic"
 
 # Only when the connection of an entry is changed
@@ -237,7 +237,25 @@ _FORM_STEPS = {
 
 
 class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for amshan."""
+    """Set up a meter, or change the connection of one that is set up.
+
+    The steps of both:
+
+    1. A menu of the connection types: user, or reconfigure for an entry.
+    2. The form of the type: serial_connection, network_connection or
+       hass_mqtt_connection. The input is checked without connecting. An entry that
+       has the connection already is loaded again, without step 3.
+    3. read_meter: shows progress while a background task reads the meter. An error is
+       shown in the form of step 2.
+    4. finish: makes the entry.
+
+    When the connection of an entry is changed, the background task of step 3 changes
+    the entry itself, as finish is reached only while a browser shows the flow. finish
+    then shows what that gave. An entry without a unique id is changed after
+    confirm_meter, where the user confirms the meter. A loaded entry is unloaded while
+    the meter is read, unless the old or the new connection is MQTT, which can be
+    shared. It is loaded again after.
+    """
 
     VERSION = CONFIG_VERSION
 
@@ -254,6 +272,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._config: dict[str, Any] = {}
         self._read_task: asyncio.Task[MeterInfo | None] | None = None
         self._meter_info: MeterInfo | None = None
+
+        # The flow is closed, by async_remove
         self._removed = False
 
         # The phase of the reading shown in the progress
@@ -346,7 +366,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # The form with the error, so that it can be sent again once MQTT is
             # set up
             self._validator.errors = {
-                VALIDATION_ERROR_BASE: VALIDATION_ERROR_MQTT_NOT_AVAILAVLE
+                VALIDATION_ERROR_BASE: VALIDATION_ERROR_MQTT_NOT_AVAILABLE
             }
             return self._show_form(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
         return await self._async_form_step(ConnectionType.MQTT, MQTT_SCHEMA, user_input)
@@ -1209,7 +1229,7 @@ def _host(value: Any) -> str:
 # Errors with a message that says what is wrong, so that the log is not needed
 _ERRORS_THAT_EXPLAIN_THE_CAUSE = frozenset(
     {
-        VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2,
+        VALIDATION_ERROR_SERIAL_PORT_NOT_FOUND,
         VALIDATION_ERROR_SERIAL_PERMISSION_DENIED,
         VALIDATION_ERROR_SERIAL_PORT_IN_USE,
         VALIDATION_ERROR_SERIAL_UNSUPPORTED_URL,
@@ -1251,7 +1271,7 @@ def _connection_error(ex: Exception, config: Mapping[str, Any]) -> str:  # noqa:
             return VALIDATION_ERROR_SERIAL_PORT_IN_USE
         if ex.errno in (errno.ENOENT, errno.ENODEV, errno.ENXIO):
             # Also the device file left behind by a device that is unplugged
-            return VALIDATION_ERROR_SERIAL_EXCEPTION_ERRNO_2
+            return VALIDATION_ERROR_SERIAL_PORT_NOT_FOUND
         if isinstance(ex, PermissionError):
             return VALIDATION_ERROR_SERIAL_PERMISSION_DENIED
         return VALIDATION_ERROR_SERIAL_EXCEPTION_GENERAL
@@ -1732,7 +1752,7 @@ class ConfigFlowValidation:
             except HomeAssistantError as ex:
                 # MQTT is loaded, but not set up or not enabled
                 _LOGGER.debug("Could not subscribe to MQTT topic: %s", ex)
-                self._set_base_error(VALIDATION_ERROR_MQTT_NOT_AVAILAVLE)
+                self._set_base_error(VALIDATION_ERROR_MQTT_NOT_AVAILABLE)
                 return None
             return await self._async_read_meter_info(measure_queue, "MQTT")
         finally:
@@ -1765,7 +1785,7 @@ class ConfigFlowValidation:
         topics = mqtt_topics(user_input[CONF_MQTT_TOPICS])
         if not topics:
             self.errors[CONF_MQTT_TOPICS] = (
-                VALIDATION_ERROR_VOLUPTUOUS_BASE + CONF_MQTT_TOPICS
+                VALIDATION_ERROR_INVALID_FIELD_PREFIX + CONF_MQTT_TOPICS
             )
             return
         for topic in topics:
@@ -1832,7 +1852,7 @@ class ConfigFlowValidation:
                 for element in err.path:
                     field = str(element)
                     self.errors[places.get(field, field)] = (
-                        VALIDATION_ERROR_VOLUPTUOUS_BASE + names.get(field, field)
+                        VALIDATION_ERROR_INVALID_FIELD_PREFIX + names.get(field, field)
                     )
 
     def show_errors_on_the_serial_port(self) -> None:
@@ -1847,7 +1867,7 @@ class ConfigFlowValidation:
                 self.errors[CONF_SERIAL_PORT] = (
                     error
                     if error == VALIDATION_ERROR_HOST_CHECK
-                    else VALIDATION_ERROR_VOLUPTUOUS_BASE + "serial_port"
+                    else VALIDATION_ERROR_INVALID_FIELD_PREFIX + "serial_port"
                 )
 
     async def async_check_connection_input(
