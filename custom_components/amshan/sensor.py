@@ -1085,9 +1085,9 @@ class MeterMeasureProcessor:
                 if self._is_from_another_meter(message, is_p1=is_p1):
                     self._counts.ignored_from_another_meter()
                     continue
-                self._counts.used()
                 self._is_p1 = is_p1
                 self._update_entities(message)
+                self._counts.used()
                 self._watchdog.data_received()
             # Only to log it, as the cancel is passed on
             except asyncio.CancelledError:
