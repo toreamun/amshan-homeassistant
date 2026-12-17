@@ -17,6 +17,7 @@ from . import (
     KAIFA_METER_INFO,
     assert_no_errors,
     async_receive,
+    async_receive_message,
     read_fixture_bytes,
     tcp_data,
 )
@@ -65,8 +66,7 @@ async def _async_receive_frame(
     entry: MockConfigEntry,
     frame: hdlc.HdlcFrame | dlde.DataReadout,
 ) -> None:
-    entry.runtime_data.integration.measure_queue.put_nowait(frame)
-    await hass.async_block_till_done()
+    await async_receive_message(hass, entry, frame)
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:

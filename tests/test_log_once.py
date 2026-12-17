@@ -8,7 +8,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from . import async_receive
+from . import async_receive, async_receive_message
 from .test_availability import UndecodableMessage
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
@@ -23,8 +23,7 @@ def _records(
 
 
 async def _async_put_undecodable(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    entry.runtime_data.integration.measure_queue.put_nowait(UndecodableMessage())
-    await hass.async_block_till_done()
+    await async_receive_message(hass, entry, UndecodableMessage())
 
 
 async def test_one_warning_for_messages_that_cannot_be_decoded(
