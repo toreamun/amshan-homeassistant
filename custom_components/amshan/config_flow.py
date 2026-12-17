@@ -123,7 +123,9 @@ def _dropdown(
 NETWORK_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_TCP_HOST): selector.TextSelector(),
-        probatio.Required(CONF_TCP_PORT): selector.NumberSelector(
+        # Required by the validation. If it is required here, Home Assistant shows
+        # the lowest port, 1, in the empty form.
+        probatio.Optional(CONF_TCP_PORT): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 min=1, max=65535, step=1, mode=selector.NumberSelectorMode.BOX
             )
@@ -1061,8 +1063,9 @@ def _stored_form(
             if config[CONF_SERIAL_PARITY] != AUTOMATIC:
                 config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
     elif connection_type == ConnectionType.NETWORK:
-        # A port with decimals is refused by the validation, not cut to another
-        config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
+        # A port with decimals, or none, is refused by the validation
+        if CONF_TCP_PORT in config:
+            config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
     elif connection_type == ConnectionType.MQTT:
         # One topic in each field, or more separated by commas. Stored as text
         # separated by commas, as before the list.

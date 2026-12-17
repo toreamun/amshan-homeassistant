@@ -819,6 +819,33 @@ async def test_network_form_has_a_host_and_a_port(hass: HomeAssistant) -> None:
         result["data_schema"]({})
 
 
+async def test_network_form_has_an_empty_port(hass: HomeAssistant) -> None:
+    """Home Assistant would enter the lowest port, 1, in a field that is required."""
+    result = await _async_form(hass, "network_connection")
+
+    [port] = [key for key in result["data_schema"].schema if key == "port"]
+    assert isinstance(port, probatio.Optional)
+    assert port.default is probatio.UNDEFINED
+    assert port.description is None
+
+
+async def test_network_flow_refuses_a_missing_port(hass: HomeAssistant) -> None:
+    """The form does not require it, so it is checked when the form is sent."""
+    result = await _async_form(hass, "network_connection")
+    with patch(
+        "custom_components.amshan.config_flow.get_connection_factory"
+    ) as get_connection_factory:
+        result = await _async_submit(hass, result["flow_id"], {"host": "192.0.2.10"})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"port": "voluptuous_port"}
+    assert _suggested_values(result["data_schema"]) == {
+        "host": "192.0.2.10",
+        "port": None,
+    }
+    get_connection_factory.assert_not_called()
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_network_flow_stores_the_port_as_a_whole_number(
     hass: HomeAssistant,
