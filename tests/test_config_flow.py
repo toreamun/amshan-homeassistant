@@ -4581,6 +4581,8 @@ async def test_home_assistant_takes_the_texts(
             config_flow.ABORT_WRONG_METER,
             config_flow.ABORT_RESTART_NEEDED,
             config_flow.ABORT_CANNOT_MIGRATE,
+            # The reason of Home Assistant when an entry is reconfigured
+            "reconfigure_successful",
         )
     }
 

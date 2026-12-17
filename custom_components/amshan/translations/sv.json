@@ -4,6 +4,7 @@
             "already_configured": "Den här mätaren är redan konfigurerad som ”{title}” på {connection}.",
             "connection_in_use": "”{title}” använder redan {connection}.\nDen posten konfigurerades utan mätar-ID, så anslutningen kan inte delas med en annan post.",
             "meter_needs_own_connection": "Inget mätar-ID hittades i data från mätaren, och ”{title}” använder redan {connection}.\nEn mätare utan mätar-ID måste ha en egen anslutning.",
+            "reconfigure_successful": "Mätaren lästes och anslutningen har sparats.",
             "wrong_meter": "Mätaren som hittades är {meter}, och inte den som hör till ”{title}”.\nLägg i stället till en ny mätare som en egen post.",
             "restart_needed": "”{title}” kunde inte stoppas, så anslutningen kan fortfarande användas av den.\nStarta om Home Assistant och försök igen.",
             "cannot_migrate": "”{title}” skapades av en för gammal version av integrationen och kan inte ändras.\nTa bort posten och lägg till mätaren igen."

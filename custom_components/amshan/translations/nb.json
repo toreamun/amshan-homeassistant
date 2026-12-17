@@ -4,6 +4,7 @@
       "already_configured": "Denne måleren er allerede satt opp som «{title}» på {connection}.",
       "connection_in_use": "«{title}» bruker allerede {connection}.\nDen oppføringen ble satt opp uten måler-ID, så tilkoblingen kan ikke deles med en annen oppføring.",
       "meter_needs_own_connection": "Fant ingen måler-ID i dataene fra måleren, og «{title}» bruker allerede {connection}.\nEn måler uten måler-ID må ha en tilkobling for seg selv.",
+      "reconfigure_successful": "Måleren ble lest, og tilkoblingen er lagret.",
       "wrong_meter": "Måleren som ble funnet, er {meter}, og ikke den som hører til «{title}».\nLegg heller til en ny måler som en egen oppføring.",
       "restart_needed": "«{title}» kunne ikke stoppes, så tilkoblingen kan fortsatt være i bruk.\nStart Home Assistant på nytt, og prøv igjen.",
       "cannot_migrate": "«{title}» er laget av en for gammel versjon av integrasjonen, og kan ikke endres.\nSlett oppføringen, og legg til måleren på nytt."
