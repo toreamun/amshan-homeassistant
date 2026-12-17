@@ -14,9 +14,11 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
+from custom_components.amshan.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.core import HomeAssistant
 
 from . import KAIFA_METER_INFO, SERIAL_CONFIG, tcp_data
+from .test_another_meter import ELECTRICITY_METER_ID, GAS_METER_ID, P1_STORED
 
 
 async def async_setup_entry_with_unique_id(
@@ -89,6 +91,68 @@ async def test_diagnostics_hide_the_stored_meter_id(
         **KAIFA_METER_INFO,
         "meter_id": "**REDACTED**",
     }
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(
+    ("title", "shown"),
+    [
+        (f"ISK {ELECTRICITY_METER_ID} (network)", "ISK **REDACTED** (network)"),
+        (f"Gas {GAS_METER_ID}", "Gas **REDACTED**"),
+        ("Cabin", "Cabin"),
+    ],
+)
+async def test_diagnostics_hide_the_serial_number_of_a_p1_meter(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, title: str, shown: str
+) -> None:
+    """It comes as the meter type, which the setup also has in the title."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title=title,
+        data={**tcp_data(), CONF_METER_INFO: P1_STORED},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    diagnostics = await get_diagnostics_for_config_entry(hass, hass_client, entry)
+
+    assert ELECTRICITY_METER_ID not in json.dumps(diagnostics)
+    assert GAS_METER_ID not in json.dumps(diagnostics)
+    assert diagnostics["config_entry"]["title"] == shown
+    assert diagnostics["config_entry"]["data"][CONF_METER_INFO] == {
+        **P1_STORED,
+        "type": "**REDACTED**",
+        "meter_id": "**REDACTED**",
+    }
+    # The entry itself is not changed
+    assert entry.title == title
+    assert entry.data[CONF_METER_INFO] == P1_STORED
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+@pytest.mark.parametrize(("meter", "gas_meter"), [("3132", "313233"), ("3233", "3132")])
+async def test_diagnostics_hide_all_of_serial_numbers_that_overlap(
+    hass: HomeAssistant, meter: str, gas_meter: str
+) -> None:
+    """The start of one can be the other."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        title=f"Meter {meter}, gas {gas_meter}",
+        data={
+            **tcp_data(),
+            CONF_METER_INFO: {**P1_STORED, "type": meter, "meter_id": gas_meter},
+        },
+    )
+    entry.add_to_hass(hass)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diagnostics["config_entry"]["title"] == (
+        "Meter **REDACTED**, gas **REDACTED**"
+    )
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
