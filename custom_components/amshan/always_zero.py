@@ -33,6 +33,15 @@ ALWAYS_ZERO_BY_KAIFA_TYPE = {
     "MA304T3": frozenset({obis_map.FIELD_VOLTAGE_L2, obis_map.FIELD_CURRENT_L2}),
 }
 
+# A sensor disabled with its device or entry is enabled again together with it
+NOT_DISABLED_BY_ITSELF = frozenset(
+    {
+        None,
+        er.RegistryEntryDisabler.CONFIG_ENTRY,
+        er.RegistryEntryDisabler.DEVICE,
+    }
+)
+
 MARKDOWN_CHARACTERS = re.compile(r"[\\`*_\[\]<>~&]")
 
 
@@ -66,11 +75,9 @@ def registered_sensors(
     ]
 
 
-def describe_enabled(sensors: Iterable[er.RegistryEntry]) -> str:
-    """Return the names and entity ids of the enabled sensors, to show to the user."""
-    return ", ".join(
-        sorted(_describe(sensor) for sensor in sensors if not sensor.disabled)
-    )
+def describe(sensors: Iterable[er.RegistryEntry]) -> str:
+    """Return the names and entity ids of the sensors, to show to the user."""
+    return ", ".join(sorted(_describe(sensor) for sensor in sensors))
 
 
 def _describe(sensor: er.RegistryEntry) -> str:
@@ -97,7 +104,7 @@ def async_ask_about_sensors(
 
     measures = always_zero_measures(meter_info)
     sensors = registered_sensors(hass, entry.entry_id, measures)
-    enabled = describe_enabled(sensors)
+    enabled = [sensor for sensor in sensors if not sensor.disabled]
     if enabled:
         ir.async_create_issue(
             hass,
@@ -112,7 +119,10 @@ def async_ask_about_sensors(
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="always_zero",
-            translation_placeholders={"meter": meter_info.name, "sensors": enabled},
+            translation_placeholders={
+                "meter": meter_info.name,
+                "sensors": describe(enabled),
+            },
         )
         return
 
@@ -128,10 +138,10 @@ def async_ask_about_sensors(
 def _is_to_be_restored(
     hass: HomeAssistant, meter_info: MeterInfo, measures: Iterable[str]
 ) -> bool:
-    """Return whether a sensor of a deleted entry of the meter is enabled."""
+    """Return whether a sensor of a deleted entry of the meter will be enabled."""
     return any(
         deleted.platform == DOMAIN
-        and deleted.disabled_by is None
+        and deleted.disabled_by in NOT_DISABLED_BY_ITSELF
         and deleted.unique_id
         in {
             f"{meter_info.manufacturer}-{meter_info.meter_id}-{measure}"
