@@ -14,7 +14,6 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 from pytest_homeassistant.typing import MqttMockHAClient
 
-from custom_components.amshan.__init__ import ConnectionType
 from custom_components.amshan.config_flow import _READING_LOCKS, _form_input
 from custom_components.amshan.const import (
     CONF_ALWAYS_ZERO_HANDLED,
@@ -26,6 +25,7 @@ from custom_components.amshan.const import (
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
+    ConnectionType,
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.const import CONF_DEVICE

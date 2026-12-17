@@ -30,7 +30,7 @@ from pytest_homeassistant.typing import MqttMockHAClient
 import pytest_socket
 import serialx
 
-from custom_components.amshan import ConnectionType, config_flow, metercon
+from custom_components.amshan import config_flow, metercon
 from custom_components.amshan.config_flow import ConfigFlowValidation, _connection_key
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
@@ -43,6 +43,7 @@ from custom_components.amshan.const import (
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
+    ConnectionType,
 )
 from custom_components.amshan.counting_reader import CountingReader
 from homeassistant.components import mqtt
@@ -2058,18 +2059,9 @@ def test_baud_rate_schema(baudrate: int, errors: dict[str, str]) -> None:
 
 def test_every_error_of_the_config_flow_has_a_text() -> None:
     """Each error the config flow can show has a text."""
-    errors = {
-        value
-        for name, value in vars(config_flow).items()
-        if name.startswith("VALIDATION_ERROR_")
-        and name
-        not in ("VALIDATION_ERROR_BASE", "VALIDATION_ERROR_INVALID_FIELD_PREFIX")
-    }
-    assert len(errors) > 10
-
     texts = _error_texts("en")
 
-    assert errors <= set(texts)
+    assert set(config_flow.FormError) <= set(texts)
     assert re.findall(r"\d+", texts["voluptuous_baudrate"]) == ["50", "4000000"]
 
 
@@ -4270,9 +4262,9 @@ async def test_abort_for_topics_in_use_names_the_topics(
 
 
 ABORT_REASONS = (
-    config_flow.ABORT_ALREADY_CONFIGURED,
-    config_flow.ABORT_CONNECTION_IN_USE,
-    config_flow.ABORT_METER_NEEDS_OWN_CONNECTION,
+    config_flow.AbortReason.ALREADY_CONFIGURED,
+    config_flow.AbortReason.CONNECTION_IN_USE,
+    config_flow.AbortReason.METER_NEEDS_OWN_CONNECTION,
 )
 
 
@@ -4311,9 +4303,9 @@ async def test_home_assistant_takes_the_texts(
         abort + reason
         for reason in (
             *ABORT_REASONS,
-            config_flow.ABORT_WRONG_METER,
-            config_flow.ABORT_RESTART_NEEDED,
-            config_flow.ABORT_CANNOT_MIGRATE,
+            config_flow.AbortReason.WRONG_METER,
+            config_flow.AbortReason.RESTART_NEEDED,
+            config_flow.AbortReason.CANNOT_MIGRATE,
             # The reason of Home Assistant when an entry is reconfigured
             "reconfigure_successful",
         )

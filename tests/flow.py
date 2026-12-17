@@ -13,9 +13,9 @@ from unittest.mock import MagicMock, patch
 from han.common import MeterMessageBase
 import probatio
 
-from custom_components.amshan import ConnectionType, MeterInfo
+from custom_components.amshan import MeterInfo
 from custom_components.amshan.config_flow import ConfigFlowValidation, Phase
-from custom_components.amshan.const import CONF_MQTT_TOPICS
+from custom_components.amshan.const import CONF_MQTT_TOPICS, ConnectionType
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section

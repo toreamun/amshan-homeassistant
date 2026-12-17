@@ -9,8 +9,7 @@ from han.meter_connection import SmartMeterMessageProtocol
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 
-from custom_components.amshan import ConnectionType
-from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from custom_components.amshan.const import CONF_METER_INFO, DOMAIN, ConnectionType
 from custom_components.amshan.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.core import HomeAssistant
 

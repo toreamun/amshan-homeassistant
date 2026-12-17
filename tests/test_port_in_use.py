@@ -6,8 +6,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan import ConnectionType
-from custom_components.amshan.const import DOMAIN
+from custom_components.amshan.const import DOMAIN, ConnectionType
 from homeassistant.components.usb import SerialDevice
 from homeassistant.components.usb.consumers import async_get_serial_port_consumers
 from homeassistant.config_entries import ConfigEntryState
