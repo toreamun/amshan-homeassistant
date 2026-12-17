@@ -104,8 +104,9 @@ rules:
   entity-disabled-by-default:
     status: todo
     comment: >-
-      The reactive power of each phase is disabled by default, and the live
-      energy when it is not needed. The diagnostic sensors are enabled.
+      The reactive power of each phase is disabled by default, the live energy
+      when it is not needed, and values that a meter always sends as 0. The
+      diagnostic sensors are enabled.
   entity-translations: done
   exception-translations:
     status: todo
