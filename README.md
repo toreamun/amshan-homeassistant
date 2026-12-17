@@ -75,6 +75,12 @@ Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS 
 
 Sensorene blir utilgjengelige når det ikke har kommet data som kan leses fra måleren på en stund: seks ganger den lengste vanlige tiden mellom meldingene, men minst 30 sekunder og høyst 10 minutter. Til den vanlige tiden er kjent, er det 60 sekunder. De blir tilgjengelige igjen fra neste melding som kan leses. En nettverkstilkobling lukkes og åpnes på nytt hvis det ikke kommer noe i det hele tatt.
 
+## Spenning på fase L2 for noen Kaifa-målere
+
+Kaifa-målerne MA304H3E og MA304T3 er laget for IT-nett og måler ikke spenningen på fase L2. MA304T3 måler heller ikke strømmen på L2. De sender alltid 0 for disse verdiene, og det betyr ikke at det er feil på fasen.
+
+Sensorene for disse verdiene er deaktivert når måleren legges til. Har du dem fra en eldre versjon, får du én gang spørsmål under Innstillinger → System → Reparasjoner om du vil deaktivere eller beholde dem. Historikken beholdes, og sensorene kan aktiveres igjen i innstillingene for entiteten.
+
 ## Fjerne integrasjonen
 
 1. Åpne Innstillinger → Enheter og tjenester → AMS HAN meter, og velg «Slett» i menyen (⋮) til oppføringen. Enheten og sensorene fjernes sammen med den. Gjør dette for hver måler.

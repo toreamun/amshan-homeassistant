@@ -76,6 +76,12 @@ The options of the integration (Settings → Devices & services → AMS HAN mete
 
 The sensors become unavailable when no readable data has come from the meter for a while: six times the longest usual time between the messages, but at least 30 seconds and at most 10 minutes. Until the usual time is known, it is 60 seconds. They are available again from the next message that can be read. A network connection is closed and opened again if nothing at all comes.
 
+## Voltage of phase L2 for some Kaifa meters
+
+The Kaifa meters MA304H3E and MA304T3 are made for IT networks, and do not measure the voltage of phase L2. MA304T3 does not measure the current of L2 either. They always send 0 for these values, and that does not mean that there is a fault on the phase.
+
+The sensors of these values are disabled when the meter is added. If you have them from an older version, you are asked once, under Settings → System → Repairs, whether to disable or keep them. The history is kept, and the sensors can be enabled again in the entity settings.
+
 ## Remove the integration
 
 1. Open Settings → Devices & services → AMS HAN meter, and choose "Delete" in the menu (⋮) of the entry. The device and the sensors are removed with it. Do this for each meter.
