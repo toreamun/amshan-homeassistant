@@ -2062,7 +2062,8 @@ def test_every_error_of_the_config_flow_has_a_text() -> None:
         value
         for name, value in vars(config_flow).items()
         if name.startswith("VALIDATION_ERROR_")
-        and name not in ("VALIDATION_ERROR_BASE", "VALIDATION_ERROR_VOLUPTUOUS_BASE")
+        and name
+        not in ("VALIDATION_ERROR_BASE", "VALIDATION_ERROR_INVALID_FIELD_PREFIX")
     }
     assert len(errors) > 10
 

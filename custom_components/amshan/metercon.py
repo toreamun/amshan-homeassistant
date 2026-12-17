@@ -1,4 +1,4 @@
-"""Meter connection module."""
+"""The connection to the meter, and the messages that come on MQTT."""
 
 import json
 import logging
@@ -446,14 +446,14 @@ def _try_read_meter_message(payload: bytes) -> han_type.MeterMessageBase | None:
     )
 
     # Reader expects flag sequence in start and end.
-    flag_seqeuence = hdlc.HdlcFrameReader.FLAG_SEQUENCE.to_bytes(1, byteorder="big")
-    if not payload.startswith(flag_seqeuence):
-        frame_reader.read(flag_seqeuence)
+    flag_sequence = hdlc.HdlcFrameReader.FLAG_SEQUENCE.to_bytes(1, byteorder="big")
+    if not payload.startswith(flag_sequence):
+        frame_reader.read(flag_sequence)
 
     frames = frame_reader.read(payload)
     if len(frames) == 0:
         # add flag sequence to the end
-        frames = frame_reader.read(flag_seqeuence)
+        frames = frame_reader.read(flag_sequence)
 
     if len(frames) > 0:
         return frames[0]
