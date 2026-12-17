@@ -5,6 +5,7 @@ do not measure all values of phase L2. Their list has a place for the values, so
 sent, which looks like a dead phase.
 """
 
+import re
 from typing import TYPE_CHECKING
 
 from han import obis_map
@@ -31,6 +32,8 @@ ALWAYS_ZERO_BY_KAIFA_TYPE = {
     "MA304H3E": frozenset({obis_map.FIELD_VOLTAGE_L2}),
     "MA304T3": frozenset({obis_map.FIELD_VOLTAGE_L2, obis_map.FIELD_CURRENT_L2}),
 }
+
+MARKDOWN_CHARACTERS = re.compile(r"[\\`*_\[\]<>~&]")
 
 
 def always_zero_measures(meter_info: MeterInfo) -> frozenset[str]:
@@ -72,7 +75,12 @@ def describe_enabled(sensors: Iterable[er.RegistryEntry]) -> str:
 
 def _describe(sensor: er.RegistryEntry) -> str:
     name = sensor.name or sensor.original_name
-    return f"{name} ({sensor.entity_id})" if name else sensor.entity_id
+    if not name:
+        return sensor.entity_id
+
+    # The user can have given any name, and the question is shown as Markdown
+    name_as_written = MARKDOWN_CHARACTERS.sub(r"\\\g<0>", name)
+    return f"{name_as_written} ({sensor.entity_id})"
 
 
 @callback

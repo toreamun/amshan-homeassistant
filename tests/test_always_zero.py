@@ -10,6 +10,7 @@ from custom_components.amshan import MeterInfo
 from custom_components.amshan.always_zero import (
     ALWAYS_ZERO_BY_KAIFA_TYPE,
     always_zero_measures,
+    describe_enabled,
 )
 from custom_components.amshan.const import CONF_ALWAYS_ZERO_HANDLED, DOMAIN
 from homeassistant.components.repairs import (
@@ -325,3 +326,33 @@ async def test_question_shows_the_name_the_user_gave(hass: HomeAssistant) -> Non
     er.async_get(hass).async_update_entity(VOLTAGE_L2, name="My voltage")
 
     await _async_open_question(hass, f"My voltage ({VOLTAGE_L2})")
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("**Main** meter", r"\*\*Main\*\* meter"),
+        ("_L2_ [V](x) `a`", r"\_L2\_ \[V\](x) \`a\`"),
+        ("<b>L2</b> ~~V~~", r"\<b\>L2\</b\> \~\~V\~\~"),
+        (r"L2 \* &amp;", r"L2 \\\* \&amp;"),
+    ],
+)
+async def test_question_shows_a_name_as_it_is_written(
+    hass: HomeAssistant, name: str, shown: str
+) -> None:
+    """The question is Markdown, where such a name would be bold text or a link."""
+    await _async_load_with_sensor(hass)
+    er.async_get(hass).async_update_entity(VOLTAGE_L2, name=name)
+
+    await _async_open_question(hass, f"{shown} ({VOLTAGE_L2})")
+
+
+async def test_sensor_without_a_name_is_shown_by_its_entity_id(
+    hass: HomeAssistant,
+) -> None:
+    """A sensor gets its name in the registry when it is added."""
+    sensor = er.async_get(hass).async_get_or_create("sensor", DOMAIN, UNIQUE_ID)
+    assert sensor.name is None
+    assert sensor.original_name is None
+
+    assert describe_enabled([sensor]) == sensor.entity_id
