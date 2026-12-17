@@ -178,6 +178,24 @@ async def test_messages_from_another_meter_are_counted(
     assert reading["last_used"] is None
 
 
+async def test_message_that_the_sensors_are_not_updated_from_is_not_used(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """The sensors become unavailable then, so the diagnostics must not look fine."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+
+    with patch(
+        "custom_components.amshan.sensor.MeterMeasureProcessor._update_entities",
+        side_effect=ValueError,
+    ):
+        await server.async_send(hass, KAIFA_LONG)
+
+    reading = await _async_reading(hass, entry)
+    assert reading["valid_messages"] == 1
+    assert reading["last_used"] is None
+
+
 @pytest.mark.usefixtures("mqtt_mock")
 async def test_counts_of_mqtt(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
