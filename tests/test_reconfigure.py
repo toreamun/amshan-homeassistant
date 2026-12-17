@@ -1700,6 +1700,21 @@ async def test_meter_info_that_is_read_replaces_the_stored(hass: HomeAssistant) 
     assert entry.data[CONF_METER_INFO] == KAIFA_METER_INFO
 
 
+async def test_port_that_the_user_clears_is_refused(hass: HomeAssistant) -> None:
+    """The form does not require it, so it is checked when the form is sent."""
+    entry = await _async_set_up(hass, _entry())
+    before = dict(entry.data)
+
+    result = await _async_reconfigure(hass, entry, {CONF_TCP_HOST: "192.0.2.99"})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_TCP_PORT: "voluptuous_port"}
+    assert _suggested(result, CONF_TCP_HOST) == "192.0.2.99"
+    assert _suggested(result, CONF_TCP_PORT) is None
+    assert entry.data == before
+    assert entry.state is ConfigEntryState.LOADED
+
+
 async def test_form_keeps_what_was_entered_when_the_reading_fails(
     hass: HomeAssistant,
 ) -> None:
