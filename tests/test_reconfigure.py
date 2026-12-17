@@ -17,6 +17,7 @@ from pytest_homeassistant.typing import MqttMockHAClient
 from custom_components.amshan.__init__ import ConnectionType
 from custom_components.amshan.config_flow import _READING_LOCKS, _form_input
 from custom_components.amshan.const import (
+    CONF_ALWAYS_ZERO_HANDLED,
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
@@ -287,6 +288,23 @@ async def test_new_address_keeps_the_entry_and_its_entities(
         for e in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
     }
     assert after == before
+
+
+async def test_answer_about_sensors_that_are_always_zero_is_kept(
+    hass: HomeAssistant,
+) -> None:
+    """Otherwise a user who keeps the sensors would be asked again."""
+    data = {
+        **tcp_data(),
+        CONF_METER_INFO: KAIFA_METER_INFO,
+        CONF_ALWAYS_ZERO_HANDLED: True,
+    }
+    entry = await _async_set_up(hass, _entry(data=data))
+
+    _assert_reconfigured(await _async_reconfigure(hass, entry, NEW_ADDRESS))
+
+    assert entry.data[CONF_CONNECTION_CONFIG] == NEW_ADDRESS
+    assert entry.data[CONF_ALWAYS_ZERO_HANDLED] is True
 
 
 @pytest.mark.parametrize(

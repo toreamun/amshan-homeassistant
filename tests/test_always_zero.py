@@ -10,7 +10,7 @@ from custom_components.amshan import MeterInfo
 from custom_components.amshan.always_zero import (
     ALWAYS_ZERO_BY_KAIFA_TYPE,
     always_zero_measures,
-    describe_enabled,
+    describe,
 )
 from custom_components.amshan.const import CONF_ALWAYS_ZERO_HANDLED, DOMAIN
 from homeassistant.components.repairs import (
@@ -18,7 +18,7 @@ from homeassistant.components.repairs import (
     RepairsFlowManager,
     repairs_flow_manager,
 )
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import (
@@ -99,6 +99,20 @@ async def _async_answer(
     manager, flow_id = await _async_open_question(hass, sensors)
     result = await manager.async_configure(flow_id, {"next_step_id": answer})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+
+async def _async_disable_device(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    """Disable the device of the meter as the user does, and return its id."""
+    devices = dr.async_get(hass)
+    [device] = dr.async_entries_for_config_entry(devices, entry.entry_id)
+    devices.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
+    await hass.async_block_till_done()
+    return device.id
+
+
+async def _async_enable_device(hass: HomeAssistant, device_id: str) -> None:
+    dr.async_get(hass).async_update_device(device_id, disabled_by=None)
     await hass.async_block_till_done()
 
 
@@ -271,11 +285,8 @@ async def test_sensor_of_a_disabled_device_is_asked_about_later(
 ) -> None:
     """It comes back with the device, so nothing is settled."""
     entry = await _async_load_with_sensor(hass)
-    devices = dr.async_get(hass)
-    [device] = dr.async_entries_for_config_entry(devices, entry.entry_id)
 
-    devices.async_update_device(device.id, disabled_by=dr.DeviceEntryDisabler.USER)
-    await hass.async_block_till_done()
+    device_id = await _async_disable_device(hass, entry)
     registered = er.async_get(hass).async_get(VOLTAGE_L2)
     assert registered.disabled_by is er.RegistryEntryDisabler.DEVICE
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -283,11 +294,89 @@ async def test_sensor_of_a_disabled_device_is_asked_about_later(
     assert not _issues(hass)
     assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
 
-    devices.async_update_device(device.id, disabled_by=None)
-    await hass.async_block_till_done()
+    await _async_enable_device(hass, device_id)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
     assert len(_issues(hass)) == 1
+
+
+async def test_sensor_of_a_disabled_and_deleted_entry_is_asked_about(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant restores it as enabled, as it was disabled only with the entry."""
+    entry = await _async_load_with_sensor(hass)
+    assert await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    registered = er.async_get(hass).async_get(VOLTAGE_L2)
+    assert registered.disabled_by is er.RegistryEntryDisabler.CONFIG_ENTRY
+    assert await hass.config_entries.async_remove(entry.entry_id)
+
+    entry = await _async_load(hass)
+    assert not er.async_get(hass).async_get(VOLTAGE_L2).disabled
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert len(_issues(hass)) == 1
+
+
+async def test_sensor_of_a_disabled_and_deleted_device_is_asked_about(
+    hass: HomeAssistant,
+) -> None:
+    """Home Assistant restores it with the device, which the user can enable."""
+    entry = await _async_load_with_sensor(hass)
+    device_id = await _async_disable_device(hass, entry)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+
+    entry = await _async_load(hass)
+    registered = er.async_get(hass).async_get(VOLTAGE_L2)
+    assert registered.disabled_by is er.RegistryEntryDisabler.DEVICE
+    await _async_enable_device(hass, device_id)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await async_receive(hass, entry, KAIFA_LONG)
+
+    assert len(_issues(hass)) == 1
+
+
+@pytest.mark.parametrize("is_open", [True, False])
+async def test_sensor_is_disabled_when_its_device_is_disabled_while_asked(
+    hass: HomeAssistant, *, is_open: bool
+) -> None:
+    """The answer holds also after the user enables the device again."""
+    entry = await _async_load_with_sensor(hass)
+    if is_open:
+        manager, flow_id = await _async_open_question(hass)
+        device_id = await _async_disable_device(hass, entry)
+        await manager.async_configure(flow_id, {"next_step_id": "disable"})
+    else:
+        device_id = await _async_disable_device(hass, entry)
+        await _async_answer(hass, "disable")
+
+    await _async_enable_device(hass, device_id)
+
+    registered = er.async_get(hass).async_get(VOLTAGE_L2)
+    assert registered.disabled_by is er.RegistryEntryDisabler.USER
+
+
+async def test_nothing_is_asked_when_the_user_has_disabled_the_sensor(
+    hass: HomeAssistant,
+) -> None:
+    """The question would have no sensors, so it ends when it is opened."""
+    entry = await _async_load_with_sensor(hass)
+    [issue] = _issues(hass)
+    er.async_get(hass).async_update_entity(
+        VOLTAGE_L2, disabled_by=er.RegistryEntryDisabler.USER
+    )
+
+    assert await async_setup_component(hass, REPAIRS_DOMAIN, {})
+    result = await repairs_flow_manager(hass).async_init(
+        DOMAIN, context={"issue_id": issue.issue_id}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert not _issues(hass)
+    assert entry.data[CONF_ALWAYS_ZERO_HANDLED] is True
 
 
 async def test_two_sensors_in_one_question(hass: HomeAssistant) -> None:
@@ -355,4 +444,4 @@ async def test_sensor_without_a_name_is_shown_by_its_entity_id(
     assert sensor.name is None
     assert sensor.original_name is None
 
-    assert describe_enabled([sensor]) == sensor.entity_id
+    assert describe([sensor]) == sensor.entity_id

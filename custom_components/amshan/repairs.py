@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING, cast
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.helpers import entity_registry as er
 
-from .always_zero import async_set_handled, describe_enabled, registered_sensors
+from .always_zero import (
+    NOT_DISABLED_BY_ITSELF,
+    async_set_handled,
+    describe,
+    registered_sensors,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -24,13 +29,17 @@ class AlwaysZeroFlow(RepairsFlow):
         self,
         user_input: dict[str, str] | None = None,  # noqa: ARG002
     ) -> RepairsFlowResult:
-        """Show the two answers."""
+        """Show the two answers, if there still is a sensor to disable."""
+        sensors = self._sensors_to_disable()
+        if not sensors:
+            return self._finish()
+
         return self.async_show_menu(
             step_id="init",
             menu_options=["disable", "keep"],
             description_placeholders={
                 "meter": self._meter,
-                "sensors": describe_enabled(self._sensors()),
+                "sensors": describe(sensors),
             },
         )
 
@@ -40,11 +49,10 @@ class AlwaysZeroFlow(RepairsFlow):
     ) -> RepairsFlowResult:
         """Disable the sensors. Their history is kept."""
         registry = er.async_get(self.hass)
-        for sensor in self._sensors():
-            if not sensor.disabled:
-                registry.async_update_entity(
-                    sensor.entity_id, disabled_by=er.RegistryEntryDisabler.USER
-                )
+        for sensor in self._sensors_to_disable():
+            registry.async_update_entity(
+                sensor.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+            )
         return self._finish()
 
     async def async_step_keep(
@@ -54,9 +62,13 @@ class AlwaysZeroFlow(RepairsFlow):
         """Leave the sensors as they are."""
         return self._finish()
 
-    def _sensors(self) -> list[er.RegistryEntry]:
+    def _sensors_to_disable(self) -> list[er.RegistryEntry]:
         """Return the sensors as they are now; they can be renamed at any time."""
-        return registered_sensors(self.hass, self._entry_id, self._measures)
+        return [
+            sensor
+            for sensor in registered_sensors(self.hass, self._entry_id, self._measures)
+            if sensor.disabled_by in NOT_DISABLED_BY_ITSELF
+        ]
 
     def _finish(self) -> RepairsFlowResult:
         """Remember the answer. Home Assistant deletes the issue."""
