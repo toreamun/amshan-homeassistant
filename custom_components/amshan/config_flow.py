@@ -77,12 +77,12 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # max number of frames to search for needed meter information
-# Some meters sends 3 frames containing minimal of data between larger frames. Skip.
-# Some frames may be abortet correctly. Add some for that.
+# Some meters send 3 frames with little data between the larger frames. Skip them.
+# Some frames may be aborted. Add some for those.
 # A max count of 4 should be the normal situation, but a little more is more robust.
 MAX_FRAME_SEARCH_COUNT = 6
 
-# Kamstrup sends data frame every 10 sec. Aidon every 2.5 sec. Kaifa evry 2 sec.
+# Kamstrup sends a frame every 10 s, Aidon every 2.5 s and Kaifa every 2 s.
 MAX_FRAME_WAIT_TIME = 12.0
 # Opening the connection, before waiting for frames. Also a serial port, which
 # serialx opens without blocking the event loop.
@@ -282,7 +282,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         """Initialize AmsHanConfigFlow class."""
-        # Shown in the form
+        # Shown in the form. A form sent clears it. A form request, the task that
+        # reads the meter and the progress step write it, so one that has awaited
+        # adds to it instead of replacing what another wrote meanwhile.
         self._errors: dict[str, str] = {}
 
         # What was entered in the form, shown again if reading the meter fails
@@ -357,7 +359,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # The type of the entry first, as a menu has no selected choice
         connection = _entry_connection(entry)
-        own_type = connection[0] if connection else None
+        own_type = connection.type if connection else None
         steps = sorted(_FORM_STEPS, key=lambda form_type: form_type != own_type)
         return self.async_show_menu(
             step_id="reconfigure",
@@ -432,7 +434,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._entered is not None or not self._is_reconfigure():
             return self._entered
         connection = _entry_connection(self._get_reconfigure_entry())
-        if connection is None or connection[0] != form_type:
+        if connection is None or connection.type != form_type:
             return None
         return _form_input(*connection)
 
@@ -452,10 +454,14 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # Checked first, as finding the entries on the connection needs valid input
         self._errors = input_errors(connection_type, config)
-        if not self._errors and (
-            result := await self._async_check_connection(connection_type, config)
-        ):
-            return result
+        if not self._errors:
+            if connection_type == ConnectionType.SERIAL:
+                # Compared with the entries, and stored, as its link by id
+                config[CONF_SERIAL_PORT] = await self._async_port_by_id(
+                    config[CONF_SERIAL_PORT]
+                )
+            if result := await self._async_check_connection(connection_type, config):
+                return result
 
         if self._errors:
             if form_type != connection_type:
@@ -470,14 +476,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Check the connection without connecting, and note the errors.
 
         Return an abort, or the entry loaded again if it has the connection already.
-        Otherwise return None, with the errors in self._errors. The serial port in
-        config is changed to its link by id.
+        Otherwise return None, with the errors in self._errors.
         """
-        if connection_type == ConnectionType.SERIAL:
-            config[CONF_SERIAL_PORT] = await self._async_port_by_id(
-                config[CONF_SERIAL_PORT]
-            )
-
         if self._is_reconfigure():
             self._raise_if_closed()
             entry = self._get_reconfigure_entry()
@@ -794,8 +794,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # A title of the user is kept. An entry of an older version may have no meter
         # stored, and a title made from the meter that is read now.
         title = entry.title
-        old = _entry_connection(entry)
-        if old and title in (_entry_title(stored, old[0]), _entry_title(meter, old[0])):
+        if (old := _entry_connection(entry)) and title in (
+            _entry_title(stored, old.type),
+            _entry_title(meter, old.type),
+        ):
             title = _entry_title(meter, connection_type)
 
         result = self.async_update_reload_and_abort(
@@ -830,7 +832,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # A serial port is locked by the entry, and ser2net takes one client by
             # default. Also another address than that of the entry can lead to the
             # same server or port. Any number can subscribe to a topic.
-            if ConnectionType.MQTT in (connection_type, own[0] if own else None):
+            if ConnectionType.MQTT in (connection_type, own.type if own else None):
                 return
 
             # A setup or unload that goes on ends first
@@ -869,16 +871,6 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._removed:
             raise UnknownFlow
 
-    def _refuse_not_loadable(
-        self, entry: config_entries.ConfigEntry
-    ) -> ConfigFlowResult | None:
-        """Abort if the entry cannot be loaded, whatever connection it gets."""
-        if entry.state is config_entries.ConfigEntryState.MIGRATION_ERROR:
-            return self._abort_for(AbortReason.CANNOT_MIGRATE, entry)
-        if entry.state is config_entries.ConfigEntryState.FAILED_UNLOAD:
-            return self._abort_for(AbortReason.RESTART_NEEDED, entry)
-        return None
-
     @callback
     def _end_reading(self) -> None:
         """Let another flow read the meter, and load the entry if it was unloaded.
@@ -887,6 +879,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         is not loaded if it is loaded by another or deleted since, or if Home
         Assistant stops. Home Assistant does not load an entry that is disabled.
         """
+        # A setup reads without holding anything, and gets here too
         self._reading_holders = max(self._reading_holders - 1, 0)
         if self._reading_holders:
             return
@@ -903,6 +896,16 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             and not self.hass.is_stopping
         ):
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    def _refuse_not_loadable(
+        self, entry: config_entries.ConfigEntry
+    ) -> ConfigFlowResult | None:
+        """Abort if the entry cannot be loaded, whatever connection it gets."""
+        if entry.state is config_entries.ConfigEntryState.MIGRATION_ERROR:
+            return self._abort_for(AbortReason.CANNOT_MIGRATE, entry)
+        if entry.state is config_entries.ConfigEntryState.FAILED_UNLOAD:
+            return self._abort_for(AbortReason.RESTART_NEEDED, entry)
+        return None
 
     async def _async_port_by_id(self, port: str) -> str:
         """Return the by-id link of a device file, as /dev/ttyUSB0 may change.
@@ -1037,9 +1040,14 @@ def _by_device_file(key: object, device_files: dict[str, str]) -> object:
     return key if port is None else (ConnectionType.SERIAL, device_files[port])
 
 
-def _entry_connection(
-    entry: config_entries.ConfigEntry,
-) -> tuple[ConnectionType, dict[str, Any]] | None:
+class _Connection(NamedTuple):
+    """The connection of an entry."""
+
+    type: ConnectionType
+    config: dict[str, Any]
+
+
+def _entry_connection(entry: config_entries.ConfigEntry) -> _Connection | None:
     """Return the connection type and config of an entry, or None if unreadable."""
     try:
         connection_type = ConnectionType(entry.data[CONF_CONNECTION_TYPE])
@@ -1054,7 +1062,7 @@ def _entry_connection(
             type(ex).__name__,
         )
         return None
-    return connection_type, config
+    return _Connection(connection_type, config)
 
 
 def _entry_connection_key(entry: config_entries.ConfigEntry) -> object:
@@ -1631,11 +1639,8 @@ class MeterReader:
     async def _async_try_get_message(
         self,
         measure_queue: asyncio.Queue[han_type.MeterMessageBase],
-        wait: float | None = None,
+        wait: float,
     ) -> han_type.MeterMessageBase | None:
-        # Read here, not as the default value, so that tests can patch it
-        if wait is None:
-            wait = MAX_FRAME_WAIT_TIME
         # Catch the TimeoutError outside the timeout block: inside it the timeout is
         # still a CancelledError, and catching that would also swallow a real
         # cancellation of the flow.
