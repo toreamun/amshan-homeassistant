@@ -13,7 +13,6 @@ from unittest.mock import MagicMock, patch
 from han.common import MeterMessageBase
 import probatio
 
-from custom_components.amshan import MeterInfo
 from custom_components.amshan.config_flow import (
     _READING_LOCKS,
     ERROR_BASE,
@@ -29,6 +28,7 @@ from custom_components.amshan.const import (
     CONF_TCP_HOST,
     ConnectionType,
 )
+from custom_components.amshan.meter_info import MeterInfo
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section

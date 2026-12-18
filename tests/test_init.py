@@ -23,7 +23,7 @@ from custom_components.amshan.const import (
     CONF_SERIAL_PORT,
     DOMAIN,
 )
-from custom_components.amshan.metercon import async_setup_meter_mqtt_subscriptions
+from custom_components.amshan.meter_mqtt import async_setup_meter_mqtt_subscriptions
 from custom_components.amshan.reading_counts import ReadingCounts
 from custom_components.amshan.sensor import MeterMeasureProcessor
 import homeassistant

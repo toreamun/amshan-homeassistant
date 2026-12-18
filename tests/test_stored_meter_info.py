@@ -6,12 +6,12 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan import MeterInfo, stored_meter_info
 from custom_components.amshan.const import (
     CONF_ALWAYS_ZERO_HANDLED,
     CONF_METER_INFO,
     DOMAIN,
 )
+from custom_components.amshan.meter_info import MeterInfo, stored_meter_info
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er

@@ -21,12 +21,12 @@ from pytest_homeassistant.common import (
 )
 from syrupy.assertion import SnapshotAssertion
 
-from custom_components.amshan import MeterInfo
 from custom_components.amshan.const import (
     CONF_METER_INFO,
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
+from custom_components.amshan.meter_info import MeterInfo
 from custom_components.amshan.sensor import (
     PARALLEL_UPDATES,
     SENSOR_TYPES,

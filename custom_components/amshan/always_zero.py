@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
-    from . import MeterInfo
+    from .meter_info import MeterInfo
 
 # The list version of the specification that says which values are always 0
 KAIFA_LIST_VERSION = "KFM_001"

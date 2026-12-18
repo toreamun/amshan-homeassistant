@@ -27,11 +27,9 @@ from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.network import is_host_valid, is_ip_address
 
 from . import (
-    MeterInfo,
     is_live_energy_interval,
     is_scale_factor,
     live_energy_interval,
-    stored_meter_info,
     with_serial_device,
 )
 from .const import (
@@ -59,13 +57,13 @@ from .const import (
 )
 from .counting_reader import CountingReader
 from .markdown import markdown_code, markdown_text
+from .meter_info import MeterInfo, stored_meter_info
+from .meter_mqtt import get_meter_messages, mqtt_topics
 from .metercon import (
     TCP_SERIAL_URL_SCHEMES,
     get_connection_factory,
-    get_meter_messages,
     is_network_connection,
     is_raw_tcp_serial,
-    mqtt_topics,
     redact_serial_port,
 )
 from .serial_settings import LineSettings, async_find_settings, settings_to_try
@@ -689,10 +687,12 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         stored = _entry_meter_info(entry)
 
-        # The meter id of P1 can be that of a device on the M-Bus of the meter, such
-        # as a gas meter, which can be replaced or removed. The id of the electricity
-        # meter itself is its type, as the sensors also compare P1 by.
-        by_type = self._is_p1 and stored.type and meter_info.type
+        # P1 is compared by the electricity meter, as the sensors also do, when both
+        # have its id
+        another_p1 = (
+            meter_info.is_another_electricity_meter(stored) if self._is_p1 else None
+        )
+        by_type = another_p1 is not None
 
         if entry.unique_id and not meter_info.unique_id and not by_type:
             self._set_error_for(FormError.NO_METER_ID, entry)
@@ -718,12 +718,12 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ):
             return self._abort_for(AbortReason.ALREADY_CONFIGURED, other)
 
-        if by_type:
-            is_another = meter_info.type != stored.type
+        if another_p1 is not None:
+            is_another = another_p1
         elif entry.unique_id:
             is_another = meter_info.unique_id != entry.unique_id
         else:
-            is_another = _is_another_meter(stored, meter_info)
+            is_another = stored.differs_from(meter_info)
         if is_another:
             meter = " ".join(filter(None, [meter_info.name, meter_info.meter_id]))
             return self.async_abort(
@@ -786,10 +786,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if meter_info:
             # A short list leaves out what a long list told before
             read = {k: v for k, v in meter_info.as_dict().items() if v is not None}
-            if self._is_p1 and stored.meter_id:
-                # The unique ids of the entities are made with the first one
-                read["meter_id"] = stored.meter_id
             meter = MeterInfo.from_dict({**stored.as_dict(), **read})
+            if self._is_p1:
+                meter = meter.with_stored_p1_meter_id(stored)
             data[CONF_METER_INFO] = meter.as_dict()
 
         # A title of the user is kept. An entry of an older version may have no meter
@@ -1202,24 +1201,6 @@ def _entry_title(meter_info: MeterInfo, connection_type: ConnectionType) -> str:
 def _entry_meter_info(entry: config_entries.ConfigEntry) -> MeterInfo:
     """Return the meter stored in an entry, with no values if none is stored."""
     return stored_meter_info(entry) or MeterInfo.from_dict({})
-
-
-def _is_another_meter(stored: MeterInfo, read: MeterInfo) -> bool:
-    """Return whether what is known of the meters tells that they differ.
-
-    A value only one of them has tells nothing, as a short list leaves out the type
-    and the meter id.
-    """
-    return any(
-        old and new and old != new
-        for old, new in (
-            (stored.manufacturer, read.manufacturer),
-            (stored.manufacturer_id, read.manufacturer_id),
-            (stored.type, read.type),
-            (stored.type_id, read.type_id),
-            (stored.meter_id, read.meter_id),
-        )
-    )
 
 
 def _plain_socket_url_address(port: str) -> tuple[str, int] | None:

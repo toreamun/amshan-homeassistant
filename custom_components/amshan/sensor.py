@@ -8,7 +8,7 @@ write at an interval.
 """
 
 import asyncio
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import datetime as dt
 import logging
 import math
@@ -46,16 +46,15 @@ from homeassistant.util.signal_type import SignalTypeFormat
 from . import (
     AmsHanConfigEntry,
     MeasureData,
-    MeterInfo,
     StopMessage,
     is_scale_factor,
     live_energy_interval,
     log_task_error,
-    stored_meter_info,
 )
 from .always_zero import always_zero_measures, async_ask_about_sensors
 from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
 from .live_energy import MAX_GAP, LiveEnergyEstimator
+from .meter_info import MeterInfo, stored_meter_info
 from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
@@ -1177,11 +1176,8 @@ class MeterMeasureProcessor:
             return False
 
         if is_p1:
-            # Only when both are there, and without the lists after it
-            meter_id = measure_data.get(obis_map.FIELD_METER_TYPE)
-            if not stored.type or not meter_id:
-                return False
-            is_another = meter_id != stored.type
+            read = MeterInfo.from_measure_data(measure_data)
+            is_another = bool(read.is_another_electricity_meter(stored))
         else:
             if not stored.meter_id:
                 return False
@@ -1359,9 +1355,8 @@ class MeterSensors:
         that has since been replaced, and the unique ids are made with it.
         """
         meter_info = MeterInfo.from_measure_data(measure_data)
-        stored = self._stored_meter_info
-        if self._is_p1 and stored and stored.meter_id:
-            return replace(meter_info, meter_id=stored.meter_id)
+        if self._is_p1:
+            return meter_info.with_stored_p1_meter_id(self._stored_meter_info)
         return meter_info
 
     def _create_entities(
