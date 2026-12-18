@@ -6,7 +6,6 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan import MeterInfo
 from custom_components.amshan.always_zero import (
     ALWAYS_ZERO_BY_KAIFA_TYPE,
     _is_to_be_restored,
@@ -14,6 +13,7 @@ from custom_components.amshan.always_zero import (
     describe,
 )
 from custom_components.amshan.const import CONF_ALWAYS_ZERO_HANDLED, DOMAIN
+from custom_components.amshan.meter_info import MeterInfo
 from homeassistant.components.repairs import (
     DOMAIN as REPAIRS_DOMAIN,
     RepairsFlowManager,

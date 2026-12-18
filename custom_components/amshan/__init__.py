@@ -2,8 +2,9 @@
 
 How a message gets from the meter to the sensors:
 
-- metercon: the connection to the meter, and how to take messages out of MQTT. A Tibber
-  Pulse packs several in one, which tibber_pulse unpacks.
+- metercon: the connection to the meter over a serial port or the network.
+- meter_mqtt: the messages that come on MQTT. A Tibber Pulse packs several in one,
+  which tibber_pulse unpacks.
 - AmsHanIntegration, here: the connection of one config entry, and the queue the
   connection puts the messages in.
 - sensor: takes the messages from the queue, decodes them with the library, and makes
@@ -21,6 +22,8 @@ The rest is around it:
   reading_counts and broken_messages have noted: how many messages came, and the
   last ones that could not be decoded.
 - always_zero and repairs: ask about sensors of values that the meter does not measure.
+- markdown: text for the frontend, which shows progress, aborts and repairs as
+  markdown.
 
 Words used in the code:
 
@@ -40,17 +43,16 @@ Words used in the code:
   other countries too. The library keys the serial number of the electricity meter as
   the meter type, and the meter id can be that of a gas meter connected to it.
 - entry: a config entry, one for each meter. The meter info stored in it says which
-  meter it is.
+  meter it is, and meter_info has the rules for when a reading is of another meter.
 """
 
 import asyncio
-from collections.abc import Mapping
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass
 import logging
 import math
 from typing import TYPE_CHECKING, Any, TypeGuard, cast, override
 
-from han import common as han_type, meter_connection, obis_map
+from han import common as han_type, meter_connection
 
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntry
 from homeassistant.const import CONF_DEVICE, Platform
@@ -61,27 +63,22 @@ from homeassistant.helpers.entity_platform import async_get_platforms
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
-    CONF_METER_INFO,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_SERIAL_PORT,
     CONFIG_VERSION,
-    DEFAULT_METER_NAME,
     DOMAIN,
     LIVE_ENERGY_INTERVAL_DEFAULT,
     LIVE_ENERGY_INTERVAL_MAX,
     LIVE_ENERGY_INTERVAL_MIN,
     ConnectionType,
 )
-from .metercon import (
-    async_setup_meter_mqtt_subscriptions,
-    is_network_connection,
-    redact_serial_port,
-    setup_meter_connection,
-)
+from .meter_info import stored_meter_info
+from .meter_mqtt import async_setup_meter_mqtt_subscriptions
+from .metercon import is_network_connection, redact_serial_port, setup_meter_connection
 from .reading_counts import ReadingCounts
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     import datetime as dt
 
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
@@ -359,91 +356,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: AmsHanConfigEntry) -> N
         match_context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
     ):
         hass.config_entries.flow.async_abort(flow["flow_id"])
-
-
-@dataclass
-class MeterInfo:
-    """Info about meter."""
-
-    manufacturer: str | None
-    manufacturer_id: str | None
-    type: str | None
-    type_id: str | None
-    list_version_id: str | None
-    meter_id: str | None
-
-    @property
-    def name(self) -> str:
-        """Return the manufacturer and type the meter sends.
-
-        The names are used, else the ids. A meter that sends neither gets
-        DEFAULT_METER_NAME.
-        """
-        parts = [
-            self.manufacturer or self.manufacturer_id,
-            self.type or self.type_id,
-        ]
-        return " ".join(part for part in parts if part) or DEFAULT_METER_NAME
-
-    @property
-    def unique_id(self) -> str | None:
-        """Meter unique id."""
-        if self.meter_id:
-            return f"{self.manufacturer}-{self.type}-{self.meter_id}".lower()
-        return None
-
-    def sensor_unique_id(self, measure: str, entry_id: str) -> str:
-        """Return the unique id of the sensor of a measure.
-
-        It must not change, as Home Assistant would make a new sensor without the
-        history. The entry id is used for a meter that does not send its meter id.
-        """
-        if self.meter_id:
-            return f"{self.manufacturer}-{self.meter_id}-{measure}"
-
-        # The set is written as in existing unique ids, such as "{'Aidon'}None"
-        manufacturer_set = {self.manufacturer_id or self.manufacturer}
-        return f"CEID-{entry_id}-{manufacturer_set}{self.type_id}-{measure}"
-
-    @classmethod
-    def from_measure_data(cls, measure_data: MeasureData) -> MeterInfo:
-        """Create MeterInfo from measure_data dictionary."""
-        return cls(
-            *[
-                _text(measure_data.get(key))
-                for key in [
-                    obis_map.FIELD_METER_MANUFACTURER,
-                    obis_map.FIELD_METER_MANUFACTURER_ID,
-                    obis_map.FIELD_METER_TYPE,
-                    obis_map.FIELD_METER_TYPE_ID,
-                    obis_map.FIELD_OBIS_LIST_VER_ID,
-                    obis_map.FIELD_METER_ID,
-                ]
-            ]
-        )
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> MeterInfo:
-        """Create MeterInfo from what as_dict gave, as stored in a config entry."""
-        return cls(**{field.name: _text(data.get(field.name)) for field in fields(cls)})
-
-    def as_dict(self) -> dict[str, str | None]:
-        """Return the meter info as a dictionary to store in a config entry."""
-        return asdict(self)
-
-
-def stored_meter_info(entry: ConfigEntry) -> MeterInfo | None:
-    """Return the meter info stored in the entry, or None for an older entry.
-
-    Versions before it was stored at setup store it with the first sensors.
-    """
-    stored = entry.data.get(CONF_METER_INFO)
-    return MeterInfo.from_dict(stored) if isinstance(stored, Mapping) else None
-
-
-def _text(value: object) -> str | None:
-    """Return a value that is text, and None for any other value."""
-    return value if isinstance(value, str) else None
 
 
 class StopMessage(han_type.MeterMessageBase):
