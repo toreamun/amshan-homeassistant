@@ -423,7 +423,7 @@ async def test_processing_loop_lets_a_cancel_through(
     hass: HomeAssistant, tcp_entry: MockConfigEntry
 ) -> None:
     """The loop processing the readings ends as cancelled when it is cancelled."""
-    processor = MeterMeasureProcessor(hass, tcp_entry, MagicMock(), asyncio.Queue())
+    processor = MeterMeasureProcessor(hass, tcp_entry, asyncio.Queue(), MagicMock())
     task = asyncio.create_task(processor.async_process_measures_loop())
     await asyncio.sleep(0)
 

@@ -205,6 +205,21 @@ async def test_short_frame_updates_existing_entities(
     assert hass.states.get("sensor.kaifa_voltage_l1").state == "234.2"
 
 
+async def test_a_measure_without_a_sensor_is_logged_once(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The time of the meter in each long list of a Kaifa has no sensor."""
+    caplog.set_level(logging.DEBUG, "custom_components.amshan.sensor")
+
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    ignored = [r.getMessage() for r in caplog.records if "unhandled" in r.getMessage()]
+    assert ignored == ["Ignore unhandled measure_id meter_datetime"]
+
+
 async def test_short_frame_alone_creates_no_entities(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,

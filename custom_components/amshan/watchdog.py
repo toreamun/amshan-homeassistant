@@ -78,7 +78,7 @@ class NoDataWatchdog:
         self._available = True
         self._intervals: deque[float] = deque(maxlen=KNOWN_INTERVALS)
         self._started = self._last_message = _now()
-        self._last_data: float | None = None
+        self._last_used: float | None = None
         self._last_drop: float | None = None
         self._last_try: float | None = None
         self._drop_pause = FIRST_DROP_PAUSE
@@ -108,8 +108,8 @@ class NoDataWatchdog:
         self._schedule()
 
     @callback
-    def data_received(self) -> None:
-        """Note a decoded message, after the sensors are updated from it.
+    def list_used(self) -> None:
+        """Note a list that is used, after the sensors are updated from it.
 
         Sensors not available keep the values of the message, and write them
         when told they are available again.
@@ -118,11 +118,11 @@ class NoDataWatchdog:
         # Also while unavailable, so that a source slower than the default timeout
         # is learned
         if (
-            self._last_data is not None
-            and MIN_INTERVAL <= now - self._last_data <= MAX_INTERVAL
+            self._last_used is not None
+            and MIN_INTERVAL <= now - self._last_used <= MAX_INTERVAL
         ):
-            self._intervals.append(now - self._last_data)
-        self._last_data = now
+            self._intervals.append(now - self._last_used)
+        self._last_used = now
         if not self._available:
             self._available = True
             _LOGGER.info("Data from the meter again, the sensors are available again")
@@ -132,7 +132,7 @@ class NoDataWatchdog:
     def _unavailable_at(self) -> float | None:
         if not self._available:
             return None
-        return (self._last_data or self._started) + self.timeout
+        return (self._last_used or self._started) + self.timeout
 
     def _drop_at(self) -> float:
         # After a try that found no open connection, also one after a drop whose
@@ -175,7 +175,7 @@ class NoDataWatchdog:
             self._available = False
             _LOGGER.info(
                 "No data from the meter for %d seconds, the sensors are unavailable",
-                now - (self._last_data or self._started),
+                now - (self._last_used or self._started),
             )
             self._availability_changed(False)  # noqa: FBT003
 

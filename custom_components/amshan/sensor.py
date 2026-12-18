@@ -58,7 +58,7 @@ from .meter_info import MeterInfo, stored_meter_info
 from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Sequence
 
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -436,11 +436,11 @@ async def async_setup_entry(
     """Start the loop that reads the meter and adds the sensors."""
     _LOGGER.debug("Sensor async_setup_entry starting")
 
-    processor: MeterMeasureProcessor = MeterMeasureProcessor(
+    processor = MeterMeasureProcessor(
         hass,
         config_entry,
-        async_add_entities,
         config_entry.runtime_data.integration.measure_queue,
+        MeterSensors(hass, config_entry, async_add_entities),
     )
 
     # Home Assistant cancels it when the entry is unloaded, and when it stops
@@ -512,11 +512,6 @@ class AmsHanEntity(SensorEntity):
             # the list version that earlier versions showed as firmware
             sw_version=None,
         )
-
-    @staticmethod
-    def is_measure_id_supported(measure_id: str) -> bool:
-        """Check if an entity can be created for measure id."""
-        return measure_id in SENSOR_TYPES
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -1016,15 +1011,15 @@ class MeterMeasureProcessor:
         self,
         hass: HomeAssistant,
         config_entry: AmsHanConfigEntry,
-        async_add_entities: AddConfigEntryEntitiesCallback,
         measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+        sensors: MeterSensors,
     ) -> None:
         """Initialize MeterMeasureProcessor class."""
         self._hass = hass
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
         self._config_entry = config_entry
-        self._sensors = MeterSensors(hass, config_entry, async_add_entities)
+        self._sensors = sensors
         self._counts = config_entry.runtime_data.integration.counts
         self._warned_about_another_meter = False
         self._last_meter_id_was_another = False
@@ -1033,7 +1028,7 @@ class MeterMeasureProcessor:
         self._kinds_of_error: set[tuple[object, ...]] = set()
         self._watchdog = NoDataWatchdog(
             hass,
-            self._availability_changed,
+            sensors.set_available,
             config_entry.runtime_data.integration.drop_connection,
         )
 
@@ -1066,9 +1061,10 @@ class MeterMeasureProcessor:
                 if self._is_from_another_meter(measure_data, is_p1=is_p1):
                     self._counts.ignored_from_another_meter()
                     continue
+                # The sensors first, so that those that become available write it
                 self._sensors.update(measure_data, is_p1=is_p1)
                 self._counts.used()
-                self._watchdog.data_received()
+                self._watchdog.list_used()
             # Only to log it, as the cancel is passed on
             except asyncio.CancelledError:
                 _LOGGER.debug("Processing loop cancelled")
@@ -1197,13 +1193,6 @@ class MeterMeasureProcessor:
             )
         return is_another
 
-    def _availability_changed(self, available: bool) -> None:  # noqa: FBT001
-        dispatcher.async_dispatcher_send(
-            self._hass,
-            SIGNAL_AVAILABILITY.format(self._config_entry.entry_id),
-            available,
-        )
-
 
 class MeterSensors:
     """The sensors of a meter, made from the first long list with their measure.
@@ -1243,8 +1232,8 @@ class MeterSensors:
         self._meter_info: MeterInfo | None = None
         self._stored_meter_info = stored_meter_info(config_entry)
 
-        # Of the list being handled, for _meter_info_of
-        self._is_p1 = False
+        # Measures of the lists that have no sensor, logged once
+        self._ignored_measures: set[str] = set()
 
     @property
     def stored_meter_info(self) -> MeterInfo | None:
@@ -1257,8 +1246,9 @@ class MeterSensors:
 
     def update(self, measure_data: MeasureData, *, is_p1: bool) -> None:
         """Add the sensors of new measures in a list, and send it to all sensors."""
-        self._is_p1 = is_p1
-        self._ensure_entities_are_created(measure_data)
+        # A short list has too little to make unique ids from, and no voltage
+        if obis_map.FIELD_VOLTAGE_L1 in measure_data:
+            self._add_sensors_of_long_list(measure_data, is_p1=is_p1)
 
         if self._known_measures:
             dispatcher.async_dispatcher_send(
@@ -1267,27 +1257,51 @@ class MeterSensors:
                 measure_data,
             )
 
-    def _ensure_entities_are_created(self, measure_data: MeasureData) -> None:
-        # A Norwegian short list does not have enough data to register
-        # entities with unique_id. Check for voltage to detect if this
-        # is not a short list
-        if obis_map.FIELD_VOLTAGE_L1 in measure_data:
-            missing_measures = measure_data.keys() - self._known_measures
+    def set_available(self, available: bool) -> None:  # noqa: FBT001
+        """Tell the sensors whether they are available."""
+        dispatcher.async_dispatcher_send(
+            self._hass,
+            SIGNAL_AVAILABILITY.format(self._config_entry.entry_id),
+            available,
+        )
 
-            if missing_measures:
-                # Add hourly sensors before measurement is available to avoid long delay
-                hour_sensors = {
-                    s.key for s in SENSOR_TYPES.values() if s.is_hour_sensor
-                }
-                missing_hour_sensors = hour_sensors - self._known_measures
-                if missing_hour_sensors:
-                    missing_measures.update(missing_hour_sensors)
+    def _add_sensors_of_long_list(
+        self, measure_data: MeasureData, *, is_p1: bool
+    ) -> None:
+        """Add the sensors of the new measures, the hourly sensors and the live ones."""
+        if new_measures := self._new_measures(measure_data):
+            if self._meter_info is None:
+                self._meter_info = self._meter_info_of(measure_data, is_p1=is_p1)
+                # Before the sensors are made, which name the device from the entry
+                self._store_meter_info(self._meter_info)
 
-                new_entities = self._create_entities(missing_measures, measure_data)
-                if new_entities:
-                    self._add_entities(new_entities)
+            new_entities = [
+                self._new_entity(SENSOR_TYPES[measure], measure_data, self._meter_info)
+                for measure in new_measures
+            ]
+            # Before they are added, as new ones are added disabled
+            self._ask_about_always_zero_sensors(new_entities)
+            self._add_entities(new_entities)
 
-            self._ensure_live_entities_are_created(measure_data)
+        self._ensure_live_entities_are_created(measure_data)
+
+    def _new_measures(self, measure_data: MeasureData) -> set[str]:
+        """Return the measures of a long list that have a sensor not yet made.
+
+        The hourly sensors are made with the first long list, so that they are there
+        before the hourly list comes.
+        """
+        new_measures = measure_data.keys() - self._known_measures
+        new_measures.update(
+            description.key
+            for description in SENSOR_TYPES.values()
+            if description.is_hour_sensor
+            and description.key not in self._known_measures
+        )
+        for measure in new_measures - SENSOR_TYPES.keys() - self._ignored_measures:
+            _LOGGER.debug("Ignore unhandled measure_id %s", measure)
+            self._ignored_measures.add(measure)
+        return new_measures & SENSOR_TYPES.keys()
 
     def _ensure_live_entities_are_created(self, measure_data: MeasureData) -> None:
         """Make the live sensors, enabled unless the register is in each list.
@@ -1348,53 +1362,33 @@ class MeterSensors:
             )
             self._stored_meter_info = meter_info
 
-    def _meter_info_of(self, measure_data: MeasureData) -> MeterInfo:
+    def _meter_info_of(self, measure_data: MeasureData, *, is_p1: bool) -> MeterInfo:
         """Return the meter info the unique ids come from.
 
         For P1, the stored meter id is kept: it may be that of a device on the M-Bus
         that has since been replaced, and the unique ids are made with it.
         """
         meter_info = MeterInfo.from_measure_data(measure_data)
-        if self._is_p1:
+        if is_p1:
             return meter_info.with_stored_p1_meter_id(self._stored_meter_info)
         return meter_info
 
-    def _create_entities(
+    def _new_entity(
         self,
-        new_measures: Iterable[str],
+        description: AmsHanSensorEntityDescription,
         measure_data: MeasureData,
-    ) -> list[AmsHanEntity]:
-        new_entities: list[AmsHanEntity] = []
-        for measure_id in new_measures:
-            if AmsHanEntity.is_measure_id_supported(measure_id):
-                if not self._meter_info:
-                    self._meter_info = self._meter_info_of(measure_data)
-                    self._store_meter_info(self._meter_info)
-
-                entity_description = SENSOR_TYPES[measure_id]
-                new_entity = (
-                    AmsHanHourlyEntity(
-                        entity_description,
-                        measure_data,
-                        self._scale_factor,
-                        self._meter_info,
-                        self._config_entry,
-                    )
-                    if entity_description.is_hour_sensor
-                    else AmsHanEntity(
-                        entity_description,
-                        measure_data,
-                        self._scale_factor,
-                        self._meter_info,
-                        self._config_entry,
-                    )
-                )
-                new_entities.append(new_entity)
-            else:
-                _LOGGER.debug("Ignore unhandled measure_id %s", measure_id)
-
-        self._ask_about_always_zero_sensors(new_entities)
-        return new_entities
+        meter_info: MeterInfo,
+    ) -> AmsHanEntity:
+        entity_class = (
+            AmsHanHourlyEntity if description.is_hour_sensor else AmsHanEntity
+        )
+        return entity_class(
+            description,
+            measure_data,
+            self._scale_factor,
+            meter_info,
+            self._config_entry,
+        )
 
     def _ask_about_always_zero_sensors(self, entities: list[AmsHanEntity]) -> None:
         """Ask about sensors of values that are always 0, if they are enabled."""
