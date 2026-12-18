@@ -3,7 +3,6 @@
 import asyncio
 from contextlib import nullcontext
 import errno
-import json
 import logging
 from pathlib import Path
 import re
@@ -32,8 +31,6 @@ from custom_components.amshan.const import (
     ConnectionType,
 )
 from homeassistant.components import mqtt
-
-# The real function, imported before the tests patch it
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import (
     EVENT_DATA_ENTRY_FLOW_PROGRESS_UPDATE,
@@ -593,12 +590,10 @@ async def test_mqtt_flow_does_not_wait_after_unsubscribing(
 def test_port_error_names_the_ports_that_are_valid() -> None:
     """The error text in each language names the ports from 1 to 65535."""
     paths = sorted((COMPONENT / "translations").glob("*.json"))
-    assert [path.stem for path in paths] == ["en", "nb", "nn", "sv"]
-    for path in paths:
-        text = json.loads(path.read_text(encoding="utf-8"))["config"]["error"][
-            "voluptuous_port"
-        ]
-        assert re.findall(r"\d+", text) == ["1", "65535"], path.name
+    assert [path.stem for path in paths] == LANGUAGES
+    for language in LANGUAGES:
+        text = translations(language)["config"]["error"]["voluptuous_port"]
+        assert re.findall(r"\d+", text) == ["1", "65535"], language
 
 
 def test_config_flow_does_not_need_the_unknown_url_error_of_serialx() -> None:

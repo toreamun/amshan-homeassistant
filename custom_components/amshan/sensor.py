@@ -389,6 +389,10 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
     ]
 }
 
+_HOUR_SENSORS = frozenset(
+    key for key, description in SENSOR_TYPES.items() if description.is_hour_sensor
+)
+
 
 @dataclass(frozen=True)
 class AmsHanLiveEnergyDescription(AmsHanSensorEntityDescription):
@@ -1015,7 +1019,6 @@ class MeterMeasureProcessor:
         sensors: MeterSensors,
     ) -> None:
         """Initialize MeterMeasureProcessor class."""
-        self._hass = hass
         self._measure_queue = measure_queue
         self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
         self._config_entry = config_entry
@@ -1061,7 +1064,8 @@ class MeterMeasureProcessor:
                 if self._is_from_another_meter(measure_data, is_p1=is_p1):
                     self._counts.ignored_from_another_meter()
                     continue
-                # The sensors first, so that those that become available write it
+                # The sensors first, as list_used makes them available, and then
+                # they write the values of this list
                 self._sensors.update(measure_data, is_p1=is_p1)
                 self._counts.used()
                 self._watchdog.list_used()
@@ -1161,10 +1165,10 @@ class MeterMeasureProcessor:
         a meter that has replaced it. A list without a meter id, such as the short
         list with the power, goes with the last list that had one.
 
-        The meter id of a P1 telegram may be that of a device on the meter's M-Bus,
-        such as a gas meter, which can be replaced: han keys such a 0-n:96.1.0 as the
-        meter id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the
-        meter type, and P1 is checked by that, when it is stored and sent.
+        P1 is checked by the id of the electricity meter instead, see
+        MeterInfo.is_another_electricity_meter, and only when both the stored meter
+        info and the list have it. A P1 list without it is used, and does not go with
+        the last list.
         """
         stored = self._sensors.stored_meter_info
         if stored is None:
@@ -1280,7 +1284,7 @@ class MeterSensors:
                 for measure in new_measures
             ]
             # Before they are added, as new ones are added disabled
-            self._ask_about_always_zero_sensors(new_entities)
+            self._ask_about_always_zero_sensors(new_entities, self._meter_info)
             self._add_entities(new_entities)
 
         self._ensure_live_entities_are_created(measure_data)
@@ -1291,13 +1295,7 @@ class MeterSensors:
         The hourly sensors are made with the first long list, so that they are there
         before the hourly list comes.
         """
-        new_measures = measure_data.keys() - self._known_measures
-        new_measures.update(
-            description.key
-            for description in SENSOR_TYPES.values()
-            if description.is_hour_sensor
-            and description.key not in self._known_measures
-        )
+        new_measures = (measure_data.keys() | _HOUR_SENSORS) - self._known_measures
         for measure in new_measures - SENSOR_TYPES.keys() - self._ignored_measures:
             _LOGGER.debug("Ignore unhandled measure_id %s", measure)
             self._ignored_measures.add(measure)
@@ -1365,8 +1363,7 @@ class MeterSensors:
     def _meter_info_of(self, measure_data: MeasureData, *, is_p1: bool) -> MeterInfo:
         """Return the meter info the unique ids come from.
 
-        For P1, the stored meter id is kept: it may be that of a device on the M-Bus
-        that has since been replaced, and the unique ids are made with it.
+        For P1, the stored meter id is kept: see MeterInfo.with_stored_p1_meter_id.
         """
         meter_info = MeterInfo.from_measure_data(measure_data)
         if is_p1:
@@ -1390,10 +1387,10 @@ class MeterSensors:
             self._config_entry,
         )
 
-    def _ask_about_always_zero_sensors(self, entities: list[AmsHanEntity]) -> None:
+    def _ask_about_always_zero_sensors(
+        self, entities: list[AmsHanEntity], meter_info: MeterInfo
+    ) -> None:
         """Ask about sensors of values that are always 0, if they are enabled."""
-        if self._meter_info is None:
-            return
-        always_zero = always_zero_measures(self._meter_info)
+        always_zero = always_zero_measures(meter_info)
         if any(entity.entity_description.key in always_zero for entity in entities):
-            async_ask_about_sensors(self._hass, self._config_entry, self._meter_info)
+            async_ask_about_sensors(self._hass, self._config_entry, meter_info)

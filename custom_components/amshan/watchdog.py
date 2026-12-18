@@ -2,7 +2,8 @@
 
 Meters send every 1 to 10 seconds, not always at an even pace, and a Tibber
 Pulse may send the messages of about ten seconds together. The timeout is
-therefore learned from the intervals between decoded messages. When no data
+therefore learned from the intervals between the lists used, which leaves out
+those from another meter. When no data
 comes within it, the sensors go unavailable.
 
 A connection over the network, TCP or a serial port given as a network URL such
@@ -111,7 +112,7 @@ class NoDataWatchdog:
     def list_used(self) -> None:
         """Note a list that is used, after the sensors are updated from it.
 
-        Sensors not available keep the values of the message, and write them
+        Sensors not available keep the values of the list, and write them
         when told they are available again.
         """
         now = _now()

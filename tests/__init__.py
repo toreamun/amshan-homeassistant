@@ -40,6 +40,9 @@ SENSOR_UPDATE = "custom_components.amshan.sensor.MeterSensors.update"
 # A long Aidon frame with the hourly list, and the reactive import energy sensor it
 # makes. The fixed config entry id is part of the unique id for this meter.
 AIDON_HOURLY = "issue044_aidon_hdlc_28.hex"
+# A long Kamstrup frame without the hourly list. Where it is the first list, the hourly
+# sensors restore their value.
+KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 # A Kaifa frame with the long list, and one with the short list
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"

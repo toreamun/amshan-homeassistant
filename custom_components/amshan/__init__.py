@@ -24,6 +24,8 @@ The rest is around it:
 - always_zero and repairs: ask about sensors of values that the meter does not measure.
 - markdown: text for the frontend, which shows progress, aborts and repairs as
   markdown.
+- meter_info: what the meter tells of itself, stored in the entry, and whether a
+  meter read is another.
 
 Words used in the code:
 
@@ -43,7 +45,7 @@ Words used in the code:
   other countries too. The library keys the serial number of the electricity meter as
   the meter type, and the meter id can be that of a gas meter connected to it.
 - entry: a config entry, one for each meter. The meter info stored in it says which
-  meter it is, and meter_info has the rules for when a reading is of another meter.
+  meter it is.
 """
 
 import asyncio

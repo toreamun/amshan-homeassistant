@@ -88,7 +88,7 @@ class MeterInfo:
         """Return whether what is known of the two tells that the meters differ.
 
         A value only one of them has tells nothing, as a short list leaves out the type
-        and the meter id.
+        and the meter id. The list version is not compared.
         """
         return any(
             mine and theirs and mine != theirs
@@ -107,8 +107,8 @@ class MeterInfo:
         The meter id of P1 may be that of a device on the M-Bus of the meter, such as
         a gas meter, which can be replaced: han keys such a 0-n:96.1.0 as the meter
         id. The id of the electricity meter itself, 0-0:96.1.1, is keyed as the meter
-        type. None when one of them does not have it, as a list after the telegram
-        may not.
+        type. None when one of them does not have it, such as a telegram without
+        0-0:96.1.1.
         """
         if not self.type or not other.type:
             return None

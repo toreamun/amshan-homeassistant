@@ -12,8 +12,6 @@ from custom_components.amshan.const import (
     CONF_OPTIONS_SCALE_FACTOR,
     DOMAIN,
 )
-
-# The real function, imported before the tests patch it
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData

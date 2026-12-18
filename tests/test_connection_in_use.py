@@ -19,8 +19,6 @@ from custom_components.amshan.const import (
     DOMAIN,
     ConnectionType,
 )
-
-# The real function, imported before the tests patch it
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType

@@ -179,7 +179,7 @@ SERIAL_SCHEMA = probatio.Schema(
 
 def _stored_form(
     connection_type: ConnectionType, user_input: dict[str, Any]
-) -> tuple[ConnectionType, dict[str, Any]]:
+) -> _Connection:
     """Return the connection type and config to store, from the form input.
 
     A serial port that is a plain socket:// URL is a network connection. The
@@ -216,7 +216,7 @@ def _stored_form(
         config[CONF_MQTT_TOPICS] = ",".join(
             mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
         )
-    return connection_type, config
+    return _Connection(connection_type, config)
 
 
 def _form_input(
@@ -504,9 +504,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         """Initialize AmsHanConfigFlow class."""
-        # Shown in the form. A form sent clears it. A form request, the task that
-        # reads the meter and the progress step write it, so one that has awaited
-        # adds to it instead of replacing what another wrote meanwhile.
+        # Shown in the form. A form sent replaces it with the errors of its input.
+        # The lookup of the host and the end of a reading add to it, as another
+        # request may have written it while they awaited. Other errors replace it.
         self._errors: dict[str, str] = {}
 
         # What was entered in the form, shown again if reading the meter fails
@@ -914,9 +914,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         another_p1 = (
             meter_info.is_another_electricity_meter(stored) if self._is_p1 else None
         )
-        by_type = another_p1 is not None
 
-        if entry.unique_id and not meter_info.unique_id and not by_type:
+        if entry.unique_id and not meter_info.unique_id and another_p1 is None:
             self._set_error_for(FormError.NO_METER_ID, entry)
             return None
 

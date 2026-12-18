@@ -441,13 +441,13 @@ async def test_reload_keeps_entities(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Reloading reconnects and gives the same entities."""
-    await async_receive(hass, tcp_entry, "issue055_kaifa_hdlc_15.hex")
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
     entities = entity_registry.entities
     entity_ids = set(entities)
 
     assert await hass.config_entries.async_reload(tcp_entry.entry_id)
     await hass.async_block_till_done()
-    await async_receive(hass, tcp_entry, "issue055_kaifa_hdlc_15.hex")
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
 
     assert tcp_entry.state is ConfigEntryState.LOADED
     assert set(entity_registry.entities) == entity_ids

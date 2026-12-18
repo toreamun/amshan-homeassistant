@@ -1,10 +1,12 @@
-"""Tests for what tells whether two readings are of the same meter."""
+"""Tests for which meter a reading is of, and which meter id P1 keeps."""
+
+from dataclasses import replace
 
 import pytest
 
 from custom_components.amshan.meter_info import MeterInfo
 
-KAIFA = MeterInfo("Kaifa", None, "MA304H3E", None, "Kamstrup_V0001", "7359992890941742")
+KAIFA = MeterInfo("Kaifa", "KFM", "MA304H3E", "6841", "KFM_001", "7359992890941742")
 # What a short list tells: neither the type nor the meter id
 SHORT = MeterInfo(None, None, None, None, None, None)
 P1 = MeterInfo(None, "ISK", "4530303533303037", "M550T-1012", None, "4730303339303031")
@@ -31,6 +33,18 @@ P1 = MeterInfo(None, "ISK", "4530303533303037", "M550T-1012", None, "47303033393
             True,
             id="meter-id",
         ),
+        pytest.param(
+            MeterInfo("Kaifa", "KAI", None, None, None, None), True, id="maker-code"
+        ),
+        pytest.param(
+            MeterInfo("Kaifa", None, None, "6842", None, None), True, id="type-code"
+        ),
+        # The list version is not compared
+        pytest.param(
+            MeterInfo("Kaifa", None, "MA304H3E", None, "KFM_002", None),
+            False,
+            id="list-version",
+        ),
     ],
 )
 def test_only_a_value_both_have_tells_that_the_meters_differ(
@@ -56,6 +70,17 @@ def test_only_a_value_both_have_tells_that_the_meters_differ(
             id="new-electricity-meter",
         ),
         pytest.param(SHORT, None, id="unknown"),
+        # Without a device on the M-Bus, so without a meter id
+        pytest.param(
+            MeterInfo(None, "ISK", "4530303533303037", None, None, None),
+            False,
+            id="no-gas-meter",
+        ),
+        pytest.param(
+            MeterInfo(None, "ISK", "4530303533303038", None, None, None),
+            True,
+            id="no-gas-meter-another",
+        ),
     ],
 )
 def test_p1_is_compared_by_the_electricity_meter(
@@ -68,8 +93,16 @@ def test_p1_is_compared_by_the_electricity_meter(
 
 def test_p1_keeps_the_meter_id_stored_before() -> None:
     """The unique ids of the entities are made with the first meter id."""
-    new_gas_meter = MeterInfo(None, "ISK", P1.type, None, None, "4730303339303032")
+    new_gas_meter = MeterInfo(
+        None, "ISK", P1.type, "M550T-1013", None, "4730303339303032"
+    )
 
-    assert new_gas_meter.with_stored_p1_meter_id(P1).meter_id == P1.meter_id
-    assert new_gas_meter.with_stored_p1_meter_id(None) == new_gas_meter
-    assert new_gas_meter.with_stored_p1_meter_id(SHORT) == new_gas_meter
+    read = replace(new_gas_meter)
+
+    # Only the meter id is from the stored meter info, and what was read is kept
+    assert read.with_stored_p1_meter_id(P1) == replace(
+        new_gas_meter, meter_id=P1.meter_id
+    )
+    assert read == new_gas_meter
+    assert read.with_stored_p1_meter_id(None) == new_gas_meter
+    assert read.with_stored_p1_meter_id(SHORT) == new_gas_meter

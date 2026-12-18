@@ -16,10 +16,10 @@ from custom_components.amshan.serial_settings import (
     settings_to_try,
 )
 
-from . import read_fixture_bytes
+from . import KAIFA_SHORT, read_fixture_bytes
 from .frames import NOISE, p1_readout, with_bad_fcs
 
-FRAME = read_fixture_bytes("issue055_kaifa_hdlc_3.hex")
+FRAME = read_fixture_bytes(KAIFA_SHORT)
 BROKEN = with_bad_fcs(FRAME)
 P1 = p1_readout("KFM5KAIFA-METER", ["1-0:1.7.0(01.193*kW)"])
 

@@ -35,8 +35,6 @@ from custom_components.amshan.const import (
 )
 from custom_components.amshan.counting_reader import CountingReader
 from custom_components.amshan.meter_info import MeterInfo
-
-# The real function, imported before the tests patch it
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section
@@ -127,11 +125,11 @@ def fake_connection_factory(
                 for timer in coming:
                     timer.cancel()
 
-            if transport is None:
-                own = MagicMock(spec=asyncio.Transport)
-                own.close.side_effect = close
-                return own, protocol or closed_protocol()
-            return transport, protocol or closed_protocol()
+            used = transport
+            if used is None:
+                used = MagicMock(spec=asyncio.Transport)
+                used.close.side_effect = close
+            return used, protocol or closed_protocol()
 
         return connect
 
@@ -199,8 +197,12 @@ async def async_wait_for_reading(hass: HomeAssistant) -> None:
 
 
 def is_reading_locked(hass: HomeAssistant, entry_id: str | None = None) -> bool:
-    """Return whether a reading holds the lock of the entry, or of any entry."""
-    locks = hass.data.get(_READING_LOCKS, {})
+    """Return whether a reading holds the lock of the entry, or of any entry.
+
+    Raises KeyError if no flow has made the locks, so that a test of a reading
+    that never got as far does not pass.
+    """
+    locks = hass.data[_READING_LOCKS]
     if entry_id is not None:
         return locks[entry_id].locked()
     return any(lock.locked() for lock in locks.values())
