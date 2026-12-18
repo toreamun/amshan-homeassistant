@@ -76,20 +76,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-# max number of frames to search for needed meter information
-# Some meters send 3 frames with little data between the larger frames. Skip them.
-# Some frames may be aborted. Add some for those.
-# A max count of 4 should be the normal situation, but a little more is more robust.
-MAX_FRAME_SEARCH_COUNT = 6
+# The forms, and checking what is entered in them before connecting
 
-# Kamstrup sends a frame every 10 s, Aidon every 2.5 s and Kaifa every 2 s.
-MAX_FRAME_WAIT_TIME = 12.0
-# Opening the connection, before waiting for frames. Also a serial port, which
-# serialx opens without blocking the event loop.
-MAX_CONNECT_WAIT_TIME = 10.0
-# For the connection to be closed after it is tried. serialx releases a serial
-# port a moment after close().
-MAX_CLOSE_WAIT_TIME = 2.0
 # The highest baud rate Linux has a name for (B4000000)
 MAX_BAUD_RATE = 4_000_000
 MIN_BAUD_RATE = 50
@@ -102,8 +90,6 @@ SECTION_ADVANCED = "advanced"
 BAUD_RATES = ["2400", "115200"]
 # Of the baud rate and the parity: found by trying, and stored as what was found
 AUTOMATIC = "auto"
-# The name of the background task that reads the meter
-READ_METER_TASK = "amshan read meter"
 
 
 def _dropdown(
@@ -190,6 +176,128 @@ SERIAL_SCHEMA = probatio.Schema(
     }
 )
 
+
+def _stored_form(
+    connection_type: ConnectionType, user_input: dict[str, Any]
+) -> tuple[ConnectionType, dict[str, Any]]:
+    """Return the connection type and config to store, from the form input.
+
+    A serial port that is a plain socket:// URL is a network connection. The
+    serial settings of the section are stored next to the port, as numbers, and
+    the topics as text separated by commas, as before.
+    """
+    config = dict(user_input)  # create a copy to be able to make changes
+    if connection_type == ConnectionType.SERIAL:
+        # Stored next to the port, as before the section
+        config.update({**_SERIAL_DEFAULTS, **config.pop(SECTION_ADVANCED, {})})
+        # serialx skips blanks before a URL, so they are not part of the port
+        config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
+        address = _plain_socket_url_address(config[CONF_SERIAL_PORT])
+        if address:
+            # A TCP connection, and stored as one. serialx uses only the host
+            # and port of such a URL.
+            connection_type = ConnectionType.NETWORK
+            config = {CONF_TCP_HOST: address[0], CONF_TCP_PORT: address[1]}
+        else:
+            # A baud rate that is not a number is left for the validation
+            with contextlib.suppress(ValueError):
+                config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
+            config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
+            config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
+            if config[CONF_SERIAL_PARITY] != AUTOMATIC:
+                config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
+    elif connection_type == ConnectionType.NETWORK:
+        # A port with decimals, or none, is refused by the validation
+        if CONF_TCP_PORT in config:
+            config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
+    elif connection_type == ConnectionType.MQTT:
+        # One topic in each field, or more separated by commas. Stored as text
+        # separated by commas, as before the list.
+        config[CONF_MQTT_TOPICS] = ",".join(
+            mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
+        )
+    return connection_type, config
+
+
+def _form_input(
+    connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return the form input of a stored connection, the reverse of _stored_form.
+
+    A setting the entry does not have gets the default of the form.
+    """
+    if connection_type == ConnectionType.MQTT:
+        return {CONF_MQTT_TOPICS: mqtt_topics(config[CONF_MQTT_TOPICS])}
+    if connection_type == ConnectionType.NETWORK:
+        return dict(config)
+
+    advanced = {
+        key: config.get(key, default) for key, default in _SERIAL_DEFAULTS.items()
+    }
+    for key in (CONF_SERIAL_BAUDRATE, CONF_SERIAL_BYTESIZE, CONF_SERIAL_STOPBITS):
+        # Stop bits are stored as 1.0, and are 1 in the dropdown
+        advanced[key] = str(advanced[key]).removesuffix(".0")
+    advanced[CONF_SERIAL_PARITY] = advanced[CONF_SERIAL_PARITY].lower()
+    if is_raw_tcp_serial(config):
+        # Stored without being tried, and wrong for another port
+        advanced[CONF_SERIAL_BAUDRATE] = advanced[CONF_SERIAL_PARITY] = AUTOMATIC
+    return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
+
+
+def _plain_socket_url_address(port: str) -> tuple[str, int] | None:
+    """Return the host and port of a socket:// URL with nothing more than those.
+
+    None for any other port, and for a URL with a path, query, user, password or
+    fragment, which is stored as it was entered. A port of 0 is returned, for the
+    network validation to refuse.
+    """
+    found = _url_host_and_port(port, ("socket",))
+    if found is None:
+        return None
+    url, host, tcp_port = found
+    if url.path or url.query or url.fragment or "@" in url.netloc:
+        return None
+    return host, tcp_port
+
+
+def _as_whole_number(value: Any) -> Any:
+    """Return a float without decimals as an int, as a number field gives floats.
+
+    Any other value is returned as it is; the validation refuses those that are
+    not whole numbers.
+    """
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _whole_number(value: Any) -> Any:
+    """Refuse a number with decimals, which cv.port would cut to a whole number."""
+    if isinstance(value, float) and not value.is_integer():
+        msg = "Not a whole number"
+        raise probatio.Invalid(msg)
+    return value
+
+
+def _host(value: Any) -> str:
+    """Validate an IP address or host name, before the address lookup.
+
+    A host name is checked in the ASCII form the lookup uses (idna). An underscore
+    is accepted inside a label, as some local names have one.
+    """
+    host = cv.string(value)
+    if is_ip_address(host):
+        return host
+    try:
+        valid = is_host_valid(host.encode("idna").decode("ascii").replace("_", "-"))
+    except UnicodeError:
+        valid = False
+    if not valid:
+        msg = "Invalid IP address or host name"
+        raise probatio.Invalid(msg)
+    return host
+
+
 # Where an error goes that is not about one field
 ERROR_BASE = "base"
 
@@ -198,6 +306,117 @@ INVALID_FIELD_PREFIX = "voluptuous_"
 
 # The name of the serial port in the errors: the TCP port has the same key, "port"
 SERIAL_PORT_FIELD = "serial_port"
+
+# What is checked in each form before connecting
+_INPUT_SCHEMAS = {
+    ConnectionType.SERIAL: probatio.Schema(
+        {
+            probatio.Required(CONF_SERIAL_PORT): cv.string,
+            probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.Any(
+                AUTOMATIC,
+                probatio.All(
+                    cv.positive_int,
+                    probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
+                ),
+            ),
+        },
+        extra=probatio.ALLOW_EXTRA,
+    ),
+    ConnectionType.NETWORK: probatio.Schema(
+        {
+            probatio.Required(CONF_TCP_HOST): _host,
+            probatio.Required(CONF_TCP_PORT): probatio.All(_whole_number, cv.port),
+        }
+    ),
+    ConnectionType.MQTT: probatio.Schema(
+        {probatio.Required(CONF_MQTT_TOPICS): cv.string}
+    ),
+}
+
+
+def input_errors(
+    connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return the errors of the fields of the input, found without connecting."""
+    names: dict[str, str] = {}
+    places: dict[str, str] = {}
+    if connection_type == ConnectionType.SERIAL:
+        names = {CONF_SERIAL_PORT: SERIAL_PORT_FIELD}
+        # The form shows no error of a field inside a section, only of it
+        places = {CONF_SERIAL_BAUDRATE: SECTION_ADVANCED}
+
+    errors: dict[str, str] = {}
+    try:
+        _INPUT_SCHEMAS[connection_type](config)
+    except probatio.MultipleInvalid as ex:
+        for err in ex.errors:
+            for element in err.path:
+                field = str(element)
+                errors[places.get(field, field)] = INVALID_FIELD_PREFIX + names.get(
+                    field, field
+                )
+    return errors
+
+
+async def async_connection_errors(
+    hass: HomeAssistant, connection_type: ConnectionType, config: Mapping[str, Any]
+) -> dict[str, str]:
+    """Return the errors of the host or the topics, found without connecting.
+
+    The input is to have no errors of input_errors.
+    """
+    if connection_type == ConnectionType.NETWORK:
+        return await _async_host_errors(hass.loop, config[CONF_TCP_HOST])
+    if connection_type == ConnectionType.MQTT:
+        return _topic_errors(config[CONF_MQTT_TOPICS])
+    return {}
+
+
+async def _async_host_errors(
+    loop: asyncio.AbstractEventLoop, host: str
+) -> dict[str, str]:
+    try:
+        await loop.getaddrinfo(
+            host, None, family=0, type=socket.SOCK_STREAM, proto=0, flags=0
+        )
+    # A name idna cannot encode is stopped by the schema, before the lookup
+    except OSError as ex:
+        _LOGGER.debug("Could not resolve host '%s': %s", host, ex)
+        return {CONF_TCP_HOST: FormError.HOST_CHECK}
+    return {}
+
+
+def _topic_errors(topics_entered: str) -> dict[str, str]:
+    topics = mqtt_topics(topics_entered)
+    if not topics:
+        return {CONF_MQTT_TOPICS: INVALID_FIELD_PREFIX + CONF_MQTT_TOPICS}
+    for topic in topics:
+        try:
+            mqtt.valid_subscribe_topic(topic)
+        except probatio.Invalid:
+            return {CONF_MQTT_TOPICS: FormError.MQTT_INVALID_SUBSCRIBE_TOPIC}
+    return {}
+
+
+def errors_on_the_serial_port(errors: Mapping[str, str]) -> dict[str, str]:
+    """Return the errors, with those of a socket:// URL on the serial port field.
+
+    An invalid host or port gets the error of the serial port, as the field holds
+    both. A host that is not found keeps its own error.
+    """
+    moved = dict(errors)
+    for field in (CONF_TCP_HOST, CONF_TCP_PORT):
+        error = moved.pop(field, None)
+        if error:
+            moved[CONF_SERIAL_PORT] = (
+                error
+                if error == FormError.HOST_CHECK
+                else INVALID_FIELD_PREFIX + SERIAL_PORT_FIELD
+            )
+    return moved
+
+
+# The flow that sets up an entry and changes its connection
 
 
 class FormError(StrEnum):
@@ -245,6 +464,9 @@ class AbortReason(StrEnum):
     RESTART_NEEDED = "restart_needed"
     CANNOT_MIGRATE = "cannot_migrate"
 
+
+# The name of the background task that reads the meter
+READ_METER_TASK = "amshan read meter"
 
 # Lets one flow at a time read the meter of an entry, by entry id
 _READING_LOCKS: HassKey[dict[str, asyncio.Lock]] = HassKey(f"{DOMAIN}_reading_locks")
@@ -1000,6 +1222,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return mqtt.DOMAIN in self.hass.config.components
 
 
+# The entries, their connections, and how they are shown
+
+
 def _connection_key(connection_type: ConnectionType, config: dict[str, Any]) -> object:
     """Return what tells a connection apart: the port, host and port, or topics.
 
@@ -1111,46 +1336,107 @@ def _host_key(host: str) -> str:
         return host.lower()
 
 
-def _stored_form(
-    connection_type: ConnectionType, user_input: dict[str, Any]
-) -> tuple[ConnectionType, dict[str, Any]]:
-    """Return the connection type and config to store, from the form input.
+def _entry_title(meter_info: MeterInfo, connection_type: ConnectionType) -> str:
+    """Return the title the setup gives an entry."""
+    return f"{meter_info.name} ({connection_type.name.lower()})"
 
-    A serial port that is a plain socket:// URL is a network connection. The
-    serial settings of the section are stored next to the port, as numbers, and
-    the topics as text separated by commas, as before.
+
+def _entry_meter_info(entry: config_entries.ConfigEntry) -> MeterInfo:
+    """Return the meter stored in an entry, with no values if none is stored."""
+    return stored_meter_info(entry) or MeterInfo.from_dict({})
+
+
+def _without_unique_id(
+    entries: list[config_entries.ConfigEntry],
+) -> config_entries.ConfigEntry | None:
+    """Return the first entry without a unique id, or None.
+
+    The connection of such an entry is its own.
     """
-    config = dict(user_input)  # create a copy to be able to make changes
-    if connection_type == ConnectionType.SERIAL:
-        # Stored next to the port, as before the section
-        config.update({**_SERIAL_DEFAULTS, **config.pop(SECTION_ADVANCED, {})})
-        # serialx skips blanks before a URL, so they are not part of the port
-        config[CONF_SERIAL_PORT] = config[CONF_SERIAL_PORT].strip()
-        address = _plain_socket_url_address(config[CONF_SERIAL_PORT])
-        if address:
-            # A TCP connection, and stored as one. serialx uses only the host
-            # and port of such a URL.
-            connection_type = ConnectionType.NETWORK
-            config = {CONF_TCP_HOST: address[0], CONF_TCP_PORT: address[1]}
-        else:
-            # A baud rate that is not a number is left for the validation
-            with contextlib.suppress(ValueError):
-                config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
-            config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
-            config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
-            if config[CONF_SERIAL_PARITY] != AUTOMATIC:
-                config[CONF_SERIAL_PARITY] = config[CONF_SERIAL_PARITY].upper()
-    elif connection_type == ConnectionType.NETWORK:
-        # A port with decimals, or none, is refused by the validation
-        if CONF_TCP_PORT in config:
-            config[CONF_TCP_PORT] = _as_whole_number(config[CONF_TCP_PORT])
-    elif connection_type == ConnectionType.MQTT:
-        # One topic in each field, or more separated by commas. Stored as text
-        # separated by commas, as before the list.
-        config[CONF_MQTT_TOPICS] = ",".join(
-            mqtt_topics(",".join(config[CONF_MQTT_TOPICS]))
-        )
-    return connection_type, config
+    return next((entry for entry in entries if entry.unique_id is None), None)
+
+
+def _connection_name(config: Mapping[str, Any]) -> str:
+    """Return the topics, the host and port, or the serial port, without secrets.
+
+    It is shown in the log, and by _shown_connection in the config flow.
+    """
+    if CONF_MQTT_TOPICS in config:
+        return ", ".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
+    if CONF_TCP_HOST in config:
+        host = str(config[CONF_TCP_HOST])
+        # An IPv6 address in brackets, so that the port can be told apart
+        if ":" in host:
+            host = f"[{host}]"
+        return f"{host}:{config.get(CONF_TCP_PORT)}"
+    # A serial port URL can have a key or a password, such as esphome://
+    return redact_serial_port(str(config.get(CONF_SERIAL_PORT)))
+
+
+_CONNECTION_FIELDS = {
+    ConnectionType.SERIAL: (CONF_SERIAL_PORT,),
+    ConnectionType.NETWORK: (CONF_TCP_HOST, CONF_TCP_PORT),
+    ConnectionType.MQTT: (CONF_MQTT_TOPICS,),
+}
+
+
+def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
+    """Return the title and connection of an entry, for a text in markdown.
+
+    A connection that cannot be read is shown as ?, as for an entry found by its
+    unique id, or the one whose connection is changed.
+    """
+    connection = _entry_connection(entry)
+    if connection is None:
+        return {"title": markdown_text(entry.title), "connection": "?"}
+    connection_type, config = connection
+
+    # Only the fields of its type, as those are the ones that are read
+    fields = {
+        key: config[key] for key in _CONNECTION_FIELDS[connection_type] if key in config
+    }
+    return {
+        "title": markdown_text(entry.title),
+        "connection": _shown_connection(fields),
+    }
+
+
+def _shown_connection(config: Mapping[str, Any]) -> str:
+    """Return the connection as the texts of the flow show it, as markdown.
+
+    As code, and topics are said to be MQTT, a word that is the same in each
+    language, so that a topic is not taken for a port.
+    """
+    if CONF_MQTT_TOPICS in config:
+        topics = mqtt_topics(config[CONF_MQTT_TOPICS])
+        return "MQTT " + ", ".join(markdown_code(topic) for topic in topics)
+    return markdown_code(_connection_name(config))
+
+
+def _has_secrets(config: Mapping[str, Any]) -> bool:
+    """Return whether the connection is a serial port URL with secrets."""
+    if CONF_TCP_HOST in config:
+        return False
+    port = str(config.get(CONF_SERIAL_PORT))
+    return redact_serial_port(port) != port
+
+
+# Reading the meter once, to learn which it is
+
+# max number of frames to search for needed meter information
+# Some meters send 3 frames with little data between the larger frames. Skip them.
+# Some frames may be aborted. Add some for those.
+# A max count of 4 should be the normal situation, but a little more is more robust.
+MAX_FRAME_SEARCH_COUNT = 6
+
+# Kamstrup sends a frame every 10 s, Aidon every 2.5 s and Kaifa every 2 s.
+MAX_FRAME_WAIT_TIME = 12.0
+# Opening the connection, before waiting for frames. Also a serial port, which
+# serialx opens without blocking the event loop.
+MAX_CONNECT_WAIT_TIME = 10.0
+# For the connection to be closed after it is tried. serialx releases a serial
+# port a moment after close().
+MAX_CLOSE_WAIT_TIME = 2.0
 
 
 def _candidates_for(config: Mapping[str, Any]) -> list[LineSettings]:
@@ -1174,95 +1460,6 @@ def _as_config(settings: LineSettings) -> dict[str, Any]:
         CONF_SERIAL_BAUDRATE: settings.baudrate,
         CONF_SERIAL_PARITY: settings.parity,
     }
-
-
-def _form_input(
-    connection_type: ConnectionType, config: Mapping[str, Any]
-) -> dict[str, Any]:
-    """Return the form input of a stored connection, the reverse of _stored_form.
-
-    A setting the entry does not have gets the default of the form.
-    """
-    if connection_type == ConnectionType.MQTT:
-        return {CONF_MQTT_TOPICS: mqtt_topics(config[CONF_MQTT_TOPICS])}
-    if connection_type == ConnectionType.NETWORK:
-        return dict(config)
-
-    advanced = {
-        key: config.get(key, default) for key, default in _SERIAL_DEFAULTS.items()
-    }
-    for key in (CONF_SERIAL_BAUDRATE, CONF_SERIAL_BYTESIZE, CONF_SERIAL_STOPBITS):
-        # Stop bits are stored as 1.0, and are 1 in the dropdown
-        advanced[key] = str(advanced[key]).removesuffix(".0")
-    advanced[CONF_SERIAL_PARITY] = advanced[CONF_SERIAL_PARITY].lower()
-    if is_raw_tcp_serial(config):
-        # Stored without being tried, and wrong for another port
-        advanced[CONF_SERIAL_BAUDRATE] = advanced[CONF_SERIAL_PARITY] = AUTOMATIC
-    return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
-
-
-def _entry_title(meter_info: MeterInfo, connection_type: ConnectionType) -> str:
-    """Return the title the setup gives an entry."""
-    return f"{meter_info.name} ({connection_type.name.lower()})"
-
-
-def _entry_meter_info(entry: config_entries.ConfigEntry) -> MeterInfo:
-    """Return the meter stored in an entry, with no values if none is stored."""
-    return stored_meter_info(entry) or MeterInfo.from_dict({})
-
-
-def _plain_socket_url_address(port: str) -> tuple[str, int] | None:
-    """Return the host and port of a socket:// URL with nothing more than those.
-
-    None for any other port, and for a URL with a path, query, user, password or
-    fragment, which is stored as it was entered. A port of 0 is returned, for the
-    network validation to refuse.
-    """
-    found = _url_host_and_port(port, ("socket",))
-    if found is None:
-        return None
-    url, host, tcp_port = found
-    if url.path or url.query or url.fragment or "@" in url.netloc:
-        return None
-    return host, tcp_port
-
-
-def _as_whole_number(value: Any) -> Any:
-    """Return a float without decimals as an int, as a number field gives floats.
-
-    Any other value is returned as it is; the validation refuses those that are
-    not whole numbers.
-    """
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    return value
-
-
-def _whole_number(value: Any) -> Any:
-    """Refuse a number with decimals, which cv.port would cut to a whole number."""
-    if isinstance(value, float) and not value.is_integer():
-        msg = "Not a whole number"
-        raise probatio.Invalid(msg)
-    return value
-
-
-def _host(value: Any) -> str:
-    """Validate an IP address or host name, before the address lookup.
-
-    A host name is checked in the ASCII form the lookup uses (idna). An underscore
-    is accepted inside a label, as some local names have one.
-    """
-    host = cv.string(value)
-    if is_ip_address(host):
-        return host
-    try:
-        valid = is_host_valid(host.encode("idna").decode("ascii").replace("_", "-"))
-    except UnicodeError:
-        valid = False
-    if not valid:
-        msg = "Invalid IP address or host name"
-        raise probatio.Invalid(msg)
-    return host
 
 
 # Errors with a message that says what is wrong, so that the log is not needed
@@ -1329,81 +1526,6 @@ def _connection_error(ex: Exception, config: Mapping[str, Any]) -> FormError:  #
         # An invalid port name or setting
         return FormError.SERIAL_EXCEPTION_GENERAL
     return FormError.UNKNOWN
-
-
-def _connection_name(config: Mapping[str, Any]) -> str:
-    """Return the topics, the host and port, or the serial port, without secrets.
-
-    It is shown in the log, and by _shown_connection in the config flow.
-    """
-    if CONF_MQTT_TOPICS in config:
-        return ", ".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
-    if CONF_TCP_HOST in config:
-        host = str(config[CONF_TCP_HOST])
-        # An IPv6 address in brackets, so that the port can be told apart
-        if ":" in host:
-            host = f"[{host}]"
-        return f"{host}:{config.get(CONF_TCP_PORT)}"
-    # A serial port URL can have a key or a password, such as esphome://
-    return redact_serial_port(str(config.get(CONF_SERIAL_PORT)))
-
-
-_CONNECTION_FIELDS = {
-    ConnectionType.SERIAL: (CONF_SERIAL_PORT,),
-    ConnectionType.NETWORK: (CONF_TCP_HOST, CONF_TCP_PORT),
-    ConnectionType.MQTT: (CONF_MQTT_TOPICS,),
-}
-
-
-def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
-    """Return the title and connection of an entry, for a text in markdown.
-
-    A connection that cannot be read is shown as ?, as for an entry found by its
-    unique id, or the one whose connection is changed.
-    """
-    connection = _entry_connection(entry)
-    if connection is None:
-        return {"title": markdown_text(entry.title), "connection": "?"}
-    connection_type, config = connection
-
-    # Only the fields of its type, as those are the ones that are read
-    fields = {
-        key: config[key] for key in _CONNECTION_FIELDS[connection_type] if key in config
-    }
-    return {
-        "title": markdown_text(entry.title),
-        "connection": _shown_connection(fields),
-    }
-
-
-def _shown_connection(config: Mapping[str, Any]) -> str:
-    """Return the connection as the texts of the flow show it, as markdown.
-
-    As code, and topics are said to be MQTT, a word that is the same in each
-    language, so that a topic is not taken for a port.
-    """
-    if CONF_MQTT_TOPICS in config:
-        topics = mqtt_topics(config[CONF_MQTT_TOPICS])
-        return "MQTT " + ", ".join(markdown_code(topic) for topic in topics)
-    return markdown_code(_connection_name(config))
-
-
-def _without_unique_id(
-    entries: list[config_entries.ConfigEntry],
-) -> config_entries.ConfigEntry | None:
-    """Return the first entry without a unique id, or None.
-
-    The connection of such an entry is its own.
-    """
-    return next((entry for entry in entries if entry.unique_id is None), None)
-
-
-def _has_secrets(config: Mapping[str, Any]) -> bool:
-    """Return whether the connection is a serial port URL with secrets."""
-    if CONF_TCP_HOST in config:
-        return False
-    port = str(config.get(CONF_SERIAL_PORT))
-    return redact_serial_port(port) != port
 
 
 def _log_connection_error(
@@ -1474,6 +1596,17 @@ def _try_settings(
 
 def _wait_for_meter_id(meter: str) -> Phase:
     return Phase("wait_for_meter_id", {"meter": meter})
+
+
+def first_phase(connection_type: ConnectionType, config: Mapping[str, Any]) -> Phase:
+    """Return the phase that reading the meter begins with.
+
+    MQTT has no connection of its own to make, so it begins waiting for data.
+    """
+    connection = _shown_connection(config)
+    if connection_type == ConnectionType.MQTT:
+        return _wait_for_data(connection)
+    return Phase("connect", {"connection": connection})
 
 
 async def _async_close(
@@ -1806,125 +1939,7 @@ class MeterReader:
                 unsubscribe()
 
 
-def first_phase(connection_type: ConnectionType, config: Mapping[str, Any]) -> Phase:
-    """Return the phase that reading the meter begins with.
-
-    MQTT has no connection of its own to make, so it begins waiting for data.
-    """
-    connection = _shown_connection(config)
-    if connection_type == ConnectionType.MQTT:
-        return _wait_for_data(connection)
-    return Phase("connect", {"connection": connection})
-
-
-# What is checked in each form before connecting
-_INPUT_SCHEMAS = {
-    ConnectionType.SERIAL: probatio.Schema(
-        {
-            probatio.Required(CONF_SERIAL_PORT): cv.string,
-            probatio.Optional(CONF_SERIAL_BAUDRATE): probatio.Any(
-                AUTOMATIC,
-                probatio.All(
-                    cv.positive_int,
-                    probatio.Range(min=MIN_BAUD_RATE, max=MAX_BAUD_RATE),
-                ),
-            ),
-        },
-        extra=probatio.ALLOW_EXTRA,
-    ),
-    ConnectionType.NETWORK: probatio.Schema(
-        {
-            probatio.Required(CONF_TCP_HOST): _host,
-            probatio.Required(CONF_TCP_PORT): probatio.All(_whole_number, cv.port),
-        }
-    ),
-    ConnectionType.MQTT: probatio.Schema(
-        {probatio.Required(CONF_MQTT_TOPICS): cv.string}
-    ),
-}
-
-
-def input_errors(
-    connection_type: ConnectionType, config: Mapping[str, Any]
-) -> dict[str, str]:
-    """Return the errors of the fields of the input, found without connecting."""
-    names: dict[str, str] = {}
-    places: dict[str, str] = {}
-    if connection_type == ConnectionType.SERIAL:
-        names = {CONF_SERIAL_PORT: SERIAL_PORT_FIELD}
-        # The form shows no error of a field inside a section, only of it
-        places = {CONF_SERIAL_BAUDRATE: SECTION_ADVANCED}
-
-    errors: dict[str, str] = {}
-    try:
-        _INPUT_SCHEMAS[connection_type](config)
-    except probatio.MultipleInvalid as ex:
-        for err in ex.errors:
-            for element in err.path:
-                field = str(element)
-                errors[places.get(field, field)] = INVALID_FIELD_PREFIX + names.get(
-                    field, field
-                )
-    return errors
-
-
-async def async_connection_errors(
-    hass: HomeAssistant, connection_type: ConnectionType, config: Mapping[str, Any]
-) -> dict[str, str]:
-    """Return the errors of the host or the topics, found without connecting.
-
-    The input is to have no errors of input_errors.
-    """
-    if connection_type == ConnectionType.NETWORK:
-        return await _async_host_errors(hass.loop, config[CONF_TCP_HOST])
-    if connection_type == ConnectionType.MQTT:
-        return _topic_errors(config[CONF_MQTT_TOPICS])
-    return {}
-
-
-async def _async_host_errors(
-    loop: asyncio.AbstractEventLoop, host: str
-) -> dict[str, str]:
-    try:
-        await loop.getaddrinfo(
-            host, None, family=0, type=socket.SOCK_STREAM, proto=0, flags=0
-        )
-    # A name idna cannot encode is stopped by the schema, before the lookup
-    except OSError as ex:
-        _LOGGER.debug("Could not resolve host '%s': %s", host, ex)
-        return {CONF_TCP_HOST: FormError.HOST_CHECK}
-    return {}
-
-
-def _topic_errors(topics_entered: str) -> dict[str, str]:
-    topics = mqtt_topics(topics_entered)
-    if not topics:
-        return {CONF_MQTT_TOPICS: INVALID_FIELD_PREFIX + CONF_MQTT_TOPICS}
-    for topic in topics:
-        try:
-            mqtt.valid_subscribe_topic(topic)
-        except probatio.Invalid:
-            return {CONF_MQTT_TOPICS: FormError.MQTT_INVALID_SUBSCRIBE_TOPIC}
-    return {}
-
-
-def errors_on_the_serial_port(errors: Mapping[str, str]) -> dict[str, str]:
-    """Return the errors, with those of a socket:// URL on the serial port field.
-
-    An invalid host or port gets the error of the serial port, as the field holds
-    both. A host that is not found keeps its own error.
-    """
-    moved = dict(errors)
-    for field in (CONF_TCP_HOST, CONF_TCP_PORT):
-        error = moved.pop(field, None)
-        if error:
-            moved[CONF_SERIAL_PORT] = (
-                error
-                if error == FormError.HOST_CHECK
-                else INVALID_FIELD_PREFIX + SERIAL_PORT_FIELD
-            )
-    return moved
-
+# The options
 
 # Without a default, an omitted value fails instead of replacing the stored.
 # The interval is optional: omitted, the stored one is kept. The scale
