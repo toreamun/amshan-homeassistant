@@ -18,7 +18,7 @@ from custom_components.amshan.diagnostics import async_get_config_entry_diagnost
 from homeassistant.core import HomeAssistant
 
 from . import KAIFA_METER_INFO, SERIAL_CONFIG, tcp_data
-from .test_another_meter import ELECTRICITY_METER_ID, GAS_METER_ID, P1_STORED
+from .p1 import ELECTRICITY_METER_ID, GAS_METER_ID, P1_STORED
 
 
 async def async_setup_entry_with_unique_id(

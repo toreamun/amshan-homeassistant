@@ -4,10 +4,8 @@ import pytest
 
 from custom_components.amshan.counting_reader import CountingReader
 
-from . import read_fixture_bytes
+from . import KAIFA_LONG, read_fixture_bytes
 from .frames import NOISE, p1_readout, with_bad_fcs
-
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 
 
 def test_valid_messages_are_returned_and_counted() -> None:

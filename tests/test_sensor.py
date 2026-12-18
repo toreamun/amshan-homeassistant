@@ -46,16 +46,15 @@ from . import (
     AIDON_HOURLY,
     AIDON_REACTIVE_IMPORT_STATE,
     AIDON_REACTIVE_IMPORT_UNIQUE_ID,
+    KAIFA_LONG,
+    KAIFA_SHORT,
     assert_no_errors,
     async_receive,
     async_receive_message,
     async_setup_tcp_entry,
 )
 from .frames import p1_readout
-from .test_another_meter import P1_IDENT
-
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
+from .p1 import P1_IDENT
 
 # A long frame without the hourly list, so the hourly sensors restore their value
 KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"

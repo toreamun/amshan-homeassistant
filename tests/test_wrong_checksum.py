@@ -1,23 +1,28 @@
 """Tests for messages with a wrong checksum, which the library passes on."""
 
-import asyncio
-
 from freezegun.api import FrozenDateTimeFactory
 from han import common as han_type, dlde, hdlc
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.amshan.config_flow import MeterInfo, MeterReader
+from custom_components.amshan.config_flow import MeterInfo
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 
 from . import (
+    KAIFA_LONG,
+    KAIFA_SHORT,
     async_receive,
     async_receive_message,
     read_fixture_bytes,
     read_hdlc_fixture,
 )
-from .flow import KAIFA_LONG, KAIFA_SHORT, patch_frame_wait
+from .flow import (
+    async_read,
+    fake_connection_factory,
+    patch_connection,
+    patch_frame_wait,
+)
 from .frames import p1_readout
 
 POWER = "sensor.kaifa_active_power_import"
@@ -91,14 +96,10 @@ async def test_sensors_go_unavailable_when_every_checksum_is_wrong(
 
 async def test_setup_does_not_take_the_meter_id_of_a_wrong_checksum() -> None:
     """The meter ID is stored, and is the identity of the entry."""
-    queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
-    queue.put_nowait(_broken_frame(METER_ID, b"7359992890941743"))
-    valid = hdlc.HdlcFrameReader(use_octet_stuffing=False).read(
-        read_fixture_bytes(KAIFA_LONG)
-    )
-    queue.put_nowait(valid[0])
+    broken = _broken_frame(METER_ID, b"7359992890941743")
 
-    meter_info = await MeterReader()._async_get_meter_info(queue)  # noqa: SLF001
+    with patch_connection(fake_connection_factory([broken, KAIFA_LONG])):
+        meter_info, _ = await async_read({})
 
     assert meter_info is not None
     assert meter_info.meter_id == METER_ID.decode()
@@ -111,15 +112,12 @@ async def _async_read_in_setup(
 
     A list with the meter ID is waited for in 0.3 seconds, and not 12.
     """
-    queue: asyncio.Queue[han_type.MeterMessageBase] = asyncio.Queue()
-    loop = asyncio.get_running_loop()
-    timers = [loop.call_later(at, queue.put_nowait, msg) for at, msg in messages]
-    try:
-        with patch_frame_wait(0.3):
-            return await MeterReader()._async_get_meter_info(queue)  # noqa: SLF001
-    finally:
-        for timer in timers:
-            timer.cancel()
+    with (
+        patch_connection(fake_connection_factory(messages)),
+        patch_frame_wait(0.3),
+    ):
+        meter_info, _ = await async_read({})
+    return meter_info
 
 
 async def test_setup_waits_for_the_meter_id_after_a_wrong_checksum() -> None:

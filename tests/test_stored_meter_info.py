@@ -16,10 +16,16 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from . import AIDON_HOURLY, AIDON_METER_INFO, KAIFA_METER_INFO, async_receive, tcp_data
+from . import (
+    AIDON_HOURLY,
+    AIDON_METER_INFO,
+    KAIFA_LONG,
+    KAIFA_METER_INFO,
+    KAIFA_SHORT,
+    async_receive,
+    tcp_data,
+)
 
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 ENTRY_ID = "01JAMSHANTESTENTRY00000000"
 
