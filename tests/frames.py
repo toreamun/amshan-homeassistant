@@ -27,11 +27,14 @@ def with_bad_fcs(raw: bytes) -> bytes:
     return raw[:-3] + bytes([raw[-3] ^ 0xFF]) + raw[-2:]
 
 
+# The addresses and the control field of the frames built here
+ADDRESS_CONTROL = b"\x41\x08\x83\x13"
+
+
 def hdlc_frame(information: bytes) -> bytes:
     """Build a HDLC frame (type 3 format) with flags and correct HCS and FCS."""
-    address_control = b"\x41\x08\x83\x13"
-    length = 2 + len(address_control) + 2 + len(information) + 2
-    header = (0xA000 | length).to_bytes(2, "big") + address_control
+    length = 2 + len(ADDRESS_CONTROL) + 2 + len(information) + 2
+    header = (0xA000 | length).to_bytes(2, "big") + ADDRESS_CONTROL
     header += checksum(header)
     body = header + information
     return FLAG + body + checksum(body) + FLAG
@@ -43,9 +46,8 @@ def frame_without_information() -> bytes:
     Such a frame, as some supervisory frames are, has no HCS either (Green Book
     Ed. 9, 8.4.1.6).
     """
-    address_control = b"\x41\x08\x83\x13"
-    header = (0xA000 | 2 + len(address_control) + 2).to_bytes(2, "big")
-    body = header + address_control
+    header = (0xA000 | 2 + len(ADDRESS_CONTROL) + 2).to_bytes(2, "big")
+    body = header + ADDRESS_CONTROL
     return FLAG + body + checksum(body) + FLAG
 
 

@@ -1,4 +1,4 @@
-"""Tests for reading the meter once, as the setup does, and its errors."""
+"""Tests for reading the meter once, its errors, and the checks of its input."""
 
 import asyncio
 from collections.abc import Callable
@@ -23,8 +23,6 @@ from custom_components.amshan.const import (
     CONF_MQTT_TOPICS,
     ConnectionType,
 )
-
-# The real function, imported before the tests patch it
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 

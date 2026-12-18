@@ -48,6 +48,7 @@ from . import (
     AIDON_REACTIVE_IMPORT_UNIQUE_ID,
     KAIFA_LONG,
     KAIFA_SHORT,
+    KAMSTRUP_LONG,
     assert_no_errors,
     async_receive,
     async_receive_message,
@@ -56,8 +57,6 @@ from . import (
 from .frames import p1_readout
 from .p1 import P1_IDENT
 
-# A long frame without the hourly list, so the hourly sensors restore their value
-KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 KAMSTRUP_METER_ID = "7359992890941742"
 
 # The values that P1 meters send, from three phases and with a gas meter
@@ -136,7 +135,7 @@ def _user_visible(
 
 @pytest.mark.parametrize(
     "fixture",
-    ["issue044_aidon_hdlc_28.hex", "issue033_kamstrup_hdlc_11.hex", KAIFA_LONG],
+    [AIDON_HOURLY, KAMSTRUP_LONG, KAIFA_LONG],
 )
 async def test_entities_from_meter_frame(
     hass: HomeAssistant,
@@ -210,7 +209,10 @@ async def test_a_measure_without_a_sensor_is_logged_once(
     tcp_entry: MockConfigEntry,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The time of the meter in each long list of a Kaifa has no sensor."""
+    """A measure without a sensor is logged once, and not for each list.
+
+    The time of the meter in each long list of a Kaifa has no sensor.
+    """
     caplog.set_level(logging.DEBUG, "custom_components.amshan.sensor")
 
     await async_receive(hass, tcp_entry, KAIFA_LONG)

@@ -32,8 +32,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
 from . import (
+    AIDON_HOURLY,
     KAIFA_LONG,
     KAIFA_SHORT,
+    KAMSTRUP_LONG,
     SERIAL_CONFIG,
     UndecodableMessage,
     assert_no_errors,
@@ -42,9 +44,7 @@ from . import (
     async_setup_tcp_entry,
 )
 
-AIDON = "issue044_aidon_hdlc_28.hex"
 AIDON_ENERGY = "sensor.aidon_active_power_import_total"
-KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 POWER = "sensor.kaifa_active_power_import"
 VOLTAGE = "sensor.kaifa_voltage_l1"
 ENERGY_HOUR = "sensor.kaifa_active_power_import_total"
@@ -511,7 +511,7 @@ async def test_energy_statistics_unchanged_by_an_outage(
     freezer.move_to(PERIOD_START)
     assert await async_setup_component(hass, "sensor", {})
     entry = await async_setup_tcp_entry(hass)
-    await async_receive(hass, entry, AIDON)
+    await async_receive(hass, entry, AIDON_HOURLY)
     energy = hass.states.get(AIDON_ENERGY).state
     await _async_advance(hass, freezer, 61)
     assert hass.states.get(AIDON_ENERGY).state == STATE_UNAVAILABLE
@@ -521,7 +521,7 @@ async def test_energy_statistics_unchanged_by_an_outage(
     await async_receive(hass, entry, KAIFA_SHORT)
     assert hass.states.get(AIDON_ENERGY).state == energy
     await _async_advance(hass, freezer, 60)
-    await async_receive(hass, entry, AIDON)
+    await async_receive(hass, entry, AIDON_HOURLY)
     await async_wait_recording_done(hass)
     freezer.move_to(PERIOD_START + dt.timedelta(minutes=5))
     do_adhoc_statistics(hass, start=PERIOD_START)
