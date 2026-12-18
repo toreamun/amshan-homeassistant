@@ -12,6 +12,9 @@ from unittest.mock import MagicMock, patch
 
 from han.common import MeterMessageBase
 import probatio
+import pytest
+from pytest_homeassistant.common import async_fire_mqtt_message
+from pytest_homeassistant.typing import MqttMockHAClient
 
 from custom_components.amshan.config_flow import (
     _READING_LOCKS,
@@ -23,17 +26,22 @@ from custom_components.amshan.config_flow import (
     ReadResult,
 )
 from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
     CONF_MQTT_TOPICS,
     CONF_SERIAL_PORT,
     CONF_TCP_HOST,
+    DOMAIN,
     ConnectionType,
 )
+from custom_components.amshan.counting_reader import CountingReader
 from custom_components.amshan.meter_info import MeterInfo
+
+# The real function, imported before the tests patch it
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section
 
-from . import read_hdlc_fixture
+from . import SERIAL_CONFIG, read_hdlc_fixture, tcp_data
 
 MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
 
@@ -238,3 +246,153 @@ def suggested_values(schema: probatio.Schema) -> dict[str, Any]:
         str(key): (key.description or {}).get("suggested_value")
         for key in schema.schema
     }
+
+
+async def async_form(hass: HomeAssistant, step: str) -> ConfigFlowResult:
+    """Choose a connection type in the menu, and return the form of it."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+
+
+def only_once(
+    get_connection_factory: Callable[..., Connect], tried: list[object], msg: str
+) -> Callable[..., Connect]:
+    """Return get_connection_factory, failing with msg if called a second time.
+
+    A second connection then ends the test, which could otherwise go on in a loop.
+    pytest.fail is no Exception, so the flow does not show it as an error.
+    """
+
+    def once(config: object, queue: asyncio.Queue, *_: object) -> Connect:
+        tried.append(config)
+        if len(tried) > 1:
+            pytest.fail(msg)
+        return get_connection_factory(config, queue)
+
+    return once
+
+
+async def async_network_flow(
+    hass: HomeAssistant,
+    fixture: str | list[str] | None,
+    delay: float = 0,
+    error: Exception | None = None,
+) -> dict:
+    """Run the config flow for a network connection to a meter."""
+    result = await async_form(hass, "network_connection")
+    assert result["step_id"] == "network_connection"
+    with patch_connection(fake_connection_factory(fixture, delay, error)):
+        return await async_submit(
+            hass, result["flow_id"], tcp_data()[CONF_CONNECTION_CONFIG]
+        )
+
+
+def serial_config(port: str) -> dict[str, Any]:
+    """Return serial connection data for the port."""
+    return {**SERIAL_CONFIG, "port": port}
+
+
+async def async_serial_flow(
+    hass: HomeAssistant, error: Exception, port: str = "/dev/ttyUSB0"
+) -> dict:
+    """Run the config flow for a serial port that fails with error."""
+    result = await async_form(hass, "serial_connection")
+    assert result["step_id"] == "serial_connection"
+    with patch_connection(fake_connection_factory(None, error=error)):
+        return await async_submit(hass, result["flow_id"], {"port": port})
+
+
+async def async_mqtt_flow(hass: HomeAssistant, topics: list[str]) -> dict:
+    """Run the config flow for MQTT.
+
+    MQTT is marked as loaded. It is set up only with the mqtt_mock fixture.
+    """
+    hass.config.components.add("mqtt")
+    result = await async_form(hass, "hass_mqtt_connection")
+    assert result["step_id"] == "hass_mqtt_connection"
+    return await async_submit(hass, result["flow_id"], {"mqtt_topics": topics})
+
+
+async def async_mqtt_flow_receiving(
+    hass: HomeAssistant,
+    mqtt_mock: MqttMockHAClient,
+    subscribe_topic: str,
+    payload: bytes,
+    topic: str | None = None,
+    entered: list[str] | None = None,
+) -> dict:
+    """Run the config flow for MQTT, and send payload once it has subscribed.
+
+    The topics entered are subscribe_topic, unless entered is given.
+    """
+    flow = asyncio.create_task(async_mqtt_flow(hass, entered or [subscribe_topic]))
+
+    # Polled, so that a flow that ends without subscribing does not hang the test
+    async with asyncio.timeout(5):
+        while not mqtt_mock.is_active_subscription(subscribe_topic):
+            if flow.done():
+                return flow.result()
+            await asyncio.sleep(0)
+    async_fire_mqtt_message(hass, topic or subscribe_topic, payload)
+    return await flow
+
+
+async def async_serial_flow_with_meter(
+    hass: HomeAssistant,
+    fixture: str | list[str] | None,
+    port: str = "/dev/ttyUSB0",
+) -> dict:
+    """Run the config flow for a serial port, with a fake connection to a meter."""
+    result = await async_form(hass, "serial_connection")
+    assert result["step_id"] == "serial_connection"
+    with patch_connection(fake_connection_factory(fixture)):
+        return await async_submit(
+            hass, result["flow_id"], {**SERIAL_INPUT, "port": port}
+        )
+
+
+BY_ID = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A10K1234-if00-port0"
+
+
+def by_id_of_usb0(dev_path: str) -> str:
+    """Stand in for usb.get_serial_by_id with a by-id link to /dev/ttyUSB0 only."""
+    return BY_ID if dev_path == "/dev/ttyUSB0" else dev_path
+
+
+def meter_on_port(
+    sends: dict[tuple[int, str], bytes], opened: list[MagicMock]
+) -> Callable[..., Connect]:
+    """Return a get_connection_factory to a meter that sends by the settings used."""
+
+    def get_connection_factory(
+        config: dict[str, Any], queue: asyncio.Queue, reader: CountingReader
+    ) -> Connect:
+        async def connect() -> tuple[MagicMock, MagicMock]:
+            settings = [(config["baudrate"], config["parity"])]
+            loop = asyncio.get_running_loop()
+
+            async def reconfigure_port(*, baudrate: int, parity: str) -> None:
+                settings[0] = (baudrate, parity)
+
+            def send() -> None:
+                nonlocal sending
+                for message in reader.read(sends.get(settings[0], b"")):
+                    queue.put_nowait(message)
+                sending = loop.call_later(0.02, send)
+
+            sending = loop.call_later(0.02, send)
+            transport = MagicMock(spec=asyncio.Transport)
+            transport.is_closing.return_value = False
+            transport.reconfigure_port = reconfigure_port
+            opened.append(transport)
+            # The timer is another one after each time it sends
+            transport.close.side_effect = lambda: sending.cancel()  # noqa: PLW0108
+            return transport, closed_protocol()
+
+        return connect
+
+    return get_connection_factory

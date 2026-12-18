@@ -1,6 +1,6 @@
 """Fixtures for AMS HAN meter integration tests."""
 
-from collections.abc import Callable, Generator
+from collections.abc import AsyncGenerator, Callable, Generator
 import os
 from pathlib import Path
 from unittest.mock import MagicMock, create_autospec, patch
@@ -10,6 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.amshan import tibber_pulse
+from custom_components.amshan.const import DOMAIN
 from custom_components.amshan.serial_settings import Found, LineSettings
 from homeassistant.core import HomeAssistant
 
@@ -125,3 +126,19 @@ def first_settings_work() -> Generator[None]:
 
     with patch("custom_components.amshan.config_flow.async_find_settings", find):
         yield
+
+
+@pytest.fixture
+async def skip_entry_setup(hass: HomeAssistant) -> AsyncGenerator[None]:
+    """Neither set up nor unload the entry the flow creates.
+
+    The entry is unloaded here, while unloading is still patched, as Home Assistant
+    unloads entries left loaded only after this fixture ends.
+    """
+    with (
+        patch("custom_components.amshan.async_setup_entry", return_value=True),
+        patch("custom_components.amshan.async_unload_entry", return_value=True),
+    ):
+        yield
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            await hass.config_entries.async_unload(entry.entry_id)
