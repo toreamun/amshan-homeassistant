@@ -4664,7 +4664,7 @@ def test_a_title_is_shown_as_it_is_and_not_as_markdown() -> None:
     """A title such as Måler *vest* is not shown in italics."""
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="Måler *vest* [a](b) <i>_x_ `y` \\",
+        title="Måler *vest* [a](b) <i>_x_ `y` \\ &amp;",
         unique_id="x",
         data={
             CONF_CONNECTION_TYPE: ConnectionType.SERIAL.value,
@@ -4674,7 +4674,7 @@ def test_a_title_is_shown_as_it_is_and_not_as_markdown() -> None:
 
     title = config_flow._entry_placeholders(entry)["title"]  # noqa: SLF001
 
-    assert title == "Måler \\*vest\\* \\[a\\](b) \\<i\\>\\_x\\_ \\`y\\` \\\\"
+    assert title == "Måler \\*vest\\* \\[a\\](b) \\<i\\>\\_x\\_ \\`y\\` \\\\ \\&amp;"
 
 
 async def test_serial_form_shows_the_advanced_settings_after_an_error(

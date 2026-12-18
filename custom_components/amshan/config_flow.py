@@ -8,7 +8,6 @@ from ipaddress import ip_address
 import logging
 import math
 import os
-import re
 import socket
 from typing import TYPE_CHECKING, Any, NamedTuple, override
 from urllib.parse import SplitResult, urlsplit
@@ -59,6 +58,7 @@ from .const import (
     ConnectionType,
 )
 from .counting_reader import CountingReader
+from .markdown import markdown_code, markdown_text
 from .metercon import (
     TCP_SERIAL_URL_SCHEMES,
     get_connection_factory,
@@ -104,6 +104,8 @@ SECTION_ADVANCED = "advanced"
 BAUD_RATES = ["2400", "115200"]
 # Of the baud rate and the parity: found by trying, and stored as what was found
 AUTOMATIC = "auto"
+# The name of the background task that reads the meter
+READ_METER_TASK = "amshan read meter"
 
 
 def _dropdown(
@@ -538,7 +540,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # A background task, so that Home Assistant cancels it early when it
             # stops.
             self._read_task = self.hass.async_create_background_task(
-                self._async_read_meter(), "amshan read meter", eager_start=False
+                self._async_read_meter(), READ_METER_TASK, eager_start=False
             )
 
             # However it ends, and also when the browser that showed it is closed
@@ -728,7 +730,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 reason=AbortReason.WRONG_METER,
                 description_placeholders={
                     **_entry_placeholders(entry),
-                    "meter": _markdown_text(meter),
+                    "meter": markdown_text(meter),
                 },
             )
         if entry.unique_id or confirmed:
@@ -755,8 +757,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="confirm_meter",
             description_placeholders={
-                "title": _markdown_text(self._get_reconfigure_entry().title),
-                "meter": _markdown_text(self._meter_info.name),
+                "title": markdown_text(self._get_reconfigure_entry().title),
+                "meter": markdown_text(self._meter_info.name),
                 "connection": _shown_connection(self._config),
             },
         )
@@ -1372,7 +1374,7 @@ def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
     """
     connection = _entry_connection(entry)
     if connection is None:
-        return {"title": _markdown_text(entry.title), "connection": "?"}
+        return {"title": markdown_text(entry.title), "connection": "?"}
     connection_type, config = connection
 
     # Only the fields of its type, as those are the ones that are read
@@ -1380,7 +1382,7 @@ def _entry_placeholders(entry: config_entries.ConfigEntry) -> dict[str, str]:
         key: config[key] for key in _CONNECTION_FIELDS[connection_type] if key in config
     }
     return {
-        "title": _markdown_text(entry.title),
+        "title": markdown_text(entry.title),
         "connection": _shown_connection(fields),
     }
 
@@ -1393,24 +1395,8 @@ def _shown_connection(config: Mapping[str, Any]) -> str:
     """
     if CONF_MQTT_TOPICS in config:
         topics = mqtt_topics(config[CONF_MQTT_TOPICS])
-        return "MQTT " + ", ".join(_markdown_code(topic) for topic in topics)
-    return _markdown_code(_connection_name(config))
-
-
-def _markdown_code(text: str) -> str:
-    """Return the text as code in markdown, also when it has backticks.
-
-    The code is in one backtick more than the longest run in it, and has a blank
-    on each side when it begins or ends with one, as markdown removes those.
-    """
-    ticks = "`" * (max(map(len, re.findall("`+", text)), default=0) + 1)
-    blank = " " if text.startswith("`") or text.endswith("`") else ""
-    return f"{ticks}{blank}{text}{blank}{ticks}"
-
-
-def _markdown_text(text: str) -> str:
-    """Return the text with a backslash before what markdown would format."""
-    return re.sub(r"([\\`*_\[\]<>~])", r"\\\1", text)
+        return "MQTT " + ", ".join(markdown_code(topic) for topic in topics)
+    return markdown_code(_connection_name(config))
 
 
 def _without_unique_id(

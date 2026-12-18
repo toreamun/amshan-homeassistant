@@ -37,6 +37,18 @@ def hdlc_frame(information: bytes) -> bytes:
     return FLAG + body + checksum(body) + FLAG
 
 
+def frame_without_information() -> bytes:
+    """Build a HDLC frame with no information field, so with only an FCS.
+
+    Such a frame, as some supervisory frames are, has no HCS either (Green Book
+    Ed. 9, 8.4.1.6).
+    """
+    address_control = b"\x41\x08\x83\x13"
+    header = (0xA000 | 2 + len(address_control) + 2).to_bytes(2, "big")
+    body = header + address_control
+    return FLAG + body + checksum(body) + FLAG
+
+
 def data_notification(body: bytes) -> bytes:
     """Build LLC + DLMS data-notification APDU with the given notification body."""
     return LLC + b"\x0f" + b"\x40\x00\x00\x00" + b"\x00" + body
