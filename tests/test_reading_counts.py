@@ -14,6 +14,7 @@ from custom_components.amshan.diagnostics import async_get_config_entry_diagnost
 from homeassistant.core import HomeAssistant
 
 from . import (
+    KAIFA_LONG,
     KAIFA_METER_INFO,
     SENSOR_UPDATE,
     async_setup_tcp_entry,
@@ -22,7 +23,7 @@ from . import (
 )
 from .frames import frame, han_record, pulse_envelope, with_bad_fcs
 
-KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
+KAIFA_LONG_FRAME = read_fixture_bytes(KAIFA_LONG)
 
 
 class FakeServer:
@@ -89,10 +90,10 @@ async def test_counts_of_a_connection(
     entry = await async_setup_tcp_entry(hass)
     await _async_let_tasks_run(hass)
     freezer.move_to("2026-12-16T20:00:10+00:00")
-    await server.async_send(hass, KAIFA_LONG)
+    await server.async_send(hass, KAIFA_LONG_FRAME)
     freezer.move_to("2026-12-16T20:00:20+00:00")
     # One with a wrong checksum, and a valid one that cannot be decoded
-    broken, unknown = with_bad_fcs(KAIFA_LONG), frame(1)
+    broken, unknown = with_bad_fcs(KAIFA_LONG_FRAME), frame(1)
     await server.async_send(hass, broken + unknown)
 
     reading = await _async_reading(hass, entry)
@@ -104,8 +105,8 @@ async def test_counts_of_a_connection(
         "connected": True,
         "connections": 1,
         "failed_connections": 0,
-        "received_bytes": len(KAIFA_LONG + broken + unknown),
-        "bytes_in_valid_messages": len(KAIFA_LONG + unknown) - 4,
+        "received_bytes": len(KAIFA_LONG_FRAME + broken + unknown),
+        "bytes_in_valid_messages": len(KAIFA_LONG_FRAME + unknown) - 4,
         "valid_messages": 2,
         "broken_messages": 1,
         "not_decoded": 1,
@@ -119,20 +120,20 @@ async def test_counts_go_on_after_a_new_connection(
     """The half message of the connection that was lost is not mixed in."""
     entry = await async_setup_tcp_entry(hass)
     await _async_let_tasks_run(hass)
-    await server.async_send(hass, KAIFA_LONG + KAIFA_LONG[:40])
+    await server.async_send(hass, KAIFA_LONG_FRAME + KAIFA_LONG_FRAME[:40])
 
     await server.async_lose(hass)
     # The rest of the message, which the last connection had the start of
-    await server.async_send(hass, KAIFA_LONG[40:])
+    await server.async_send(hass, KAIFA_LONG_FRAME[40:])
     assert (await _async_reading(hass, entry))["valid_messages"] == 1
-    await server.async_send(hass, KAIFA_LONG)
+    await server.async_send(hass, KAIFA_LONG_FRAME)
 
     reading = await _async_reading(hass, entry)
     assert len(server.protocols) == 2
     assert reading["connections"] == 2
     assert reading["connected"] is True
-    assert reading["received_bytes"] == 3 * len(KAIFA_LONG)
-    assert reading["bytes_in_valid_messages"] == 2 * (len(KAIFA_LONG) - 2)
+    assert reading["received_bytes"] == 3 * len(KAIFA_LONG_FRAME)
+    assert reading["bytes_in_valid_messages"] == 2 * (len(KAIFA_LONG_FRAME) - 2)
     assert (reading["valid_messages"], reading["broken_messages"]) == (2, 0)
 
 
@@ -176,7 +177,7 @@ async def test_messages_from_another_meter_are_counted(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await _async_let_tasks_run(hass)
 
-    await server.async_send(hass, KAIFA_LONG)
+    await server.async_send(hass, KAIFA_LONG_FRAME)
 
     reading = await _async_reading(hass, entry)
     assert (reading["from_another_meter"], reading["not_decoded"]) == (1, 0)
@@ -191,7 +192,7 @@ async def test_message_that_the_sensors_are_not_updated_from_is_not_used(
     await _async_let_tasks_run(hass)
 
     with patch(SENSOR_UPDATE, side_effect=ValueError):
-        await server.async_send(hass, KAIFA_LONG)
+        await server.async_send(hass, KAIFA_LONG_FRAME)
 
     reading = await _async_reading(hass, entry)
     assert reading["valid_messages"] == 1
@@ -216,7 +217,7 @@ async def test_counts_of_mqtt(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    good, bad = KAIFA_LONG, with_bad_fcs(KAIFA_LONG)
+    good, bad = KAIFA_LONG_FRAME, with_bad_fcs(KAIFA_LONG_FRAME)
     for payload in (
         good,
         bad,
@@ -260,7 +261,7 @@ async def test_counts_start_again_when_the_entry_is_loaded(
     """They are those of the connection in use."""
     entry = await async_setup_tcp_entry(hass)
     await _async_let_tasks_run(hass)
-    await server.async_send(hass, KAIFA_LONG)
+    await server.async_send(hass, KAIFA_LONG_FRAME)
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await _async_let_tasks_run(hass)

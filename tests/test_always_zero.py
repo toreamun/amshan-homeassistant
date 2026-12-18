@@ -29,9 +29,15 @@ from homeassistant.helpers import (
 )
 from homeassistant.setup import async_setup_component
 
-from . import AIDON_HOURLY, KAIFA_METER_INFO, assert_no_errors, async_receive, tcp_data
+from . import (
+    AIDON_HOURLY,
+    KAIFA_LONG,
+    KAIFA_METER_INFO,
+    assert_no_errors,
+    async_receive,
+    tcp_data,
+)
 
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 UNIQUE_ID = "Kaifa-7359992890941742-voltage_l2"
 VOLTAGE_L2 = "sensor.kaifa_voltage_l2"
 VOLTAGE_L2_SHOWN = f"Phase L2 voltage ({VOLTAGE_L2})"

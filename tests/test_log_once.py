@@ -8,11 +8,15 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
-from . import SENSOR_UPDATE, async_receive, async_receive_message
-from .test_availability import UndecodableMessage
+from . import (
+    KAIFA_LONG,
+    KAIFA_SHORT,
+    SENSOR_UPDATE,
+    UndecodableMessage,
+    async_receive,
+    async_receive_message,
+)
 
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 NOT_DECODED = "could not be decoded"
 
 

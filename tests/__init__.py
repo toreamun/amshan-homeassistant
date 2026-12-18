@@ -1,17 +1,19 @@
 """Tests for the AMS HAN meter integration."""
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
 
 from han import hdlc
-from han.common import MeterMessageBase
+from han.common import MeterMessageBase, MeterMessageType
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, load_fixture
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_MQTT_TOPICS,
     CONF_SERIAL_BAUDRATE,
     CONF_SERIAL_BYTESIZE,
     CONF_SERIAL_DSRDTR,
@@ -26,6 +28,9 @@ from custom_components.amshan.const import (
 )
 from homeassistant.core import HomeAssistant
 
+# The languages of the translations
+LANGUAGES = ["en", "nb", "nn", "sv"]
+
 # The folder of the integration
 COMPONENT = Path(__file__).parents[1] / "custom_components/amshan"
 
@@ -35,6 +40,9 @@ SENSOR_UPDATE = "custom_components.amshan.sensor.MeterSensors.update"
 # A long Aidon frame with the hourly list, and the reactive import energy sensor it
 # makes. The fixed config entry id is part of the unique id for this meter.
 AIDON_HOURLY = "issue044_aidon_hdlc_28.hex"
+# A Kaifa frame with the long list, and one with the short list
+KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
+KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 # The meter info of the Kaifa fixtures, as the config entry stores it
 KAIFA_METER_INFO = {
     "manufacturer": "Kaifa",
@@ -78,6 +86,13 @@ def tcp_data() -> dict[str, Any]:
         CONF_CONNECTION_TYPE: "network_tcpip",
         CONF_CONNECTION_CONFIG: {CONF_TCP_HOST: "192.0.2.10", CONF_TCP_PORT: 3001},
     }
+
+
+def translations(language: str) -> dict[str, Any]:
+    """Return the translations of the integration in a language."""
+    return json.loads(
+        (COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8")
+    )
 
 
 def read_fixture_bytes(name: str) -> bytes:
@@ -132,6 +147,51 @@ async def async_receive_message(
     # a frame without awaiting between taking it from the queue and adding
     # or updating entities.
     await hass.async_block_till_done()
+
+
+async def async_setup_mqtt_entry(hass: HomeAssistant, topics: str) -> MockConfigEntry:
+    """Set up an MQTT config entry; MQTT is set up only if the test sets it up."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "hass_mqtt",
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: topics},
+        },
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+class UndecodableMessage(MeterMessageBase):
+    """A message from the meter that the decoder does not understand."""
+
+    def __init__(self, *, is_valid: bool = True) -> None:
+        """Initialize the message."""
+        super().__init__()
+        self._is_valid = is_valid
+
+    @property
+    def message_type(self) -> MeterMessageType:
+        """Return the message type."""
+        return MeterMessageType.UNKNOWN
+
+    @property
+    def is_valid(self) -> bool:
+        """Return whether the message is valid."""
+        return self._is_valid
+
+    @property
+    def as_bytes(self) -> bytes | None:
+        """Return the message bytes."""
+        return b"\x01\x02"
+
+    @property
+    def payload(self) -> bytes | None:
+        """Return the payload."""
+        return b"\x01\x02"
 
 
 def assert_no_errors(caplog: pytest.LogCaptureFixture) -> None:

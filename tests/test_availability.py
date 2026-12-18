@@ -9,7 +9,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
-from han import common as han_type
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.components.recorder.common import (
@@ -32,13 +31,19 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
-from . import SERIAL_CONFIG, assert_no_errors, async_receive, async_setup_tcp_entry
-from .test_init import _async_setup_mqtt_entry
+from . import (
+    KAIFA_LONG,
+    KAIFA_SHORT,
+    SERIAL_CONFIG,
+    UndecodableMessage,
+    assert_no_errors,
+    async_receive,
+    async_setup_mqtt_entry,
+    async_setup_tcp_entry,
+)
 
 AIDON = "issue044_aidon_hdlc_28.hex"
 AIDON_ENERGY = "sensor.aidon_active_power_import_total"
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
 POWER = "sensor.kaifa_active_power_import"
 VOLTAGE = "sensor.kaifa_voltage_l1"
@@ -48,35 +53,6 @@ PERIOD_START = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.UTC)
 UNAVAILABLE_LOG = "sensors are unavailable"
 AVAILABLE_LOG = "sensors are available again"
 DROP_LOG = "connecting again"
-
-
-class UndecodableMessage(han_type.MeterMessageBase):
-    """A message from the meter that the decoder does not understand."""
-
-    def __init__(self, *, is_valid: bool = True) -> None:
-        """Initialize the message."""
-        super().__init__()
-        self._is_valid = is_valid
-
-    @property
-    def message_type(self) -> han_type.MeterMessageType:
-        """Return the message type."""
-        return han_type.MeterMessageType.UNKNOWN
-
-    @property
-    def is_valid(self) -> bool:
-        """Return whether the message is valid."""
-        return self._is_valid
-
-    @property
-    def as_bytes(self) -> bytes | None:
-        """Return the message bytes."""
-        return b"\x01\x02"
-
-    @property
-    def payload(self) -> bytes | None:
-        """Return the payload."""
-        return b"\x01\x02"
 
 
 async def _async_advance(
@@ -717,7 +693,7 @@ async def test_mqtt_sensors_unavailable_without_data(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
     """MQTT sensors go unavailable too; there is no connection to drop."""
-    entry = await _async_setup_mqtt_entry(hass, "han/meter")
+    entry = await async_setup_mqtt_entry(hass, "han/meter")
     assert entry.runtime_data.integration.drop_connection is None
     await async_receive(hass, entry, KAIFA_LONG)
 

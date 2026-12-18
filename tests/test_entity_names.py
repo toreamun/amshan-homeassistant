@@ -14,26 +14,26 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.typing import UNDEFINED
 
-from . import AIDON_HOURLY, COMPONENT, async_receive, async_setup_tcp_entry
+from . import (
+    AIDON_HOURLY,
+    COMPONENT,
+    KAIFA_LONG,
+    LANGUAGES,
+    async_receive,
+    async_setup_tcp_entry,
+    translations,
+)
 
-LANGUAGES = ["en", "nb", "nn", "sv"]
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 DESCRIPTIONS = {
     description.key: description
     for description in [*SENSOR_TYPES.values(), *LIVE_ENERGY_TYPES.values()]
 }
 
 
-def _translations(language: str) -> dict:
-    return json.loads(
-        (COMPONENT / "translations" / f"{language}.json").read_text(encoding="utf-8")
-    )
-
-
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_sensor_has_a_translated_name(language: str) -> None:
     """Each sensor is named by its translation key, in every language."""
-    names = _translations(language).get("entity", {}).get("sensor", {})
+    names = translations(language).get("entity", {}).get("sensor", {})
     assert names.keys() == DESCRIPTIONS.keys()
     for key, description in DESCRIPTIONS.items():
         assert description.translation_key == key

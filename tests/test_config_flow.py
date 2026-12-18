@@ -72,18 +72,20 @@ from homeassistant.setup import async_setup_component
 
 from . import (
     COMPONENT,
+    KAIFA_LONG,
     KAIFA_METER_INFO,
+    KAIFA_SHORT,
+    LANGUAGES,
     SERIAL_CONFIG,
     async_receive,
     frames,
     read_fixture_bytes,
     read_hdlc_fixture,
     tcp_data,
+    translations,
 )
 from .flow import (
     ADVANCED_DEFAULTS,
-    KAIFA_LONG,
-    KAIFA_SHORT,
     MENU_OPTIONS,
     READ_METER_TASK,
     SERIAL_INPUT,
@@ -102,7 +104,6 @@ from .flow import (
     suggested_values,
 )
 from .frames import NOISE
-from .test_entity_names import LANGUAGES, _translations
 
 
 @pytest.mark.parametrize(
@@ -425,7 +426,7 @@ async def test_options_form_has_number_fields(hass: HomeAssistant) -> None:
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_options_step_has_a_title_and_a_description(language: str) -> None:
     """The options step has a title and a description in each language."""
-    step = _translations(language)["options"]["step"]["init"]
+    step = translations(language)["options"]["step"]["init"]
 
     assert step["title"]
     assert step["description"]
@@ -824,7 +825,7 @@ async def test_network_form_keeps_what_was_entered_after_an_error(
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_network_form_explains_what_to_enter(language: str) -> None:
     """The step names ser2net, and that a URL such as rfc2217:// is a serial port."""
-    step = _translations(language)["config"]["step"]["network_connection"]
+    step = translations(language)["config"]["step"]["network_connection"]
 
     assert "ser2net" in step["description"]
     assert "rfc2217://" in step["description"]
@@ -1216,7 +1217,7 @@ async def test_serial_flow_shows_the_form_again_with_the_error(
 
 def _error_texts(language: str) -> dict[str, str]:
     """Return the error texts of the config flow in the language."""
-    texts: dict[str, str] = _translations(language)["config"]["error"]
+    texts: dict[str, str] = translations(language)["config"]["error"]
     return texts
 
 
@@ -1366,7 +1367,7 @@ async def test_mqtt_form_keeps_what_was_entered_after_an_error(
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_mqtt_form_explains_what_to_enter(language: str) -> None:
     """The description of the topics has an example."""
-    step = _translations(language)["config"]["step"]["hass_mqtt_connection"]
+    step = translations(language)["config"]["step"]["hass_mqtt_connection"]
 
     assert "pulse/publish" in step["data_description"]["mqtt_topics"]
     assert step["description"]
@@ -1386,7 +1387,7 @@ async def test_user_step_is_a_menu_of_the_connection_types(hass: HomeAssistant) 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_each_menu_option_has_a_label_and_a_description(language: str) -> None:
     """Each choice of the menu has a label and a description in each language."""
-    step = _translations(language)["config"]["step"]["user"]
+    step = translations(language)["config"]["step"]["user"]
 
     assert list(step["menu_options"]) == MENU_OPTIONS
     assert all(step["menu_options"].values())
@@ -1757,15 +1758,7 @@ async def test_wait_for_frame_passes_cancellation_on() -> None:
 
 async def test_device_connection_that_hangs_times_out() -> None:
     """A connection that never opens gives the connect timeout error."""
-
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            await asyncio.Event().wait()
-            raise AssertionError
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, hangs=True)
 
     with (
         patch_connection(get_connection_factory),
@@ -1796,15 +1789,7 @@ async def test_device_connection_unexpected_error_shows_unknown(
 
 async def test_device_connection_cancelled_while_connecting_is_passed_on() -> None:
     """A flow cancelled while connecting is cancelled, not a connect timeout."""
-
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            await asyncio.Event().wait()
-            raise AssertionError
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, hangs=True)
 
     with patch_connection(get_connection_factory):
         task = asyncio.create_task(async_read({}))
@@ -1819,13 +1804,7 @@ async def test_device_connection_cancelled_while_waiting_closes_transport() -> N
     """A flow cancelled while waiting for a frame closes the connection."""
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, transport=transport)
 
     with patch_connection(get_connection_factory):
         task = asyncio.create_task(async_read({}))
@@ -1858,14 +1837,7 @@ async def test_device_connection_closes_the_port_after_an_unexpected_error(
     """
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(
-        _config: object, queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            queue.put_nowait(read_hdlc_fixture(KAIFA_LONG))
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(KAIFA_LONG, transport=transport)
 
     with (
         patch_connection(get_connection_factory),
@@ -2230,13 +2202,9 @@ async def test_device_connection_that_does_not_close_is_not_waited_for() -> None
     transport = MagicMock(spec=asyncio.Transport)
     never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, MagicMock(done=never_done)
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        None, transport=transport, protocol=MagicMock(done=never_done)
+    )
 
     with (
         patch_connection(get_connection_factory),
@@ -2382,13 +2350,9 @@ async def test_device_connection_waits_until_the_connection_is_closed(
         protocol.done = loop.create_future()
         protocol.done.set_result(None)
 
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, protocol
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        None, transport=transport, protocol=protocol
+    )
 
     with (
         patch_connection(get_connection_factory),
@@ -2428,14 +2392,9 @@ async def test_device_connection_with_a_meter_that_does_not_close(
     transport = MagicMock(spec=asyncio.Transport)
     never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
-    def get_connection_factory(
-        _config: object, queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            queue.put_nowait(read_hdlc_fixture(KAIFA_LONG))
-            return transport, MagicMock(done=never_done)
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        KAIFA_LONG, transport=transport, protocol=MagicMock(done=never_done)
+    )
 
     with (
         patch_connection(get_connection_factory),
@@ -2458,11 +2417,9 @@ async def test_local_port_that_does_not_close_keeps_the_error_of_the_reading(
     transport = MagicMock(spec=asyncio.Transport)
     never_done: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 
-    def get_connection_factory(_config: object, *_: object) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, MagicMock(done=never_done)
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        None, transport=transport, protocol=MagicMock(done=never_done)
+    )
 
     with (
         patch_connection(get_connection_factory),
@@ -2502,11 +2459,9 @@ async def test_form_sent_again_while_the_port_closes_shows_the_error_of_the_read
     transport = MagicMock(spec=asyncio.Transport)
     transport.close.side_effect = close_called.set
 
-    def get_connection_factory(_config: object, *_: object) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, MagicMock(done=closed)
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        None, transport=transport, protocol=MagicMock(done=closed)
+    )
 
     def send(host: str) -> asyncio.Task:
         return asyncio.create_task(
@@ -2692,29 +2647,13 @@ async def _async_progress_seen(
     return seen, result
 
 
-def _meter_sending(*lists: tuple[float, str]) -> Callable[..., Connect]:
-    """Return a get_connection_factory whose meter sends each list after a delay."""
-
-    def get_connection_factory(
-        _config: object, queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            for delay, name in lists:
-                asyncio.get_running_loop().call_later(
-                    delay, queue.put_nowait, read_hdlc_fixture(name)
-                )
-            return MagicMock(spec=asyncio.Transport), closed_protocol()
-
-        return connect
-
-    return get_connection_factory
-
-
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_serial_flow_tells_what_it_waits_for(hass: HomeAssistant) -> None:
     """The progress tells that it connects, waits for data, and for the meter id."""
     result = await _async_form(hass, "serial_connection")
-    with patch_connection(_meter_sending((0.2, KAIFA_SHORT), (0.6, KAIFA_LONG))):
+    with patch_connection(
+        fake_connection_factory([(0.2, KAIFA_SHORT), (0.6, KAIFA_LONG)])
+    ):
         seen, result = await _async_progress_seen(hass, result["flow_id"], SERIAL_INPUT)
 
     port = {"connection": "`/dev/ttyUSB0`"}
@@ -2852,14 +2791,9 @@ async def test_closing_the_flow_while_the_meter_is_read_closes_the_port(
     transport = MagicMock(spec=asyncio.Transport)
     opened = asyncio.Event()
 
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            opened.set()
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(
+        None, transport=transport, on_connect=opened.set
+    )
 
     result = await _async_form(hass, "serial_connection")
     with patch_connection(get_connection_factory):
@@ -3002,13 +2936,7 @@ async def test_reading_closes_the_port_when_telling_the_phase_fails(
     """The port is closed also when telling the phase after connecting fails."""
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(
-        _config: object, _queue: asyncio.Queue, *_: object
-    ) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, transport=transport)
 
     def on_phase(_phase: object) -> None:
         msg = "Broken"
@@ -3284,7 +3212,7 @@ async def test_serial_input_without_the_section_gets_the_defaults(
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_parity_description_tells_what_is_tried(language: str) -> None:
     """Each parity is named, and P1 uses none."""
-    parity = _translations(language)["config"]["step"]["serial_connection"]["sections"][
+    parity = translations(language)["config"]["step"]["serial_connection"]["sections"][
         "advanced"
     ]["data_description"]["parity"]
 
@@ -3298,10 +3226,10 @@ def test_serial_form_has_texts_for_the_section_and_the_parity(language: str) -> 
 
     The name and description of each field are checked for all forms together.
     """
-    step = _translations(language)["config"]["step"]["serial_connection"]
+    step = translations(language)["config"]["step"]["serial_connection"]
 
     assert step["sections"]["advanced"]["description"]
-    parity = _translations(language)["selector"]["parity"]["options"]
+    parity = translations(language)["selector"]["parity"]["options"]
     assert sorted(parity) == ["auto", "e", "n", "o"]
     assert all(parity.values())
 
@@ -3315,7 +3243,7 @@ def test_each_option_of_the_form_has_a_text(language: str, field: str) -> None:
     ]
     selector = next(v for k, v in section.schema.schema.items() if k == field)
 
-    texts = _translations(language)["selector"][field]["options"]
+    texts = translations(language)["selector"][field]["options"]
     assert sorted(selector.config["options"]) == sorted(texts)
 
 
@@ -3326,7 +3254,7 @@ def test_options_of_the_selectors_have_keys_that_hassfest_takes(language: str) -
     Hassfest refuses the translations otherwise: «Invalid translation key 'N',
     need to be [a-z0-9-_]+ and cannot start or end with a hyphen or underscore».
     """
-    selectors = _translations(language)["selector"]
+    selectors = translations(language)["selector"]
 
     keys = [key for s in selectors.values() for key in s.get("options", {})]
     assert keys
@@ -4199,9 +4127,9 @@ async def test_every_field_of_the_forms_has_a_name_and_a_description(
 
     missing = []
     for language in LANGUAGES:
-        translations = _translations(language)
+        translated = translations(language)
         for (flow, step), schema in forms.items():
-            texts = translations[flow]["step"][step]
+            texts = translated[flow]["step"][step]
             for key, value in schema.schema.items():
                 if isinstance(value, section):
                     in_section = texts.get("sections", {}).get(str(key), {})
@@ -4242,7 +4170,7 @@ def test_each_phase_of_the_progress_has_a_text_with_its_placeholders() -> None:
 
     wrong = []
     for language in LANGUAGES:
-        texts = _translations(language)["config"]["progress"]
+        texts = translations(language)["config"]["progress"]
         for phase in phases:
             text = texts.get(phase.action, "")
             if set(re.findall(r"{(\w+)}", text)) != set(phase.placeholders):
@@ -4256,7 +4184,7 @@ def test_reading_the_meter_has_a_title_in_each_language() -> None:
     missing = [
         language
         for language in LANGUAGES
-        if not _translations(language)["config"]["step"]
+        if not translations(language)["config"]["step"]
         .get("read_meter", {})
         .get("title")
     ]
@@ -4266,7 +4194,7 @@ def test_reading_the_meter_has_a_title_in_each_language() -> None:
 
 def test_bit_fields_have_norwegian_names() -> None:
     """Data bits and stop bits have Norwegian plurals in Bokmål."""
-    names = _translations("nb")["config"]["step"]["serial_connection"]["sections"][
+    names = translations("nb")["config"]["step"]["serial_connection"]["sections"][
         "advanced"
     ]["data"]
 
@@ -4276,7 +4204,7 @@ def test_bit_fields_have_norwegian_names() -> None:
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_serial_port_description_tells_of_esphome_and_the_urls(language: str) -> None:
     """The list also has ESPHome devices, and a port can be a device or a URL."""
-    port = _translations(language)["config"]["step"]["serial_connection"][
+    port = translations(language)["config"]["step"]["serial_connection"][
         "data_description"
     ]["port"]
 
@@ -4380,7 +4308,7 @@ def test_each_abort_has_a_text_with_the_entry_and_its_connection(
     The connection comes in backticks, as the frontend shows the abort as markdown
     and a port or topic can have characters that markdown would use.
     """
-    text = _translations(language)["config"]["abort"][reason]
+    text = translations(language)["config"]["abort"][reason]
 
     assert set(re.findall(r"{(\w+)}", text)) == {"title", "connection"}
     assert "`" not in text
@@ -4420,7 +4348,7 @@ def test_long_texts_have_a_line_for_each_thing(language: str) -> None:
 
     The frontend shows progress and aborts as markdown with line breaks.
     """
-    config = _translations(language)["config"]
+    config = translations(language)["config"]
 
     assert "\n" in config["progress"]["wait_for_meter_id"]
     # The second line tells how long it waits
@@ -4457,7 +4385,7 @@ def test_error_texts_tell_what_to_do(language: str) -> None:
     assert f"{config_flow.MAX_CONNECT_WAIT_TIME:g}" in errors["timeout_connect"]
     # The name is checked by the schema: this error is a name that is not found
     assert "DNS" not in errors["host_check"]
-    mqtt = _translations(language)["config"]["step"]["hass_mqtt_connection"]
+    mqtt = translations(language)["config"]["step"]["hass_mqtt_connection"]
     assert "(" not in mqtt["title"]
 
     # JSON from a reader is skipped, so the reader must send the raw data
@@ -4465,7 +4393,7 @@ def test_error_texts_tell_what_to_do(language: str) -> None:
     assert "JSON" in errors["timeout_read_messages"]
 
     # Shown on the folded section, so it begins with the field
-    advanced = _translations(language)["config"]["step"]["serial_connection"]
+    advanced = translations(language)["config"]["step"]["serial_connection"]
     baudrate = advanced["sections"]["advanced"]["data"]["baudrate"]
     assert baudrate.lower() in errors["voluptuous_baudrate"].lower()
     assert not errors["voluptuous_baudrate"].startswith(("Må", "Must", "Måste"))
@@ -4501,7 +4429,7 @@ def test_error_texts_tell_what_to_do(language: str) -> None:
     assert usually[language] in errors["serial_permission_denied"]
 
     # The network choice is not taken for a serial port over the network
-    menu = _translations(language)["config"]["step"]["user"]["menu_options"]
+    menu = translations(language)["config"]["step"]["user"]["menu_options"]
     assert "TCP" in menu["network_connection"]
 
 
@@ -4511,16 +4439,16 @@ def test_nynorsk_uses_a_infinitive_and_vert() -> None:
     No kople, vere, blir or bruker, and not the Bokmål word Tidsavbrudd. The
     titles are nouns, as the a-infinitive Kopla til would read as an order.
     """
-    text = json.dumps(_translations("nn"), ensure_ascii=False)
+    text = json.dumps(translations("nn"), ensure_ascii=False)
 
     assert not re.findall(r"\b(?:[Kk]ople|vere|blir|bruker|Tidsavbrudd)\b", text)
-    steps = _translations("nn")["config"]["step"].values()
+    steps = translations("nn")["config"]["step"].values()
     assert not [step["title"] for step in steps if step["title"].startswith("Kopla")]
 
 
 def test_swedish_names_the_oss_chip_by_its_name() -> None:
     """OSS-brikken is a name, not a word to translate."""
-    advanced = _translations("sv")["config"]["step"]["serial_connection"]["sections"]
+    advanced = translations("sv")["config"]["step"]["serial_connection"]["sections"]
     baudrate = advanced["advanced"]["data_description"]["baudrate"]
 
     assert "OSS-brikken" in baudrate
@@ -4528,7 +4456,7 @@ def test_swedish_names_the_oss_chip_by_its_name() -> None:
 
 def test_swedish_mqtt_title_is_swedish() -> None:
     """The Swedish verb is prenumerera, and topics are ämnen."""
-    title = _translations("sv")["config"]["step"]["hass_mqtt_connection"]["title"]
+    title = translations("sv")["config"]["step"]["hass_mqtt_connection"]["title"]
 
     assert title == "Prenumerera på MQTT-ämnen"
 
@@ -4560,7 +4488,7 @@ def test_readme_names_the_menu_options_as_the_setup_shows_them(
 ) -> None:
     """The README tells which choices the menu has, with their names."""
     text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
-    menu = _translations(language)["config"]["step"]["user"]["menu_options"]
+    menu = translations(language)["config"]["step"]["user"]["menu_options"]
 
     for name in menu.values():
         assert f"«{name}»" in text or f'"{name}"' in text, name
@@ -4840,11 +4768,7 @@ async def test_a_port_that_cannot_be_changed_is_an_error_and_is_closed(
     result = await _async_form(hass, "serial_connection")
     transport = MagicMock(spec=asyncio.Transport)
 
-    def get_connection_factory(*_: object) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, transport=transport)
 
     with (
         patch_connection(get_connection_factory),
@@ -4885,11 +4809,7 @@ async def test_error_of_the_search_is_logged_without_secrets(
     transport = MagicMock(spec=asyncio.Transport)
     config = {**SERIAL_CONFIG, "port": url, "baudrate": "auto", "parity": "auto"}
 
-    def get_connection_factory(*_: object) -> Connect:
-        async def connect() -> tuple[MagicMock, MagicMock]:
-            return transport, closed_protocol()
-
-        return connect
+    get_connection_factory = fake_connection_factory(None, transport=transport)
 
     with (
         patch_connection(get_connection_factory),

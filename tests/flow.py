@@ -15,6 +15,7 @@ import probatio
 
 from custom_components.amshan import MeterInfo
 from custom_components.amshan.config_flow import (
+    _READING_LOCKS,
     ERROR_BASE,
     READ_METER_TASK,
     FormError,
@@ -33,9 +34,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, section
 
 from . import read_hdlc_fixture
-
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 
 MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
 
@@ -69,32 +67,63 @@ def closed_protocol() -> MagicMock:
     return MagicMock(done=done)
 
 
+# A message from the meter: the name of an HDLC fixture, or the message itself
+Sent = str | MeterMessageBase
+
+
 def fake_connection_factory(
-    fixture: str | list[str] | MeterMessageBase | None,
+    fixture: Sent | list[Sent | tuple[float, Sent]] | None,
     delay: float = 0,
     error: Exception | None = None,
+    *,
+    transport: MagicMock | None = None,
+    protocol: MagicMock | None = None,
+    hangs: bool = False,
+    on_connect: Callable[[], None] = lambda: None,
 ) -> Callable[..., Connect]:
     """Return a get_connection_factory that fails with error or queues frames.
 
-    The frames are read from HDLC fixtures, or a message is given as it is.
+    The frames are read from HDLC fixtures, or a message is given as it is. Each
+    comes delay seconds after connecting, or at its own time when given as a pair
+    of time and message. With the default transport, those not yet sent when it
+    is closed do not come.
+
+    The connection gives the transport and the protocol. By default these are a
+    new transport and a protocol whose connection is lost as soon as it is closed.
+    With hangs, it never connects. on_connect is called when it connects.
     """
 
     def get_connection_factory(
         _config: object, measure_queue: asyncio.Queue, *_: object
     ) -> Connect:
         async def connect() -> tuple[MagicMock, MagicMock]:
+            if hangs:
+                await asyncio.Event().wait()
             if error is not None:
                 raise error
-            if isinstance(fixture, MeterMessageBase):
-                messages = [fixture]
-            else:
-                names = [fixture] if isinstance(fixture, str) else fixture or []
-                messages = [read_hdlc_fixture(name) for name in names]
-            for message in messages:
-                asyncio.get_running_loop().call_later(
-                    delay, measure_queue.put_nowait, message
+            on_connect()
+            sent = [fixture] if isinstance(fixture, Sent) else fixture or []
+            coming = []
+            for item in sent:
+                at, message = item if isinstance(item, tuple) else (delay, item)
+                if isinstance(message, str):
+                    message = read_hdlc_fixture(message)
+                coming.append(
+                    asyncio.get_running_loop().call_later(
+                        at, measure_queue.put_nowait, message
+                    )
                 )
-            return MagicMock(spec=asyncio.Transport), closed_protocol()
+
+            # A closed connection sends no more
+            def close() -> None:
+                for timer in coming:
+                    timer.cancel()
+
+            if transport is None:
+                own = MagicMock(spec=asyncio.Transport)
+                own.close.side_effect = close
+                return own, protocol or closed_protocol()
+            return transport, protocol or closed_protocol()
 
         return connect
 
@@ -159,6 +188,14 @@ async def async_wait_for_reading(hass: HomeAssistant) -> None:
     if reading := [t for t in asyncio.all_tasks() if t.get_name() == READ_METER_TASK]:
         await asyncio.wait(reading)
     await hass.async_block_till_done()
+
+
+def is_reading_locked(hass: HomeAssistant, entry_id: str | None = None) -> bool:
+    """Return whether a reading holds the lock of the entry, or of any entry."""
+    locks = hass.data.get(_READING_LOCKS, {})
+    if entry_id is not None:
+        return locks[entry_id].locked()
+    return any(lock.locked() for lock in locks.values())
 
 
 async def async_submit(

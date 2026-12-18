@@ -14,17 +14,24 @@ from homeassistant.helpers import entity_registry as er
 
 from . import (
     AIDON_HOURLY,
+    KAIFA_LONG,
     KAIFA_METER_INFO,
+    KAIFA_SHORT,
     assert_no_errors,
     async_receive,
     async_receive_message,
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import checksum, p1_readout
+from .frames import checksum
+from .p1 import (
+    GAS_METER_ID,
+    NEW_GAS_METER_ID,
+    OTHER_ELECTRICITY_METER_ID,
+    P1_STORED,
+    p1_with_gas_meter,
+)
 
-KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
-KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
 KAIFA_METER_ID = "7359992890941742"
 # A meter id that none of the fixtures has
 STORED_METER_ID = "6970631401234567"
@@ -227,44 +234,6 @@ async def test_short_list_is_used_again_after_the_stored_meter(
     assert hass.states.get("sensor.kaifa_active_power_import").state == "4417"
 
 
-# A P1 meter with a gas meter on its M-Bus. The electricity meter's own id is in
-# 0-0:96.1.1, which han keys as the meter type, and han keys the gas meter's
-# 0-1:96.1.0 as the meter id.
-P1_IDENT = "ISK5\\2M550T-1012"
-ELECTRICITY_METER_ID = "4530303533303037353137303531353139"
-OTHER_ELECTRICITY_METER_ID = "4530303533303037353137303531353230"
-GAS_METER_ID = "4730303339303031"
-NEW_GAS_METER_ID = "4730303339303032"
-
-# As set up from the first telegram
-P1_STORED = {
-    "manufacturer": None,
-    "manufacturer_id": "ISK",
-    "type": ELECTRICITY_METER_ID,
-    "type_id": "M550T-1012",
-    "list_version_id": None,
-    "meter_id": GAS_METER_ID,
-}
-
-
-def _p1_with_gas_meter(
-    gas_meter_id: str, volts: float, meter_id: str = ELECTRICITY_METER_ID
-) -> dlde.DataReadout:
-    readout = dlde.DataReadout(
-        p1_readout(
-            P1_IDENT,
-            [
-                f"0-0:96.1.1({meter_id})",
-                f"1-0:32.7.0({volts:05.1f}*V)",
-                "1-0:1.7.0(01.234*kW)",
-                f"0-1:96.1.0({gas_meter_id})",
-            ],
-        )
-    )
-    assert readout.is_valid
-    return readout
-
-
 def _unique_ids(hass: HomeAssistant, entry: MockConfigEntry) -> list[str]:
     return [
         e.unique_id
@@ -283,7 +252,7 @@ async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
     meter is the same.
     """
     entry = await _async_setup(hass, P1_STORED)
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 230.1))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(GAS_METER_ID, 230.1))
     [voltage] = [
         e.entity_id
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
@@ -291,7 +260,7 @@ async def test_p1_with_a_new_device_on_its_m_bus_is_still_used(
     ]
     assert hass.states.get(voltage).state == "230.1"
 
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
 
     assert hass.states.get(voltage).state == "231.5"
     assert not _warnings(caplog)
@@ -307,7 +276,7 @@ async def test_p1_after_a_new_device_on_its_m_bus_keeps_its_unique_ids(
     telegram, so they are not made again as new sensors.
     """
     entry = await _async_setup(hass, P1_STORED)
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 230.1))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(NEW_GAS_METER_ID, 230.1))
 
     unique_ids = _unique_ids(hass, entry)
     assert unique_ids
@@ -323,7 +292,7 @@ async def test_p1_from_another_electricity_meter_is_ignored(
     await _async_receive_frame(
         hass,
         entry,
-        _p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
+        p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
     )
 
     assert not _unique_ids(hass, entry)
@@ -339,14 +308,14 @@ async def test_p1_set_up_by_an_older_version_is_checked_by_the_electricity_meter
     A new gas meter in the same run is the same meter.
     """
     entry = await _async_setup(hass, None)
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 230.1))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(GAS_METER_ID, 230.1))
     [voltage] = [
         e.entity_id
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
         if e.entity_id.endswith("_voltage_l1")
     ]
 
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(NEW_GAS_METER_ID, 231.5))
 
     assert hass.states.get(voltage).state == "231.5"
     assert not _warnings(caplog)
@@ -364,10 +333,10 @@ async def test_p1_without_the_id_of_the_electricity_meter_is_used(
     await _async_receive_frame(
         hass,
         entry,
-        _p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
+        p1_with_gas_meter(GAS_METER_ID, 230.1, OTHER_ELECTRICITY_METER_ID),
     )
     assert not _unique_ids(hass, entry)
 
-    await _async_receive_frame(hass, entry, _p1_with_gas_meter(GAS_METER_ID, 231.5, ""))
+    await _async_receive_frame(hass, entry, p1_with_gas_meter(GAS_METER_ID, 231.5, ""))
 
     assert _unique_ids(hass, entry)

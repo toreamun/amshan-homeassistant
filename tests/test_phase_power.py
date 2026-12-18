@@ -15,13 +15,13 @@ from homeassistant.helpers import entity_registry as er
 
 from . import async_receive_message, tcp_data
 from .frames import p1_readout
-from .test_another_meter import P1_IDENT
+from .p1 import P1_IDENT
 
-ELECTRICITY_METER_ID = "4530303439303030303030303030303030"
+METER_ID = "4530303439303030303030303030303030"
 P1_METER_INFO = {
     "manufacturer": None,
     "manufacturer_id": "ISK",
-    "type": ELECTRICITY_METER_ID,
+    "type": METER_ID,
     "type_id": "M550T-1012",
     "list_version_id": None,
     "meter_id": None,
@@ -64,7 +64,7 @@ async def _async_receive_p1_telegram(
         p1_readout(
             P1_IDENT,
             [
-                f"0-0:96.1.1({ELECTRICITY_METER_ID})",
+                f"0-0:96.1.1({METER_ID})",
                 "1-0:1.7.0(01.777*kW)",
                 # Entities are made from a list with the voltage
                 "1-0:32.7.0(230.1*V)",

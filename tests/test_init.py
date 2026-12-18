@@ -37,9 +37,12 @@ from homeassistant.helpers import entity_registry as er
 from . import (
     AIDON_HOURLY,
     COMPONENT,
+    KAIFA_LONG,
+    KAIFA_SHORT,
     SERIAL_CONFIG,
     assert_no_errors,
     async_receive,
+    async_setup_mqtt_entry,
     async_setup_tcp_entry,
     frames,
     read_fixture_bytes,
@@ -519,22 +522,6 @@ def mqtt_client_available() -> Generator[None]:
         yield
 
 
-async def _async_setup_mqtt_entry(hass: HomeAssistant, topics: str) -> MockConfigEntry:
-    """Set up an MQTT config entry; MQTT is set up only if the test sets it up."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        version=3,
-        data={
-            CONF_CONNECTION_TYPE: "hass_mqtt",
-            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: topics},
-        },
-    )
-    entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return entry
-
-
 MQTT_NOT_AVAILABLE = (
     "MQTT is not available. Check that the MQTT integration is set up and enabled"
 )
@@ -562,7 +549,7 @@ async def test_mqtt_entry_retries_when_mqtt_is_not_available(
         ) as wait_for_client,
         patch("homeassistant.components.mqtt.async_subscribe") as subscribe,
     ):
-        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+        entry = await async_setup_mqtt_entry(hass, "han/meter")
 
     wait_for_client.assert_awaited_once_with(hass)
     subscribe.assert_not_called()
@@ -577,7 +564,7 @@ async def test_mqtt_entry_retries_when_subscribing_fails(hass: HomeAssistant) ->
         "homeassistant.components.mqtt.async_subscribe",
         wraps=mqtt.async_subscribe,
     ) as subscribe:
-        entry = await _async_setup_mqtt_entry(hass, "han/meter")
+        entry = await async_setup_mqtt_entry(hass, "han/meter")
 
     # The error comes from Home Assistant, as MQTT is not set up even though the
     # wait for the client is patched to succeed. In use, the wait catches this.
@@ -594,7 +581,7 @@ async def test_mqtt_entry_failed_subscription_unsubscribes(hass: HomeAssistant) 
         "homeassistant.components.mqtt.async_subscribe",
         side_effect=[unsubscribe, HomeAssistantError("MQTT is not enabled")],
     ) as subscribe:
-        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+        entry = await async_setup_mqtt_entry(hass, "han/a, han/b")
 
     assert subscribe.await_count == 2
     unsubscribe.assert_called_once_with()
@@ -608,7 +595,7 @@ async def test_mqtt_entry_subscribes_to_each_topic_once_in_order(
 
     Entries from older versions can have a topic more than once.
     """
-    entry = await _async_setup_mqtt_entry(hass, "han/b, ,han/a,han/b")
+    entry = await async_setup_mqtt_entry(hass, "han/b, ,han/a,han/b")
 
     assert entry.state is ConfigEntryState.LOADED
     assert [
@@ -622,7 +609,7 @@ async def test_mqtt_entry_without_topics_is_not_set_up(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     """An entry without an MQTT topic fails to set up, and is not loaded without one."""
-    entry = await _async_setup_mqtt_entry(hass, " , ")
+    entry = await async_setup_mqtt_entry(hass, " , ")
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "The entry has no MQTT topic" in caplog.text
@@ -647,7 +634,7 @@ async def test_mqtt_entry_unsubscribes_when_subscribing_fails_otherwise(
         "homeassistant.components.mqtt.async_subscribe",
         side_effect=[unsubscribe, RuntimeError("Unexpected")],
     ):
-        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+        entry = await async_setup_mqtt_entry(hass, "han/a, han/b")
 
     unsubscribe.assert_called_once_with()
     assert entry.state is ConfigEntryState.SETUP_ERROR
@@ -685,7 +672,7 @@ async def test_mqtt_entry_failing_unsubscribe_keeps_the_error_of_subscribing(
         "homeassistant.components.mqtt.async_subscribe",
         side_effect=[failing, unsubscribe, HomeAssistantError("MQTT is not enabled")],
     ):
-        entry = await _async_setup_mqtt_entry(hass, "han/a, han/b, han/c")
+        entry = await async_setup_mqtt_entry(hass, "han/a, han/b, han/c")
 
     unsubscribe.assert_called_once_with()
     assert entry.state is ConfigEntryState.SETUP_RETRY
@@ -720,7 +707,7 @@ async def test_mqtt_entry_subscribes_and_unsubscribes(
     hass: HomeAssistant, mqtt_mock: MqttMockHAClient
 ) -> None:
     """An MQTT entry subscribes to each topic, and unsubscribes when unloaded."""
-    entry = await _async_setup_mqtt_entry(hass, "han/a, han/b")
+    entry = await async_setup_mqtt_entry(hass, "han/a, han/b")
 
     assert entry.state is ConfigEntryState.LOADED
 
@@ -749,15 +736,19 @@ async def test_mqtt_entry_subscribes_and_unsubscribes(
     assert not mqtt_mock.is_active_subscription("han/b")
 
 
-KAIFA_SHORT = read_fixture_bytes("issue055_kaifa_hdlc_3.hex")
-KAIFA_LONG = read_fixture_bytes("issue055_kaifa_hdlc_15.hex")
+KAIFA_SHORT_FRAME = read_fixture_bytes(KAIFA_SHORT)
+KAIFA_LONG_FRAME = read_fixture_bytes(KAIFA_LONG)
 
 
 @pytest.mark.parametrize(
     ("frames_in_envelope", "active_power_import"),
     [
-        pytest.param([KAIFA_SHORT, KAIFA_SHORT, KAIFA_LONG], "5419", id="long-last"),
-        pytest.param([KAIFA_LONG, KAIFA_SHORT], "4417", id="long-first"),
+        pytest.param(
+            [KAIFA_SHORT_FRAME, KAIFA_SHORT_FRAME, KAIFA_LONG_FRAME],
+            "5419",
+            id="long-last",
+        ),
+        pytest.param([KAIFA_LONG_FRAME, KAIFA_SHORT_FRAME], "4417", id="long-first"),
     ],
 )
 @pytest.mark.usefixtures("mqtt_mock")
@@ -768,7 +759,7 @@ async def test_mqtt_entry_reads_every_frame_of_a_tibber_pulse_envelope(
     active_power_import: str,
 ) -> None:
     """The frames of a Tibber Pulse envelope create and update the sensors."""
-    await _async_setup_mqtt_entry(hass, "pulse/publish")
+    await async_setup_mqtt_entry(hass, "pulse/publish")
     envelope = frames.pulse_envelope(*map(frames.han_record, frames_in_envelope))
 
     async_fire_mqtt_message(hass, "pulse/publish", envelope)
@@ -789,7 +780,7 @@ async def test_mqtt_entry_reads_p1_telegrams_of_a_tibber_pulse_envelope(
     """The P1 telegrams of a Tibber Pulse envelope create and update the sensors."""
     # Sensors are only created from a message with voltage, which real P1 telegrams
     # have
-    await _async_setup_mqtt_entry(hass, "pulse/publish")
+    await async_setup_mqtt_entry(hass, "pulse/publish")
     envelope = frames.p1_envelope(
         *(
             frames.p1_readout(
