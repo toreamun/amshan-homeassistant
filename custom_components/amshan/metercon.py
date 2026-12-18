@@ -393,12 +393,12 @@ def _get_meter_message(
                 mqtt_message.topic,
                 payload.hex(),
             )
-
-        _LOGGER.debug(
-            "Got invalid frame from topic %s: %s",
-            mqtt_message.topic,
-            payload.hex(),
-        )
+        else:
+            _LOGGER.debug(
+                "Got invalid frame from topic %s: %s",
+                mqtt_message.topic,
+                payload.hex(),
+            )
         return None
 
     try:

@@ -5,7 +5,6 @@ do not measure all values of phase L2. Their list has a place for the values, so
 sent, which looks like a dead phase.
 """
 
-import re
 from typing import TYPE_CHECKING
 
 from han import obis_map
@@ -14,6 +13,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from .const import CONF_ALWAYS_ZERO_HANDLED, DOMAIN
+from .markdown import markdown_text
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -41,8 +41,6 @@ NOT_DISABLED_BY_ITSELF = frozenset(
         er.RegistryEntryDisabler.DEVICE,
     }
 )
-
-MARKDOWN_CHARACTERS = re.compile(r"[\\`*_\[\]<>~&]")
 
 
 def always_zero_measures(meter_info: MeterInfo) -> frozenset[str]:
@@ -87,8 +85,7 @@ def _describe(sensor: er.RegistryEntry) -> str:
         return sensor.entity_id
 
     # The user can have given any name, and the question is shown as Markdown
-    name_as_written = MARKDOWN_CHARACTERS.sub(r"\\\g<0>", name)
-    return f"{name_as_written} ({sensor.entity_id})"
+    return f"{markdown_text(name)} ({sensor.entity_id})"
 
 
 @callback

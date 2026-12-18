@@ -16,6 +16,7 @@ import probatio
 from custom_components.amshan import MeterInfo
 from custom_components.amshan.config_flow import (
     ERROR_BASE,
+    READ_METER_TASK,
     FormError,
     MeterReader,
     Phase,
@@ -35,9 +36,6 @@ from . import read_hdlc_fixture
 
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
-
-# The name of the background task of the flow that reads the meter
-READ_METER_TASK = "amshan read meter"
 
 MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection"]
 

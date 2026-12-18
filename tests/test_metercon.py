@@ -77,6 +77,24 @@ def test_ignored_payloads(payload: bytes) -> None:
     assert get_meter_messages(_message(payload)) == []
 
 
+def test_an_empty_frame_is_logged_as_empty_and_not_as_invalid(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A valid frame without information is logged once, as empty."""
+    caplog.set_level(logging.DEBUG, "custom_components.amshan.metercon")
+
+    frame = frames.frame_without_information()
+
+    assert get_meter_messages(_message(frame)) == []
+
+    logged = [record.getMessage() for record in caplog.records]
+    expected = (
+        "Got empty frame of expected length with correct checksum from topic "
+        f"han/meter: {frame.hex()}"
+    )
+    assert [text for text in logged if text.startswith("Got ")] == [expected]
+
+
 @pytest.mark.parametrize(
     "payload",
     [
