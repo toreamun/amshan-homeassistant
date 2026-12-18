@@ -1875,8 +1875,7 @@ async def test_mqtt_validation_cancelled_while_waiting_unsubscribes(
 async def test_wait_for_frame_timeout_leaves_task_uncancelled() -> None:
     """A wait that times out gives None and leaves no pending cancellation."""
     reader = MeterReader()
-    with patch_frame_wait(0.01):
-        result = await reader._async_try_get_message(asyncio.Queue())  # noqa: SLF001
+    result = await reader._async_try_get_message(asyncio.Queue(), 0.01)  # noqa: SLF001
 
     assert result is None
     assert asyncio.current_task().cancelling() == 0
