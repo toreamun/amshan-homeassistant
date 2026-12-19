@@ -52,6 +52,25 @@ def usb_set_up(hass: HomeAssistant) -> None:
 
 
 @pytest.fixture(autouse=True)
+def port_events() -> Generator[list[Callable[..., None]]]:
+    """Keep the callbacks for USB port events, as usb is not set up in the tests.
+
+    A test sends an event by calling them with the ports added and removed.
+    """
+    callbacks: list[Callable[..., None]] = []
+
+    def register(_: HomeAssistant, callback: Callable[..., None]) -> Callable[[], None]:
+        callbacks.append(callback)
+        return lambda: callbacks.remove(callback)
+
+    with patch(
+        "homeassistant.components.usb.async_register_port_event_callback",
+        side_effect=register,
+    ):
+        yield callbacks
+
+
+@pytest.fixture(autouse=True)
 def no_by_id_links() -> Generator[None]:
     """Find no by-id link, whatever links the host running the tests has.
 
