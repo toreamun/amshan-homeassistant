@@ -1,2 +1,8 @@
 # Normalize line endings to LF
 dcb21278065846d934bd9bbc5eba8e48237dd75f
+
+# Put the config flow in reading order
+71b52f22eb6aaedaef14d94ae58b12d86a623978
+
+# Split the config flow tests by subject
+14363ad4f1cef656e4e9e4d435df7968ec1407bd
