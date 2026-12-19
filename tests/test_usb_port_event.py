@@ -31,10 +31,6 @@ BY_ID = "/dev/serial/by-id/usb-FTDI_FT230X_Basic_UART_AMSHANTEST-if00-port0"
 OTHER_BY_ID = "/dev/serial/by-id/usb-other-port0"
 WAITING = ConfigEntryState.SETUP_RETRY
 
-pytestmark = pytest.mark.xfail(
-    reason="An entry is not loaded again when its USB port comes", strict=True
-)
-
 
 def _usb_port(device: str, resolved_device: str) -> USBDevice:
     return USBDevice(

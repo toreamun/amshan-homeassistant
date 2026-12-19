@@ -4,7 +4,8 @@ How a message gets from the meter to the sensors:
 
 - metercon: the connection to the meter over a serial port or the network.
 - connecting: opens that connection when an entry is set up, and tells why it
-  could not be opened, also to the config flow.
+  could not be opened, also to the config flow. It sets up an entry waiting for its
+  USB serial port again when the port comes.
 - meter_mqtt: the messages that come on MQTT. A Tibber Pulse packs several in one,
   which tibber_pulse unpacks.
 - AmsHanIntegration, here: the connection of one config entry, and the queue the
@@ -61,10 +62,10 @@ from han import common as han_type, meter_connection
 from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntry
 from homeassistant.const import CONF_DEVICE, Platform
 from homeassistant.exceptions import ConfigEntryError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.entity_platform import async_get_platforms
 
-from .connecting import async_setup_meter_connection
+from .connecting import async_listen_for_usb_ports, async_setup_meter_connection
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -87,6 +88,7 @@ if TYPE_CHECKING:
     import datetime as dt
 
     from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+    from homeassistant.helpers.typing import ConfigType
 
 # Seconds to wait for the meter connection to close when unloading
 CONNECTION_CLOSE_TIMEOUT = 5
@@ -253,6 +255,23 @@ class AmsHanIntegration:
         if self._mqtt_unsubscribe:
             self._mqtt_unsubscribe()
             self._mqtt_unsubscribe = None
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(
+    hass: HomeAssistant,
+    config: ConfigType,  # noqa: ARG001 - the signature Home Assistant calls
+) -> bool:
+    """Set up amshan, before its entries: listen for USB serial ports that come.
+
+    Once for the domain, not for each entry: when the setup of an entry fails, also
+    when it is to be tried again, Home Assistant removes what the entry has set up,
+    so a listener of a waiting entry would be gone.
+    """
+    async_listen_for_usb_ports(hass)
+    return True
 
 
 async def async_setup_entry(

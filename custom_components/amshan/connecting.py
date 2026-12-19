@@ -3,7 +3,8 @@
 The setup of an entry opens the connection once, and the reading goes on with it,
 so that a serial port or a ser2net connection is not opened, closed and opened
 again. The config flow and the setup tell why a connection could not be opened
-with the same reasons.
+with the same reasons. An entry waiting for its USB serial port is set up again
+when the port comes.
 """
 
 import asyncio
@@ -15,14 +16,20 @@ from typing import TYPE_CHECKING, Any, override
 from han import meter_connection
 import serialx
 
+from homeassistant.components import usb
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 
 from .const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
     CONF_MQTT_TOPICS,
     CONF_SERIAL_PORT,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
+    ConnectionType,
 )
 from .meter_mqtt import mqtt_topics
 from .metercon import get_connection_factory, is_network_connection, redact_serial_port
@@ -31,6 +38,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
     from han import common as han_type
+
+    from homeassistant.core import HomeAssistant
 
     from .reading_counts import ReadingCounts
 
@@ -384,3 +393,41 @@ async def async_setup_meter_connection(
 
     # Not among the errors of the connection: an error here is not of the port
     return _ConnectionManager(take(opened), connect)
+
+
+@callback
+def async_listen_for_usb_ports(hass: HomeAssistant) -> None:
+    """Set up an entry waiting for its USB serial port again when the port comes.
+
+    Home Assistant tries a setup again up to 10 minutes apart. An entry that is
+    loaded connects again by itself, within a minute, and one with an error is not
+    tried again by Home Assistant either, so they are left as they are. A port is
+    named by its by-id link, when it has one, and by its /dev/tty device; a port
+    stored by another link is not found. At start, usb tells of every port there as
+    added, so an entry waiting for a port that is there, as when it was locked, is
+    set up again then.
+    """
+
+    @callback
+    def port_event(
+        added: set[usb.USBDevice],
+        removed: set[usb.USBDevice],  # noqa: ARG001 - a port that goes is left to the reading
+    ) -> None:
+        # The scan of usb can come after the stop, and the retry of Home
+        # Assistant does not set up an entry then either
+        if hass.is_stopping:
+            return
+        names = {name for port in added for name in (port.device, port.resolved_device)}
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if (
+                entry.state is ConfigEntryState.SETUP_RETRY
+                and entry.data[CONF_CONNECTION_TYPE] == ConnectionType.SERIAL.value
+                and entry.data[CONF_CONNECTION_CONFIG][CONF_SERIAL_PORT] in names
+            ):
+                _LOGGER.debug(
+                    "HAN-port %s came, setting up its entry again",
+                    connection_name(entry.data[CONF_CONNECTION_CONFIG]),
+                )
+                hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    usb.async_register_port_event_callback(hass, port_event)
