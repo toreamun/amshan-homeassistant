@@ -8,6 +8,7 @@ silent for a while is the watchdog's to tell.
 
 import asyncio
 from contextlib import nullcontext
+from datetime import timedelta
 import errno
 import logging
 import os
@@ -16,7 +17,7 @@ from unittest.mock import MagicMock, patch
 
 from han.serial_connection_factory import create_serial_message_connection
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 import serialx
 
 from custom_components.amshan import connecting
@@ -31,6 +32,7 @@ from custom_components.amshan.reading_counts import ReadingCounts
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.util import dt as dt_util
 
 from . import (
     KAIFA_LONG,
@@ -495,6 +497,65 @@ async def test_secrets_of_a_serial_url_are_not_shown_or_logged(
     assert "SECRETWORD" not in (entry.reason or "")
     assert "SECRETWORD" not in str(entry.error_reason_translation_placeholders)
     assert "SECRETWORD" not in caplog.text
+
+
+async def test_entry_waiting_is_loaded_when_the_port_is_back(
+    hass: HomeAssistant, pty: tuple[int, str]
+) -> None:
+    """Home Assistant tries again, and the entry is loaded once the port is there."""
+    _, port = pty
+    opened: list[Any] = []
+    entry = _serial_entry(hass, port)
+
+    with patch(SERIAL_OPEN, side_effect=OSError(errno.ENOENT, "No such file")):
+        assert not await _set_up(hass, entry)
+    _assert_retry(entry, "serial_exception_errno_2")
+
+    with patch(SERIAL_OPEN, side_effect=_recording(opened)):
+        # The first try again is after 5 seconds
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=10))
+        for _ in range(100):
+            await hass.async_block_till_done()
+            if entry.state is not ConfigEntryState.SETUP_IN_PROGRESS:
+                break
+            await asyncio.sleep(0.01)
+
+        assert entry.state is ConfigEntryState.LOADED
+        assert len(opened) == 1
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.xfail(
+    reason="amshan 2.4.0 logs the text of the error when it connects again",
+    strict=True,
+)
+async def test_secrets_are_not_logged_when_connecting_again(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A port URL with a password is not logged when the reading connects again."""
+    entry = _serial_entry(hass, SECRET_URL)
+    protocol = _protocol()
+
+    with patch(SERIAL_OPEN, return_value=(MagicMock(), protocol)):
+        assert await _set_up(hass, entry)
+    error = ConnectionRefusedError(
+        errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
+    )
+    with patch(SERIAL_OPEN, side_effect=error) as open_serial:
+        # The connection is lost, and the reading connects again
+        protocol.done.set_result(None)
+        for _ in range(100):
+            if open_serial.call_count:
+                break
+            await asyncio.sleep(0.01)
+        assert open_serial.call_count
+
+        assert "SECRETWORD" not in caplog.text
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 async def test_setup_hands_its_connection_to_the_reading(
