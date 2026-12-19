@@ -1,0 +1,635 @@
+"""Tests that setting up an entry checks that its serial port or host can be opened.
+
+The setup opens the connection once and hands it on to the reading, so that a
+serial port or a ser2net connection is not opened, closed and opened again. It
+does not wait for data: the setup flow has checked that, and a meter that is
+silent for a while is the watchdog's to tell.
+"""
+
+import asyncio
+from contextlib import nullcontext
+import errno
+import logging
+import os
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+from han.serial_connection_factory import create_serial_message_connection
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+import serialx
+
+from custom_components.amshan import connecting
+from custom_components.amshan.connecting import CONNECT_TIMEOUT, ConnectError
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_SERIAL_PORT,
+    DOMAIN,
+)
+from custom_components.amshan.reading_counts import ReadingCounts
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
+
+from . import (
+    KAIFA_LONG,
+    LANGUAGES,
+    SERIAL_CONFIG,
+    read_fixture_bytes,
+    tcp_data,
+    translations,
+)
+
+SERIAL_OPEN = (
+    "custom_components.amshan.metercon.han_serial.create_serial_message_connection"
+)
+TCP_OPEN = "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection"
+SECRET_URL = "socket://amshan:SECRETWORD@192.0.2.10:3001"  # noqa: S105
+
+pytestmark = pytest.mark.xfail(
+    reason="The setup does not check the connection", strict=True
+)
+
+
+def _serial_entry(hass: HomeAssistant, port: str) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "serial",
+            CONF_CONNECTION_CONFIG: {**SERIAL_CONFIG, CONF_SERIAL_PORT: port},
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _tcp_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def _set_up(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
+    result = await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return result
+
+
+def _assert_retry(entry: MockConfigEntry, key: str) -> None:
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.error_reason_translation_domain == DOMAIN
+    assert entry.error_reason_translation_key == key
+    assert set(entry.error_reason_translation_placeholders or {}) == {"port"}
+
+
+def _our_warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [
+        r
+        for r in caplog.records
+        if r.name.startswith("custom_components.amshan")
+        and r.levelno >= logging.WARNING
+    ]
+
+
+def _recording(opened: list[Any]) -> Any:
+    """Return a serial port opener that keeps the connections it opens."""
+
+    async def open_serial(*args: Any, **kwargs: Any) -> Any:
+        connection = await create_serial_message_connection(*args, **kwargs)
+        opened.append(connection)
+        return connection
+
+    return open_serial
+
+
+async def _tcp_setup() -> Any:
+    """Set up the connection to a host, opened as TCP_OPEN is patched."""
+    return await connecting.async_setup_meter_connection(
+        tcp_data()[CONF_CONNECTION_CONFIG],
+        asyncio.Queue(),
+        lambda _: None,
+        ReadingCounts(),
+    )
+
+
+async def _serial_setup(on_connected: Any = lambda _: None) -> Any:
+    """Set up the connection to a serial port, opened as SERIAL_OPEN is patched."""
+    return await connecting.async_setup_meter_connection(
+        SERIAL_CONFIG, asyncio.Queue(), on_connected, ReadingCounts()
+    )
+
+
+async def _manager(transport: MagicMock, protocol: MagicMock) -> Any:
+    """Set up the connection to a host, with the given transport and protocol."""
+    with patch(TCP_OPEN, return_value=(transport, protocol)):
+        return await _tcp_setup()
+
+
+def _protocol() -> MagicMock:
+    """Return a protocol whose done is set when its connection is lost."""
+    protocol = MagicMock()
+    protocol.done = asyncio.get_running_loop().create_future()
+    return protocol
+
+
+async def test_missing_serial_port_retries_the_setup(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A serial port that is not there, such as an adapter that is out, is retried.
+
+    The reason is on the card, and Home Assistant logs it, so it is not a warning.
+    """
+    entry = _serial_entry(hass, "/dev/serial/by-id/usb-AMSHAN_TEST_not_there-port0")
+
+    assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "serial_exception_errno_2")
+    assert _our_warnings(caplog) == []
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        pytest.param(
+            OSError(errno.ENOENT, "No such file"),
+            "serial_exception_errno_2",
+            id="enoent",
+        ),
+        pytest.param(
+            OSError(errno.ENODEV, "No such device"),
+            "serial_exception_errno_2",
+            id="enodev",
+        ),
+        pytest.param(
+            OSError(errno.EBUSY, "Device or resource busy"),
+            "serial_port_in_use",
+            id="ebusy",
+        ),
+        # The access can be given without changing the entry, so it is retried
+        pytest.param(
+            PermissionError(errno.EACCES, "Permission denied"),
+            "serial_permission_denied",
+            id="eacces",
+        ),
+        pytest.param(
+            OSError(errno.ENXIO, "No such device or address"),
+            "serial_exception_errno_2",
+            id="enxio",
+        ),
+        pytest.param(
+            OSError(errno.EIO, "Input/output error"),
+            "serial_exception_general",
+            id="eio",
+        ),
+        # Its own timeout, not that of the setup: the device did not answer
+        pytest.param(TimeoutError(), "serial_exception_general", id="timeout"),
+    ],
+)
+async def test_serial_port_error_retries_the_setup(
+    hass: HomeAssistant, error: OSError, key: str
+) -> None:
+    """An error opening a serial port is retried, with its reason shown."""
+    entry = _serial_entry(hass, "/dev/ttyAMSHANTEST")
+
+    with patch(SERIAL_OPEN, side_effect=error):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, key)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(
+            ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused"),
+            id="refused",
+        ),
+        pytest.param(OSError(errno.EHOSTUNREACH, "No route to host"), id="unreachable"),
+        pytest.param(OSError(-2, "Name or service not known"), id="unknown-host"),
+        # Its own timeout, such as of the TCP handshake, not that of the setup
+        pytest.param(TimeoutError(), id="timeout"),
+    ],
+)
+async def test_network_error_retries_the_setup(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture, error: OSError
+) -> None:
+    """A host that cannot be connected to is retried.
+
+    The reason is on the card, so it is not logged as a warning at each retry.
+    """
+    entry = _tcp_entry(hass)
+
+    with patch(TCP_OPEN, side_effect=error):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "cannot_connect")
+    assert _our_warnings(caplog) == []
+
+
+async def test_unexpected_error_retries_the_setup_and_is_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An error that is not known is logged with its traceback, for a bug report."""
+    entry = _tcp_entry(hass)
+
+    with patch(TCP_OPEN, side_effect=RuntimeError("Unexpected")):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "unknown")
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any(r.exc_info and "Unexpected" in str(r.exc_info[1]) for r in errors)
+
+
+async def test_hanging_connection_retries_the_setup(hass: HomeAssistant) -> None:
+    """A connection that does not open in time is given up and retried."""
+    entry = _tcp_entry(hass)
+    cancelled = asyncio.Event()
+
+    async def hang(*args: Any, **kwargs: Any) -> Any:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    with (
+        patch(TCP_OPEN, side_effect=hang),
+        patch("custom_components.amshan.connecting.CONNECT_TIMEOUT", 0.05),
+    ):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "timeout_connect")
+    assert cancelled.is_set()
+
+
+async def test_time_limit_is_told_when_the_connection_ends_otherwise(
+    hass: HomeAssistant,
+) -> None:
+    """A connection that fails when the limit cancels it has timed out.
+
+    Such as a serial port that fails to close after the open is cancelled.
+    """
+    entry = _tcp_entry(hass)
+
+    async def hang(*args: Any, **kwargs: Any) -> Any:
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise OSError(errno.EIO, "Input/output error") from None
+
+    with (
+        patch(TCP_OPEN, side_effect=hang),
+        patch("custom_components.amshan.connecting.CONNECT_TIMEOUT", 0.05),
+    ):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "timeout_connect")
+
+
+async def test_connection_cancelled_by_itself_retries_the_setup(
+    hass: HomeAssistant,
+) -> None:
+    """A connection that ends with CancelledError, when the setup is not cancelled.
+
+    It has failed, as when the reading connects again.
+    """
+    entry = _tcp_entry(hass)
+
+    with patch(TCP_OPEN, side_effect=asyncio.CancelledError):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "cannot_connect")
+
+
+async def test_cancelled_setup_is_not_a_failed_connection(
+    hass: HomeAssistant,
+) -> None:
+    """A setup cancelled while it connects, such as when Home Assistant stops, ends."""
+    started = asyncio.Event()
+
+    async def hang(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        await asyncio.Event().wait()
+
+    with patch(TCP_OPEN, side_effect=hang):
+        task = asyncio.ensure_future(_tcp_setup())
+        await asyncio.wait_for(started.wait(), 1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+async def test_cancelled_setup_ends_also_when_the_connection_fails_closing(
+    hass: HomeAssistant,
+) -> None:
+    """A cancel from outside wins over an error of the connection as it is closed."""
+    started = asyncio.Event()
+
+    async def hang(*args: Any, **kwargs: Any) -> Any:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            raise OSError(errno.EIO, "Input/output error") from None
+
+    with patch(TCP_OPEN, side_effect=hang):
+        task = asyncio.ensure_future(_tcp_setup())
+        await asyncio.wait_for(started.wait(), 1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+
+async def test_error_the_text_refers_to_the_log_for_is_logged_once(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Home Assistant retries without end, so the same error is not logged each time.
+
+    After the port has been opened, a new error is logged again.
+    """
+    error = OSError(errno.EIO, "Input/output error")
+
+    for _ in range(3):
+        with (
+            patch(SERIAL_OPEN, side_effect=error),
+            pytest.raises(ConfigEntryNotReady),
+        ):
+            await _serial_setup()
+    assert len(_our_warnings(caplog)) == 1
+
+    with patch(SERIAL_OPEN, return_value=(MagicMock(), _protocol())):
+        (await _serial_setup()).close()
+    with patch(SERIAL_OPEN, side_effect=error), pytest.raises(ConfigEntryNotReady):
+        await _serial_setup()
+    assert len(_our_warnings(caplog)) == 2
+
+
+async def test_esphome_serial_proxy_not_loaded_retries_the_setup(
+    hass: HomeAssistant,
+) -> None:
+    """The serial proxy of an ESPHome device that is not loaded yet is retried."""
+    entry = _serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
+
+    with patch(SERIAL_OPEN, side_effect=ConfigEntryNotReady("ESPHome is not loaded")):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "cannot_connect")
+
+
+async def test_esphome_serial_proxy_without_its_device_retries_the_setup(
+    hass: HomeAssistant,
+) -> None:
+    """Serialx tells of a device that is not attached yet with its own error."""
+    entry = _serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
+    error = serialx.SerialException("No device is attached to serial proxy")
+
+    # The URL type is known, as usb has it until ESPHome is loaded
+    with (
+        patch(SERIAL_OPEN, side_effect=error),
+        patch(
+            "custom_components.amshan.connecting._is_unknown_serial_url_type",
+            return_value=False,
+        ),
+    ):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "serial_exception_general")
+
+
+@pytest.mark.parametrize(
+    ("port", "error", "key"),
+    [
+        pytest.param(
+            "amshannotaurl://192.0.2.10:3001",
+            None,
+            "serial_unsupported_url",
+            id="unsupported-url",
+        ),
+        pytest.param(
+            "/dev/ttyAMSHANTEST",
+            serialx.SerialException("Invalid parity"),
+            "serial_exception_general",
+            id="setting",
+        ),
+        pytest.param(
+            "/dev/ttyAMSHANTEST",
+            ValueError("Invalid port"),
+            "serial_exception_general",
+            id="port-name",
+        ),
+    ],
+)
+async def test_serial_port_that_cannot_work_fails_the_setup(
+    hass: HomeAssistant, port: str, error: Exception | None, key: str
+) -> None:
+    """A URL type, name or setting serialx does not have is an error, not retried."""
+    entry = _serial_entry(hass, port)
+
+    with patch(SERIAL_OPEN, side_effect=error) if error else nullcontext():
+        assert not await _set_up(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert entry.error_reason_translation_key == key
+
+
+async def test_error_the_text_refers_to_the_log_for_is_logged(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The text says to see the log, so the cause is in it at the default level."""
+    entry = _serial_entry(hass, "/dev/ttyAMSHANTEST")
+
+    with patch(SERIAL_OPEN, side_effect=OSError(errno.EIO, "Input/output error")):
+        assert not await _set_up(hass, entry)
+
+    _assert_retry(entry, "serial_exception_general")
+    assert any(
+        "Input/output error" in r.getMessage() + str(r.exc_info)
+        for r in _our_warnings(caplog)
+    )
+
+
+@pytest.mark.parametrize(
+    ("port", "error", "state"),
+    [
+        pytest.param(
+            SECRET_URL,
+            ConnectionRefusedError(
+                errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
+            ),
+            ConfigEntryState.SETUP_RETRY,
+            id="retried",
+        ),
+        pytest.param(
+            SECRET_URL,
+            RuntimeError(f"Unexpected for {SECRET_URL}"),
+            ConfigEntryState.SETUP_RETRY,
+            id="unknown",
+        ),
+        pytest.param(
+            SECRET_URL,
+            serialx.SerialException(f"Cannot open {SECRET_URL}"),
+            ConfigEntryState.SETUP_RETRY,
+            id="serialx",
+        ),
+        # Home Assistant logs an error that ends the setup with its traceback
+        pytest.param(
+            "amshannotaurl://amshan:SECRETWORD@192.0.2.10:3001",
+            None,
+            ConfigEntryState.SETUP_ERROR,
+            id="error",
+        ),
+    ],
+)
+async def test_secrets_of_a_serial_url_are_not_shown_or_logged(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    port: str,
+    error: Exception | None,
+    state: ConfigEntryState,
+) -> None:
+    """A port URL with a password is shown and logged without it."""
+    caplog.set_level(logging.DEBUG)
+    entry = _serial_entry(hass, port)
+
+    with patch(SERIAL_OPEN, side_effect=error) if error else nullcontext():
+        assert not await _set_up(hass, entry)
+
+    assert entry.state is state
+    assert "SECRETWORD" not in (entry.reason or "")
+    assert "SECRETWORD" not in str(entry.error_reason_translation_placeholders)
+    assert "SECRETWORD" not in caplog.text
+
+
+async def test_setup_hands_its_connection_to_the_reading(
+    hass: HomeAssistant, pty: tuple[int, str]
+) -> None:
+    """The port opened by the setup is the one read, not opened a second time."""
+    controller, port = pty
+    opened: list[Any] = []
+    entry = _serial_entry(hass, port)
+
+    # The mock counts each try, also one that fails, such as with the port in use
+    with patch(SERIAL_OPEN, side_effect=_recording(opened)) as open_serial:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        # Opened by the setup itself, before it returned
+        assert len(opened) == 1
+
+        integration = entry.runtime_data.integration
+        os.write(controller, read_fixture_bytes(KAIFA_LONG))
+        for _ in range(500):
+            if integration.counts.as_dict(is_connected=True)["valid_messages"]:
+                break
+            await asyncio.sleep(0.01)
+        await hass.async_block_till_done()
+        assert integration.counts.as_dict(is_connected=True)["valid_messages"]
+
+        assert open_serial.call_count == 1
+        assert integration.is_connected
+        transport, _ = opened[0]
+        assert not transport.is_closing()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert transport.is_closing()
+
+
+async def test_failed_setup_after_connecting_closes_the_port(
+    hass: HomeAssistant, pty: tuple[int, str]
+) -> None:
+    """A setup that fails after the port is open closes it, to be opened again."""
+    _, port = pty
+    opened: list[Any] = []
+    entry = _serial_entry(hass, port)
+
+    with (
+        patch(SERIAL_OPEN, side_effect=_recording(opened)),
+        patch.object(
+            hass.config_entries,
+            "async_forward_entry_setups",
+            side_effect=RuntimeError("Sensor platform failed"),
+        ),
+    ):
+        assert not await _set_up(hass, entry)
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    assert len(opened) == 1
+    transport, _ = opened[0]
+    assert transport.is_closing()
+
+
+async def test_connection_not_yet_read_is_closed_with_the_manager(
+    hass: HomeAssistant,
+) -> None:
+    """An entry unloaded before the reading began does not leave the port open.
+
+    In a setup the reading most often takes the connection at once, as the task
+    starts eagerly, so this is tested on the manager itself.
+    """
+    transport = MagicMock()
+    manager = await _manager(transport, _protocol())
+
+    manager.close()
+
+    transport.close.assert_called_once()
+
+
+async def test_connection_is_closed_when_taking_it_fails(
+    hass: HomeAssistant,
+) -> None:
+    """A port opened by a setup that then fails is not left open without an owner.
+
+    The error is not one of the connection, so it is not told as a setting that
+    cannot work: Home Assistant logs it as an error of the setup.
+    """
+    transport = MagicMock()
+    message = "Not a reading"
+
+    def fail(_: object) -> None:
+        raise ValueError(message)
+
+    with (
+        patch(SERIAL_OPEN, return_value=(transport, _protocol())),
+        pytest.raises(ValueError, match=message),
+    ):
+        await _serial_setup(fail)
+
+    transport.close.assert_called_once()
+
+
+async def test_closing_waits_for_the_connection_not_yet_read(
+    hass: HomeAssistant,
+) -> None:
+    """A new try on the port waits until the first connection has let it go."""
+    protocol = _protocol()
+    manager = await _manager(MagicMock(), protocol)
+
+    manager.close()
+    waiting = asyncio.ensure_future(manager.wait_closed())
+    for _ in range(50):
+        await asyncio.sleep(0)
+    assert not waiting.done()
+
+    # The transport tells the protocol that the port is closed
+    protocol.done.set_result(None)
+    await asyncio.wait_for(waiting, 1)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_setup_errors_are_translated(language: str) -> None:
+    """Each reason a setup can end with has a text in each language."""
+    exceptions = translations(language).get("exceptions", {})
+
+    missing = [
+        error for error in ConnectError if not exceptions.get(error, {}).get("message")
+    ]
+
+    assert missing == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_setup_timeout_text_has_the_time_limit(language: str) -> None:
+    """The text tells the limit the setup waits."""
+    message = translations(language)["exceptions"]["timeout_connect"]["message"]
+
+    assert f"{CONNECT_TIMEOUT:g}" in message
