@@ -22,12 +22,7 @@ import serialx
 
 from custom_components.amshan import connecting
 from custom_components.amshan.connecting import CONNECT_TIMEOUT, ConnectError
-from custom_components.amshan.const import (
-    CONF_CONNECTION_CONFIG,
-    CONF_CONNECTION_TYPE,
-    CONF_SERIAL_PORT,
-    DOMAIN,
-)
+from custom_components.amshan.const import CONF_CONNECTION_CONFIG, DOMAIN
 from custom_components.amshan.reading_counts import ReadingCounts
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -38,41 +33,17 @@ from . import (
     KAIFA_LONG,
     LANGUAGES,
     SERIAL_CONFIG,
+    SERIAL_OPEN,
+    TCP_OPEN,
+    async_set_up,
     read_fixture_bytes,
+    serial_entry,
     tcp_data,
+    tcp_entry,
     translations,
 )
 
-SERIAL_OPEN = (
-    "custom_components.amshan.metercon.han_serial.create_serial_message_connection"
-)
-TCP_OPEN = "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection"
 SECRET_URL = "socket://amshan:SECRETWORD@192.0.2.10:3001"  # noqa: S105
-
-
-def _serial_entry(hass: HomeAssistant, port: str) -> MockConfigEntry:
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        version=3,
-        data={
-            CONF_CONNECTION_TYPE: "serial",
-            CONF_CONNECTION_CONFIG: {**SERIAL_CONFIG, CONF_SERIAL_PORT: port},
-        },
-    )
-    entry.add_to_hass(hass)
-    return entry
-
-
-def _tcp_entry(hass: HomeAssistant) -> MockConfigEntry:
-    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data())
-    entry.add_to_hass(hass)
-    return entry
-
-
-async def _set_up(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
-    result = await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    return result
 
 
 def _assert_retry(entry: MockConfigEntry, key: str) -> None:
@@ -139,9 +110,9 @@ async def test_missing_serial_port_retries_the_setup(
 
     The reason is on the card, and Home Assistant logs it, so it is not a warning.
     """
-    entry = _serial_entry(hass, "/dev/serial/by-id/usb-AMSHAN_TEST_not_there-port0")
+    entry = serial_entry(hass, "/dev/serial/by-id/usb-AMSHAN_TEST_not_there-port0")
 
-    assert not await _set_up(hass, entry)
+    assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "serial_exception_errno_2")
     assert _our_warnings(caplog) == []
@@ -189,10 +160,10 @@ async def test_serial_port_error_retries_the_setup(
     hass: HomeAssistant, error: OSError, key: str
 ) -> None:
     """An error opening a serial port is retried, with its reason shown."""
-    entry = _serial_entry(hass, "/dev/ttyAMSHANTEST")
+    entry = serial_entry(hass, "/dev/ttyAMSHANTEST")
 
     with patch(SERIAL_OPEN, side_effect=error):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, key)
 
@@ -217,10 +188,10 @@ async def test_network_error_retries_the_setup(
 
     The reason is on the card, so it is not logged as a warning at each retry.
     """
-    entry = _tcp_entry(hass)
+    entry = tcp_entry(hass)
 
     with patch(TCP_OPEN, side_effect=error):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "cannot_connect")
     assert _our_warnings(caplog) == []
@@ -230,10 +201,10 @@ async def test_unexpected_error_retries_the_setup_and_is_logged(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """An error that is not known is logged with its traceback, for a bug report."""
-    entry = _tcp_entry(hass)
+    entry = tcp_entry(hass)
 
     with patch(TCP_OPEN, side_effect=RuntimeError("Unexpected")):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "unknown")
     errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -242,7 +213,7 @@ async def test_unexpected_error_retries_the_setup_and_is_logged(
 
 async def test_hanging_connection_retries_the_setup(hass: HomeAssistant) -> None:
     """A connection that does not open in time is given up and retried."""
-    entry = _tcp_entry(hass)
+    entry = tcp_entry(hass)
     cancelled = asyncio.Event()
 
     async def hang(*args: Any, **kwargs: Any) -> Any:
@@ -255,7 +226,7 @@ async def test_hanging_connection_retries_the_setup(hass: HomeAssistant) -> None
         patch(TCP_OPEN, side_effect=hang),
         patch("custom_components.amshan.connecting.CONNECT_TIMEOUT", 0.05),
     ):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "timeout_connect")
     assert cancelled.is_set()
@@ -268,7 +239,7 @@ async def test_time_limit_is_told_when_the_connection_ends_otherwise(
 
     Such as a serial port that fails to close after the open is cancelled.
     """
-    entry = _tcp_entry(hass)
+    entry = tcp_entry(hass)
 
     async def hang(*args: Any, **kwargs: Any) -> Any:
         try:
@@ -280,7 +251,7 @@ async def test_time_limit_is_told_when_the_connection_ends_otherwise(
         patch(TCP_OPEN, side_effect=hang),
         patch("custom_components.amshan.connecting.CONNECT_TIMEOUT", 0.05),
     ):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "timeout_connect")
 
@@ -292,10 +263,10 @@ async def test_connection_cancelled_by_itself_retries_the_setup(
 
     It has failed, as when the reading connects again.
     """
-    entry = _tcp_entry(hass)
+    entry = tcp_entry(hass)
 
     with patch(TCP_OPEN, side_effect=asyncio.CancelledError):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "cannot_connect")
 
@@ -367,10 +338,10 @@ async def test_esphome_serial_proxy_not_loaded_retries_the_setup(
     hass: HomeAssistant,
 ) -> None:
     """The serial proxy of an ESPHome device that is not loaded yet is retried."""
-    entry = _serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
+    entry = serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
 
     with patch(SERIAL_OPEN, side_effect=ConfigEntryNotReady("ESPHome is not loaded")):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "cannot_connect")
 
@@ -379,7 +350,7 @@ async def test_esphome_serial_proxy_without_its_device_retries_the_setup(
     hass: HomeAssistant,
 ) -> None:
     """Serialx tells of a device that is not attached yet with its own error."""
-    entry = _serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
+    entry = serial_entry(hass, "esphome-hass://AMSHAN test device/port0")
     error = serialx.SerialException("No device is attached to serial proxy")
 
     # The URL type is known, as usb has it until ESPHome is loaded
@@ -390,7 +361,7 @@ async def test_esphome_serial_proxy_without_its_device_retries_the_setup(
             return_value=False,
         ),
     ):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "serial_exception_general")
 
@@ -422,10 +393,10 @@ async def test_serial_port_that_cannot_work_fails_the_setup(
     hass: HomeAssistant, port: str, error: Exception | None, key: str
 ) -> None:
     """A URL type, name or setting serialx does not have is an error, not retried."""
-    entry = _serial_entry(hass, port)
+    entry = serial_entry(hass, port)
 
     with patch(SERIAL_OPEN, side_effect=error) if error else nullcontext():
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert entry.error_reason_translation_key == key
@@ -435,10 +406,10 @@ async def test_error_the_text_refers_to_the_log_for_is_logged(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The text says to see the log, so the cause is in it at the default level."""
-    entry = _serial_entry(hass, "/dev/ttyAMSHANTEST")
+    entry = serial_entry(hass, "/dev/ttyAMSHANTEST")
 
     with patch(SERIAL_OPEN, side_effect=OSError(errno.EIO, "Input/output error")):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     _assert_retry(entry, "serial_exception_general")
     assert any(
@@ -488,10 +459,10 @@ async def test_secrets_of_a_serial_url_are_not_shown_or_logged(
 ) -> None:
     """A port URL with a password is shown and logged without it."""
     caplog.set_level(logging.DEBUG)
-    entry = _serial_entry(hass, port)
+    entry = serial_entry(hass, port)
 
     with patch(SERIAL_OPEN, side_effect=error) if error else nullcontext():
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     assert entry.state is state
     assert "SECRETWORD" not in (entry.reason or "")
@@ -505,10 +476,10 @@ async def test_entry_waiting_is_loaded_when_the_port_is_back(
     """Home Assistant tries again, and the entry is loaded once the port is there."""
     _, port = pty
     opened: list[Any] = []
-    entry = _serial_entry(hass, port)
+    entry = serial_entry(hass, port)
 
     with patch(SERIAL_OPEN, side_effect=OSError(errno.ENOENT, "No such file")):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
     _assert_retry(entry, "serial_exception_errno_2")
 
     with patch(SERIAL_OPEN, side_effect=_recording(opened)):
@@ -535,11 +506,11 @@ async def test_secrets_are_not_logged_when_connecting_again(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A port URL with a password is not logged when the reading connects again."""
-    entry = _serial_entry(hass, SECRET_URL)
+    entry = serial_entry(hass, SECRET_URL)
     protocol = _protocol()
 
     with patch(SERIAL_OPEN, return_value=(MagicMock(), protocol)):
-        assert await _set_up(hass, entry)
+        assert await async_set_up(hass, entry)
     error = ConnectionRefusedError(
         errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
     )
@@ -564,7 +535,7 @@ async def test_setup_hands_its_connection_to_the_reading(
     """The port opened by the setup is the one read, not opened a second time."""
     controller, port = pty
     opened: list[Any] = []
-    entry = _serial_entry(hass, port)
+    entry = serial_entry(hass, port)
 
     # The mock counts each try, also one that fails, such as with the port in use
     with patch(SERIAL_OPEN, side_effect=_recording(opened)) as open_serial:
@@ -597,7 +568,7 @@ async def test_failed_setup_after_connecting_closes_the_port(
     """A setup that fails after the port is open closes it, to be opened again."""
     _, port = pty
     opened: list[Any] = []
-    entry = _serial_entry(hass, port)
+    entry = serial_entry(hass, port)
 
     with (
         patch(SERIAL_OPEN, side_effect=_recording(opened)),
@@ -607,7 +578,7 @@ async def test_failed_setup_after_connecting_closes_the_port(
             side_effect=RuntimeError("Sensor platform failed"),
         ),
     ):
-        assert not await _set_up(hass, entry)
+        assert not await async_set_up(hass, entry)
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert len(opened) == 1

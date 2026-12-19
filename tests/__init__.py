@@ -91,6 +91,41 @@ def tcp_data() -> dict[str, Any]:
     }
 
 
+SERIAL_OPEN = (
+    "custom_components.amshan.metercon.han_serial.create_serial_message_connection"
+)
+TCP_OPEN = "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection"
+
+
+def serial_entry(hass: HomeAssistant, port: str, **kwargs: Any) -> MockConfigEntry:
+    """Add a config entry for a meter on a serial port, not set up."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "serial",
+            CONF_CONNECTION_CONFIG: {**SERIAL_CONFIG, CONF_SERIAL_PORT: port},
+        },
+        **kwargs,
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def tcp_entry(hass: HomeAssistant, **kwargs: Any) -> MockConfigEntry:
+    """Add a config entry for a meter on the network, not set up."""
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data=tcp_data(), **kwargs)
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def async_set_up(hass: HomeAssistant, entry: MockConfigEntry) -> bool:
+    """Set up a config entry, and return whether it was set up."""
+    result = await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return result
+
+
 def translations(language: str) -> dict[str, Any]:
     """Return the translations of the integration in a language."""
     return json.loads(
