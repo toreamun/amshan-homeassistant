@@ -301,5 +301,31 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Kunne ikke koble til {port}. Sjekk at enheten er på og kan nås, og at ikke et annet program er koblet til den. Home Assistant prøver igjen"
+    },
+    "timeout_connect": {
+      "message": "Fikk ikke kontakt med {port} innen 10 sekunder. Sjekk at enheten er på og kan nås. Home Assistant prøver igjen"
+    },
+    "serial_exception_general": {
+      "message": "Kunne ikke åpne serieporten {port}. Se loggen for mer informasjon"
+    },
+    "serial_exception_errno_2": {
+      "message": "Fant ikke serieporten {port}. Sjekk at adapteren er koblet til. Home Assistant prøver igjen. Har porten fått nytt navn, rekonfigurer oppføringen"
+    },
+    "serial_permission_denied": {
+      "message": "Home Assistant har ikke tilgang til serieporten {port}. I en container må enheten gjøres tilgjengelig i containeren. Home Assistant prøver igjen"
+    },
+    "serial_port_in_use": {
+      "message": "Serieporten {port} er i bruk av et annet program eller en annen oppføring. Stopp det andre programmet. Home Assistant prøver igjen"
+    },
+    "serial_unsupported_url": {
+      "message": "Serieporten {port} er verken et enhetsnavn eller en URL av en type som støttes. Rekonfigurer oppføringen"
+    },
+    "unknown": {
+      "message": "Uventet feil ved tilkobling til {port}. Se loggen for mer informasjon"
+    }
   }
 }

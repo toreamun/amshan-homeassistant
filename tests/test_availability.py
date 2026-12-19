@@ -578,11 +578,23 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
 ) -> None:
     """Without an open connection, nothing is said to connect again."""
     caplog.set_level(logging.DEBUG, logger="custom_components.amshan.watchdog")
+    transports: list[MagicMock] = []
+    connect = _connection(transports)
+
+    async def first_then_gone(*args: Any, **kwargs: Any) -> tuple[MagicMock, MagicMock]:
+        # The setup opens the first, and the host is gone when it is lost
+        if transports:
+            msg = "no route to host"
+            raise OSError(msg)
+        return await connect(*args, **kwargs)
+
     with patch(
         "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection",
-        side_effect=OSError("no route to host"),
+        side_effect=first_then_gone,
     ):
         await async_setup_tcp_entry(hass)
+        transports[0].close()
+        await _async_let_tasks_run()
         await _async_advance(hass, freezer, 61)
 
     assert "no open connection to drop" in caplog.text
@@ -641,7 +653,8 @@ async def test_drop_after_no_connection_to_drop_is_followed_by_the_pause(
     async def connect_later(*args: Any, **kwargs: Any) -> tuple[MagicMock, MagicMock]:
         nonlocal tries
         tries += 1
-        if tries == 1:
+        # The setup opens the first, and the host is down when it is lost
+        if tries == 2:
             msg = "host is down"
             raise OSError(msg)
         return await connect(*args, **kwargs)
@@ -651,14 +664,16 @@ async def test_drop_after_no_connection_to_drop_is_followed_by_the_pause(
         side_effect=connect_later,
     ):
         await async_setup_tcp_entry(hass)
+        transports[0].close()
+        await _async_let_tasks_run()
         # No connection at the first timeout, then one is made
         await _async_advance(hass, freezer, 61)
         assert _count(caplog, "no open connection to drop") == 1
-        await _async_wait_for_connection(hass, transports, 1)
+        await _async_wait_for_connection(hass, transports, 2)
 
         await _async_advance(hass, freezer, 61)
         assert _aborts(transports) == 1
-        await _async_wait_for_connection(hass, transports, 2)
+        await _async_wait_for_connection(hass, transports, 3)
         await _async_let_tasks_run()
         assert _aborts(transports) == 1
 

@@ -47,10 +47,6 @@ SERIAL_OPEN = (
 TCP_OPEN = "custom_components.amshan.metercon.han_tcp.create_tcp_message_connection"
 SECRET_URL = "socket://amshan:SECRETWORD@192.0.2.10:3001"  # noqa: S105
 
-pytestmark = pytest.mark.xfail(
-    reason="The setup does not check the connection", strict=True
-)
-
 
 def _serial_entry(hass: HomeAssistant, port: str) -> MockConfigEntry:
     entry = MockConfigEntry(

@@ -9,7 +9,7 @@ from han import meter_connection
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan import tibber_pulse
+from custom_components.amshan import connecting, tibber_pulse
 from custom_components.amshan.const import DOMAIN
 from custom_components.amshan.serial_settings import Found, LineSettings
 from homeassistant.core import HomeAssistant
@@ -21,6 +21,12 @@ from . import async_setup_tcp_entry
 def warn_again_about_tibber_pulse_envelopes() -> None:
     """Let each test see the first warning about envelopes not understood."""
     tibber_pulse._NOT_UNDERSTOOD.logged = False  # noqa: SLF001
+
+
+@pytest.fixture(autouse=True)
+def log_connection_errors_again() -> None:
+    """Let each test see the first error logged for a port."""
+    connecting._last_logged.clear()  # noqa: SLF001
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -73,7 +79,7 @@ def mock_meter_connection() -> Generator[MagicMock]:
     """Replace the serial/TCP connection with a mock that never connects."""
     manager = create_autospec(meter_connection.ConnectionManager, instance=True)
     with patch(
-        "custom_components.amshan.setup_meter_connection",
+        "custom_components.amshan.async_setup_meter_connection",
         autospec=True,
         return_value=manager,
     ):
