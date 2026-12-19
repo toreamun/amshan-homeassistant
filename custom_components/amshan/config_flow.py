@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 from enum import StrEnum
-import errno
 from ipaddress import ip_address
 import logging
 import math
@@ -14,14 +13,13 @@ from urllib.parse import SplitResult, urlsplit
 
 from han import autodecoder, common as han_type, meter_connection, obis_map
 import probatio
-import serialx
 
 from homeassistant import config_entries
 from homeassistant.components import mqtt, usb
 from homeassistant.const import UnitOfTime
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.data_entry_flow import UnknownFlow, section
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, selector
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.network import is_host_valid, is_ip_address
@@ -31,6 +29,13 @@ from . import (
     is_scale_factor,
     live_energy_interval,
     with_serial_device,
+)
+from .connecting import (
+    CONNECT_TIMEOUT,
+    connection_error,
+    connection_name,
+    has_secrets,
+    log_connection_error,
 )
 from .const import (
     CONF_CONNECTION_CONFIG,
@@ -64,7 +69,6 @@ from .metercon import (
     get_connection_factory,
     is_network_connection,
     is_raw_tcp_serial,
-    redact_serial_port,
 )
 from .serial_settings import LineSettings, async_find_settings, settings_to_try
 
@@ -778,7 +782,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # As when Home Assistant stops while the flow lives
             _LOGGER.warning(
                 "Reading the meter on %s was cancelled",
-                _connection_name(self._config),
+                connection_name(self._config),
             )
             self._errors = {ERROR_BASE: FormError.UNKNOWN}
             return self.async_show_progress_done(next_step_id=self._form_step)
@@ -826,8 +830,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception as ex:
             # Shown in the form, as the flow would otherwise wait for this task
             # forever. The name is the port, host or topics, without secrets.
-            name = _connection_name(self._config)
-            if _has_secrets(self._config):
+            name = connection_name(self._config)
+            if has_secrets(self._config):
                 # No traceback: the text of the error can have the URL with the
                 # secrets in it
                 _LOGGER.error(  # noqa: TRY400
@@ -1355,23 +1359,6 @@ def _without_unique_id(
     return next((entry for entry in entries if entry.unique_id is None), None)
 
 
-def _connection_name(config: Mapping[str, Any]) -> str:
-    """Return the topics, the host and port, or the serial port, without secrets.
-
-    It is shown in the log, and by _shown_connection in the config flow.
-    """
-    if CONF_MQTT_TOPICS in config:
-        return ", ".join(mqtt_topics(config[CONF_MQTT_TOPICS]))
-    if CONF_TCP_HOST in config:
-        host = str(config[CONF_TCP_HOST])
-        # An IPv6 address in brackets, so that the port can be told apart
-        if ":" in host:
-            host = f"[{host}]"
-        return f"{host}:{config.get(CONF_TCP_PORT)}"
-    # A serial port URL can have a key or a password, such as esphome://
-    return redact_serial_port(str(config.get(CONF_SERIAL_PORT)))
-
-
 _CONNECTION_FIELDS = {
     ConnectionType.SERIAL: (CONF_SERIAL_PORT,),
     ConnectionType.NETWORK: (CONF_TCP_HOST, CONF_TCP_PORT),
@@ -1409,15 +1396,7 @@ def _shown_connection(config: Mapping[str, Any]) -> str:
     if CONF_MQTT_TOPICS in config:
         topics = mqtt_topics(config[CONF_MQTT_TOPICS])
         return "MQTT " + ", ".join(markdown_code(topic) for topic in topics)
-    return markdown_code(_connection_name(config))
-
-
-def _has_secrets(config: Mapping[str, Any]) -> bool:
-    """Return whether the connection is a serial port URL with secrets."""
-    if CONF_TCP_HOST in config:
-        return False
-    port = str(config.get(CONF_SERIAL_PORT))
-    return redact_serial_port(port) != port
+    return markdown_code(connection_name(config))
 
 
 # Reading the meter once, to learn which it is
@@ -1430,9 +1409,8 @@ MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends a frame every 10 s, Aidon every 2.5 s and Kaifa every 2 s.
 MAX_FRAME_WAIT_TIME = 12.0
-# Opening the connection, before waiting for frames. Also a serial port, which
-# serialx opens without blocking the event loop.
-MAX_CONNECT_WAIT_TIME = 10.0
+# Opening the connection, before waiting for frames, as when an entry is set up
+MAX_CONNECT_WAIT_TIME = CONNECT_TIMEOUT
 # For the connection to be closed after it is tried. serialx releases a serial
 # port a moment after close().
 MAX_CLOSE_WAIT_TIME = 2.0
@@ -1459,111 +1437,6 @@ def _as_config(settings: LineSettings) -> dict[str, Any]:
         CONF_SERIAL_BAUDRATE: settings.baudrate,
         CONF_SERIAL_PARITY: settings.parity,
     }
-
-
-# Errors with a message that says what is wrong, so that the log is not needed
-_ERRORS_THAT_EXPLAIN_THE_CAUSE = frozenset(
-    {
-        FormError.SERIAL_PORT_NOT_FOUND,
-        FormError.SERIAL_PERMISSION_DENIED,
-        FormError.SERIAL_PORT_IN_USE,
-        FormError.SERIAL_UNSUPPORTED_URL,
-    }
-)
-
-
-def _is_unknown_serial_url_type(port: str) -> bool:
-    """Return whether serialx has no way to open a port given as this URL.
-
-    Asked of serialx when it has failed, as the error it raises for an unknown
-    URL type is not among the names it exports.
-    """
-    try:
-        serialx.get_serial_classes(port)
-    except serialx.SerialException:
-        return True
-    except ValueError:
-        # Not a URL that can be read, which is another error
-        return False
-    return False
-
-
-def _connection_error(ex: Exception, config: Mapping[str, Any]) -> FormError:  # noqa: PLR0911
-    """Return the error to show when connecting with config fails with ex.
-
-    For a connection over the network, which is TCP or a serial port given as a
-    network URL, every OSError is a failed connection.
-
-    For a local port, serialx raises an OSError, mostly that of the system, for
-    a port it cannot open, and an error of its own, which is not an OSError,
-    for a URL or a setting it does not have.
-    """
-    if isinstance(ex, OSError):
-        if is_network_connection(config):
-            return FormError.CANNOT_CONNECT
-        if ex.errno == errno.EBUSY:
-            # Locked or taken by another reader
-            return FormError.SERIAL_PORT_IN_USE
-        if ex.errno in (errno.ENOENT, errno.ENODEV, errno.ENXIO):
-            # Also the device file left behind by a device that is unplugged
-            return FormError.SERIAL_PORT_NOT_FOUND
-        if isinstance(ex, PermissionError):
-            return FormError.SERIAL_PERMISSION_DENIED
-        return FormError.SERIAL_EXCEPTION_GENERAL
-    if isinstance(ex, ConfigEntryNotReady) and is_network_connection(config):
-        # The serial proxy of an ESPHome device that is not loaded yet
-        return FormError.CANNOT_CONNECT
-    if CONF_TCP_HOST in config:
-        # Not a serial port, so no error of one
-        return FormError.UNKNOWN
-    if isinstance(ex, serialx.SerialException):
-        if _is_unknown_serial_url_type(str(config.get(CONF_SERIAL_PORT))):
-            return FormError.SERIAL_UNSUPPORTED_URL
-        # A setting serialx does not have
-        return FormError.SERIAL_EXCEPTION_GENERAL
-    if isinstance(ex, ValueError):
-        # An invalid port name or setting
-        return FormError.SERIAL_EXCEPTION_GENERAL
-    return FormError.UNKNOWN
-
-
-def _log_connection_error(
-    ex: Exception, config: Mapping[str, Any], error: FormError
-) -> None:
-    """Log that connecting with config failed with ex, shown as error.
-
-    An error whose message explains the cause is logged for debugging, others
-    as errors with the traceback. For a port with secrets only the type of the
-    error and its error number are logged: the text of the error, and of the
-    errors that led to it, can have the URL with the secrets in it.
-    """
-    name = _connection_name(config)
-
-    # The text of an entry that is not ready tells why, such as that ESPHome has
-    # not loaded yet
-    explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE or isinstance(
-        ex, ConfigEntryNotReady
-    )
-    if _has_secrets(config):
-        kind = type(ex).__name__
-        if isinstance(ex, OSError) and ex.errno is not None:
-            kind += f", {errno.errorcode.get(ex.errno, ex.errno)}"
-        _LOGGER.log(
-            logging.DEBUG if explained else logging.ERROR,
-            "Error (%s) when connecting to HAN-port %s. The text of the error is "
-            "left out, as the port has secrets",
-            kind,
-            name,
-        )
-    elif explained:
-        _LOGGER.debug("Error when connecting to HAN-port %s: %r", name, ex)
-    else:
-        _LOGGER.error(
-            "Error (%s) when connecting to HAN-port %s",
-            type(ex).__name__,
-            name,
-            exc_info=ex,
-        )
 
 
 class Phase(NamedTuple):
@@ -1796,13 +1669,13 @@ class MeterReader:
         reader = CountingReader()
         connection_factory = get_connection_factory(config, measure_queue, reader)
 
-        name = _connection_name(config)
+        name = connection_name(config)
 
         time_limit = asyncio.timeout(MAX_CONNECT_WAIT_TIME)
         try:
             async with time_limit:
                 transport, protocol = await connection_factory()
-        # Every error is shown in the form, and logged by _log_connection_error
+        # Every error is shown in the form, and logged by log_connection_error
         except Exception as ex:  # noqa: BLE001
             if isinstance(ex, TimeoutError) and time_limit.expired():
                 # Only this limit: a timeout of the network is an error of
@@ -1878,7 +1751,7 @@ class MeterReader:
             found = await async_find_settings(
                 transport, reader, measure_queue, candidates, on_try
             )
-        # Every error is shown in the form, and logged by _log_connection_error
+        # Every error is shown in the form, and logged by log_connection_error
         except Exception as ex:  # noqa: BLE001
             self._connection_failed(ex, config)
             return None
@@ -1891,15 +1764,15 @@ class MeterReader:
             )
         else:
             _LOGGER.debug(
-                "HAN-port %s is read with %s", _connection_name(config), found.settings
+                "HAN-port %s is read with %s", connection_name(config), found.settings
             )
         return found.settings
 
     def _connection_failed(self, ex: Exception, config: Mapping[str, Any]) -> None:
         """Show the error in the form, and log it."""
-        error = _connection_error(ex, config)
+        error = FormError(connection_error(ex, config))
         self._error = error
-        _log_connection_error(ex, config, error)
+        log_connection_error(ex, config, error, _LOGGER)
 
     async def _async_read_mqtt(
         self, hass: HomeAssistant, config: dict[str, Any]

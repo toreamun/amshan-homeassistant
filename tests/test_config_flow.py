@@ -19,6 +19,7 @@ from pytest_homeassistant.typing import MqttMockHAClient
 
 from custom_components.amshan import config_flow
 from custom_components.amshan.config_flow import FormError, MeterReader, ReadResult
+from custom_components.amshan.connecting import ConnectError, connection_error
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -613,9 +614,10 @@ def get_serial_classes(url):
 del serialx.common.UnknownUriScheme
 serialx.get_serial_classes = get_serial_classes
 
-from custom_components.amshan import config_flow
+from custom_components.amshan import config_flow  # noqa: F401
+from custom_components.amshan.connecting import connection_error
 
-print(config_flow._connection_error(Moved("unknown"), {"port": "hwgrep://0403:6001"}))
+print(connection_error(Moved("unknown"), {"port": "hwgrep://0403:6001"}))
 """
     # A separate process, so a fresh import does not replace the registered flow handler
     result = subprocess.run(  # noqa: S603
@@ -1154,7 +1156,13 @@ def test_a_timeout_of_rfc2217_negotiation_is_a_failed_connection() -> None:
     """
     config = serial_config("rfc2217://192.0.2.10:3001")
 
-    assert config_flow._connection_error(TimeoutError(), config) == "cannot_connect"  # noqa: SLF001
+    assert connection_error(TimeoutError(), config) == "cannot_connect"
+
+
+@pytest.mark.parametrize("error", list(ConnectError))
+def test_config_flow_has_each_reason_of_the_setup(error: ConnectError) -> None:
+    """The config flow shows the same reasons as the setup, by the same keys."""
+    assert FormError(error) == error.value
 
 
 async def test_error_of_a_reading_that_ends_while_the_form_is_checked_is_kept(

@@ -13,6 +13,7 @@ from pytest_homeassistant.typing import MqttMockHAClient
 
 from custom_components.amshan import config_flow
 from custom_components.amshan.config_flow import input_errors
+from custom_components.amshan.connecting import connection_name
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -572,7 +573,7 @@ def test_an_ipv6_host_is_shown_in_brackets() -> None:
     """The port can then be told apart from the address."""
     config = {CONF_TCP_HOST: "2001:db8::1", CONF_TCP_PORT: 3001}
 
-    assert config_flow._connection_name(config) == "[2001:db8::1]:3001"  # noqa: SLF001
+    assert connection_name(config) == "[2001:db8::1]:3001"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
