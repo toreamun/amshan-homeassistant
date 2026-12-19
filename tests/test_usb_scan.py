@@ -32,10 +32,6 @@ PORT = usb.USBDevice(
     description="FT230X Basic UART",
 )
 
-pytestmark = pytest.mark.xfail(
-    reason="An entry is not loaded again when its USB port comes", strict=True
-)
-
 
 @pytest.fixture
 def port_events() -> list[Any]:
