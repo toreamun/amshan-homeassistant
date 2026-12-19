@@ -33,10 +33,11 @@ rules:
   runtime-data: done
   test-before-configure: done
   test-before-setup:
-    status: todo
+    status: done
     comment: >-
-      Only MQTT is checked at setup. A serial or network connection is set up
-      without a check, and is retried until data comes.
+      The setup opens the serial port or the connection to the host, and the
+      reading goes on with it. It does not wait for data, which the watchdog
+      tells is missing.
   unique-config-entry:
     status: done
     comment: >-

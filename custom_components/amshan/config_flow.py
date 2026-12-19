@@ -32,6 +32,9 @@ from . import (
 )
 from .connecting import (
     CONNECT_TIMEOUT,
+    ConnectError,
+    OpenError,
+    async_open,
     connection_error,
     connection_name,
     has_secrets,
@@ -1409,8 +1412,6 @@ MAX_FRAME_SEARCH_COUNT = 6
 
 # Kamstrup sends a frame every 10 s, Aidon every 2.5 s and Kaifa every 2 s.
 MAX_FRAME_WAIT_TIME = 12.0
-# Opening the connection, before waiting for frames, as when an entry is set up
-MAX_CONNECT_WAIT_TIME = CONNECT_TIMEOUT
 # For the connection to be closed after it is tried. serialx releases a serial
 # port a moment after close().
 MAX_CLOSE_WAIT_TIME = 2.0
@@ -1671,23 +1672,16 @@ class MeterReader:
 
         name = connection_name(config)
 
-        time_limit = asyncio.timeout(MAX_CONNECT_WAIT_TIME)
         try:
-            async with time_limit:
-                transport, protocol = await connection_factory()
-        # Every error is shown in the form, and logged by log_connection_error
-        except Exception as ex:  # noqa: BLE001
-            if isinstance(ex, TimeoutError) and time_limit.expired():
-                # Only this limit: a timeout of the network is an error of
-                # the connection
+            transport, protocol = await async_open(connection_factory, config)
+        except OpenError as failed:
+            self._error = FormError(failed.error)
+            if failed.error is ConnectError.TIMEOUT_CONNECT:
                 _LOGGER.debug(
-                    "No connection to HAN-port %s within %.1f s",
-                    name,
-                    MAX_CONNECT_WAIT_TIME,
+                    "No connection to HAN-port %s within %.1f s", name, CONNECT_TIMEOUT
                 )
-                self._error = FormError.TIMEOUT_CONNECT
-                return None
-            self._connection_failed(ex, config)
+            else:
+                log_connection_error(failed.cause, config, failed.error, _LOGGER)
             return None
 
         meter_info = None

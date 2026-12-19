@@ -442,7 +442,7 @@ async def test_device_connection_that_hangs_times_out() -> None:
 
     with (
         patch_connection(get_connection_factory),
-        patch("custom_components.amshan.config_flow.MAX_CONNECT_WAIT_TIME", 0.01),
+        patch("custom_components.amshan.connecting.CONNECT_TIMEOUT", 0.01),
     ):
         # Fails here if there is no time limit
         async with asyncio.timeout(1):

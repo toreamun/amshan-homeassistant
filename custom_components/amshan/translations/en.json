@@ -301,5 +301,31 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not connect to {port}. Check that the device is on and can be reached, and that no other program is connected to it. Home Assistant tries again"
+    },
+    "timeout_connect": {
+      "message": "No connection to {port} within 10 seconds. Check that the device is on and can be reached. Home Assistant tries again"
+    },
+    "serial_exception_general": {
+      "message": "Could not open the serial port {port}. See the log for details"
+    },
+    "serial_exception_errno_2": {
+      "message": "Serial port {port} not found. Check that the adapter is plugged in. Home Assistant tries again. If the port has a new name, reconfigure the entry"
+    },
+    "serial_permission_denied": {
+      "message": "Home Assistant does not have access to the serial port {port}. In a container, the device must be passed through to the container. Home Assistant tries again"
+    },
+    "serial_port_in_use": {
+      "message": "The serial port {port} is in use by another program or another entry. Stop the other program. Home Assistant tries again"
+    },
+    "serial_unsupported_url": {
+      "message": "The serial port {port} is neither a device name nor a URL of a supported type. Reconfigure the entry"
+    },
+    "unknown": {
+      "message": "Unexpected error when connecting to {port}. See the log for details"
+    }
   }
 }

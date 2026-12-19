@@ -301,5 +301,31 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Kunne ikkje kopla til {port}. Sjekk at eininga er på og kan nåast, og at ikkje eit anna program er kopla til henne. Home Assistant prøver igjen"
+    },
+    "timeout_connect": {
+      "message": "Fekk ikkje kontakt med {port} innan 10 sekund. Sjekk at eininga er på og kan nåast. Home Assistant prøver igjen"
+    },
+    "serial_exception_general": {
+      "message": "Kunne ikkje opna serieporten {port}. Sjå loggen for meir informasjon"
+    },
+    "serial_exception_errno_2": {
+      "message": "Fann ikkje serieporten {port}. Sjekk at adapteren er kopla til. Home Assistant prøver igjen. Har porten fått nytt namn, rekonfigurer oppføringa"
+    },
+    "serial_permission_denied": {
+      "message": "Home Assistant har ikkje tilgang til serieporten {port}. I ein container må eininga gjerast tilgjengeleg i containeren. Home Assistant prøver igjen"
+    },
+    "serial_port_in_use": {
+      "message": "Serieporten {port} er i bruk av eit anna program eller ei anna oppføring. Stopp det andre programmet. Home Assistant prøver igjen"
+    },
+    "serial_unsupported_url": {
+      "message": "Serieporten {port} er verken eit einingsnamn eller ein URL av ein type som er støtta. Rekonfigurer oppføringa"
+    },
+    "unknown": {
+      "message": "Uventa feil ved tilkopling til {port}. Sjå loggen for meir informasjon"
+    }
   }
 }

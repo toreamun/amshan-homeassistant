@@ -29,9 +29,7 @@ from .const import (
 
 if TYPE_CHECKING:
     import asyncio
-    from collections.abc import Callable, Mapping
-
-    from .reading_counts import ReadingCounts
+    from collections.abc import Mapping
 
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -51,34 +49,6 @@ NETWORK_SERIAL_URL_SCHEMES = TCP_SERIAL_URL_SCHEMES | {"esphome", "esphome-hass"
 # The user name and password before the host of a URL, as in
 # rfc2217://user:password@host:2217. It ends at the last @ before the path.
 _URL_USER_INFO = re.compile(r"^(\s*[A-Za-z][A-Za-z0-9+.-]*://)[^/?#]*@")
-
-
-def setup_meter_connection(
-    config: Mapping[str, Any],
-    measure_queue: asyncio.Queue[han_type.MeterMessageBase],
-    on_connected: Callable[[asyncio.BaseTransport], None],
-    counts: ReadingCounts,
-) -> meter_connection.ConnectionManager:
-    """Initialize ConnectionManager using configured connection type.
-
-    on_connected gets the transport of each new connection.
-    """
-
-    async def connect() -> meter_connection.MeterTransportProtocol:
-        connection_factory = get_connection_factory(
-            config, measure_queue, counts.new_reader()
-        )
-        try:
-            transport, protocol = await connection_factory()
-        except Exception:
-            counts.connection_failed()
-            raise
-
-        counts.connected()
-        on_connected(transport)
-        return transport, protocol
-
-    return meter_connection.ConnectionManager(connect)
 
 
 def is_network_connection(config: Mapping[str, Any]) -> bool:

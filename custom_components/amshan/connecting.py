@@ -1,26 +1,43 @@
-"""Why a connection to a meter on a serial port or the network could not be opened."""
+"""Opening the connection to a meter on a serial port or the network.
 
+The setup of an entry opens the connection once, and the reading goes on with it,
+so that a serial port or a ser2net connection is not opened, closed and opened
+again. The config flow and the setup tell why a connection could not be opened
+with the same reasons.
+"""
+
+import asyncio
 from enum import StrEnum
 import errno
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
+from han import meter_connection
 import serialx
 
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 
-from .const import CONF_MQTT_TOPICS, CONF_SERIAL_PORT, CONF_TCP_HOST, CONF_TCP_PORT
+from .const import (
+    CONF_MQTT_TOPICS,
+    CONF_SERIAL_PORT,
+    CONF_TCP_HOST,
+    CONF_TCP_PORT,
+    DOMAIN,
+)
 from .meter_mqtt import mqtt_topics
-from .metercon import is_network_connection, redact_serial_port
+from .metercon import get_connection_factory, is_network_connection, redact_serial_port
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Awaitable, Callable, Mapping
 
+    from han import common as han_type
+
+    from .reading_counts import ReadingCounts
 
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 # Opening the connection, before any data. Also a serial port, which serialx opens
-# without blocking the event loop.
+# without blocking the event loop. The texts of timeout_connect say 10 seconds.
 CONNECT_TIMEOUT = 10.0
 
 
@@ -98,6 +115,9 @@ def connection_error(ex: Exception, config: Mapping[str, Any]) -> ConnectError: 
     For a local port, serialx raises an OSError, mostly that of the system, for
     a port it cannot open, and an error of its own, which is not an OSError,
     for a URL or a setting it does not have.
+
+    ConfigEntryNotReady from the serial proxy of an ESPHome device that is not
+    loaded is a failed connection too.
     """
     if isinstance(ex, OSError):
         if is_network_connection(config):
@@ -129,22 +149,29 @@ def connection_error(ex: Exception, config: Mapping[str, Any]) -> ConnectError: 
 
 
 def log_connection_error(
-    ex: Exception, config: Mapping[str, Any], error: str, logger: logging.Logger
+    ex: BaseException,
+    config: Mapping[str, Any],
+    error: str,
+    logger: logging.Logger,
+    *,
+    explained: bool | None = None,
 ) -> None:
     """Log to logger that connecting with config failed with ex, shown as error.
 
     An error whose message explains the cause is logged for debugging, others
-    as errors with the traceback. For a port with secrets only the type of the
-    error and its error number are logged: the text of the error, and of the
+    as errors with the traceback. explained tells which it is, when not by the
+    error. For a port with secrets only the type of the error and its error
+    number are logged, without the traceback: the text of the error, and of the
     errors that led to it, can have the URL with the secrets in it.
     """
     name = connection_name(config)
 
-    # The text of an entry that is not ready tells why, such as that ESPHome has
-    # not loaded yet
-    explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE or isinstance(
-        ex, ConfigEntryNotReady
-    )
+    # ConfigEntryNotReady from the serial proxy of ESPHome tells why in its text,
+    # such as that the ESPHome device is not loaded yet
+    if explained is None:
+        explained = error in _ERRORS_THAT_EXPLAIN_THE_CAUSE or isinstance(
+            ex, ConfigEntryNotReady
+        )
     if has_secrets(config):
         kind = type(ex).__name__
         if isinstance(ex, OSError) and ex.errno is not None:
@@ -165,3 +192,195 @@ def log_connection_error(
             name,
             exc_info=ex,
         )
+
+
+class OpenError(Exception):
+    """A connection that could not be opened, with why."""
+
+    def __init__(self, error: ConnectError, cause: BaseException) -> None:
+        """Keep why, and the error the connection failed with."""
+        super().__init__(error)
+        self.error = error
+        self.cause = cause
+
+
+async def async_open[T](
+    open_connection: Callable[[], Awaitable[T]], config: Mapping[str, Any]
+) -> T:
+    """Open a connection with config within CONNECT_TIMEOUT, or raise OpenError.
+
+    OpenError is not chained to the error, as its text can have secrets. A
+    CancelledError is raised as it is when the task was cancelled. On the limit,
+    open_connection is cancelled and must not leave a connection open.
+    """
+    task = asyncio.current_task()
+    cancelling = task.cancelling() if task else 0
+    time_limit = asyncio.timeout(CONNECT_TIMEOUT)
+    try:
+        async with time_limit:
+            return await open_connection()
+    except (Exception, asyncio.CancelledError) as ex:
+        if task is not None and task.cancelling() > cancelling:
+            # A cancel from outside wins, also over an error of the connection as
+            # it was closed. The limit takes its own cancel back as it ends.
+            if isinstance(ex, asyncio.CancelledError):
+                raise
+            raise asyncio.CancelledError from None
+        if isinstance(ex, asyncio.CancelledError):
+            # Not cancelled from outside, such as an ESPHome serial proxy that
+            # lost its device: a failed connection, as when the reading connects
+            # again
+            raise OpenError(ConnectError.CANNOT_CONNECT, ex) from None
+        # The limit, also when the connection failed in another way as it was
+        # cancelled. A TimeoutError of the network or the device, an OSError, is
+        # an error of the connection.
+        if time_limit.expired():
+            raise OpenError(ConnectError.TIMEOUT_CONNECT, ex) from None
+        raise OpenError(connection_error(ex, config), ex) from None
+
+
+def _is_permanent(
+    ex: BaseException, config: Mapping[str, Any], error: ConnectError
+) -> bool:
+    """Return whether connecting will fail the same way until the entry is changed.
+
+    So it is for a URL type serialx does not have, and for a local port whose
+    name or settings it does not take: its own error or a ValueError, not an
+    OSError. A port that is gone, in use or without access can come back, or be
+    given access, without a change. Over the network, serialx raises its own
+    error also for what can pass, such as an ESPHome serial proxy without its
+    device attached yet.
+
+    esphome-hass:// is known before ESPHome is loaded: usb, which this
+    integration depends on, has it until then, as not ready.
+    """
+    return error is ConnectError.SERIAL_UNSUPPORTED_URL or (
+        error is ConnectError.SERIAL_EXCEPTION_GENERAL
+        and not isinstance(ex, OSError)
+        and not is_network_connection(config)
+    )
+
+
+# Errors whose text tells to see the log for the cause. The others are logged
+# for debugging: the text on the card tells why, and Home Assistant logs the
+# reason at info level when it retries. The config flow logs a failed connection
+# as an error, as it does not retry.
+_LOGGED_ERRORS = frozenset(
+    {ConnectError.SERIAL_EXCEPTION_GENERAL, ConnectError.UNKNOWN}
+)
+
+# The error last logged for each port, by its name without secrets. Home
+# Assistant retries a setup without end, so the same error is logged as an error
+# once, until the port has been opened.
+_last_logged: dict[str, ConnectError] = {}
+
+
+def _setup_error(
+    ex: BaseException, config: Mapping[str, Any], error: ConnectError
+) -> ConfigEntryError | ConfigEntryNotReady:
+    """Return the error to end the setup with, after logging ex.
+
+    The errors whose text tells to see the log are logged as errors, once for
+    each port until it is opened. The others are logged for debugging.
+    """
+    name = connection_name(config)
+    logged = error in _LOGGED_ERRORS
+    log_as_error = logged and _last_logged.get(name) is not error
+    if logged:
+        _last_logged[name] = error
+    log_connection_error(ex, config, error, _LOGGER, explained=not log_as_error)
+    kind = ConfigEntryError if _is_permanent(ex, config, error) else ConfigEntryNotReady
+    # The message is the reason in the log, and on the card when the text is not
+    # loaded. Without the text of ex, which can have secrets.
+    return kind(
+        f"Could not open HAN-port {name} ({error})",
+        translation_domain=DOMAIN,
+        translation_key=error.value,
+        translation_placeholders={"port": name},
+    )
+
+
+class _ConnectionManager(meter_connection.ConnectionManager):
+    """A connection manager that begins with the connection the setup opened.
+
+    close() hands a first connection that is not read to the library as its
+    own, which is not in the API of amshan 2.4.0: the tests that the connection
+    not yet read is closed, and waited for, tell if another version does not.
+    """
+
+    def __init__(
+        self,
+        first: meter_connection.MeterTransportProtocol,
+        connect: meter_connection.AsyncConnectionFactory,
+    ) -> None:
+        self._unused_first: meter_connection.MeterTransportProtocol | None = first
+        self._connect = connect
+        super().__init__(self._first_or_new)
+
+    async def _first_or_new(self) -> meter_connection.MeterTransportProtocol:
+        if (first := self._unused_first) is not None:
+            self._unused_first = None
+            return first
+        return await self._connect()
+
+    @override
+    def close(self) -> None:
+        """Close as the library does, also the first connection if it is not read.
+
+        The library then closes it as its own, so that wait_closed() waits until
+        the port is let go.
+        """
+        if (first := self._unused_first) is not None:
+            self._unused_first = None
+            self._connection = first
+        super().close()
+
+
+async def async_setup_meter_connection(
+    config: Mapping[str, Any],
+    measure_queue: asyncio.Queue[han_type.MeterMessageBase],
+    on_connected: Callable[[asyncio.BaseTransport], None],
+    counts: ReadingCounts,
+) -> meter_connection.ConnectionManager:
+    """Open the connection to the meter, and return a manager that goes on with it.
+
+    on_connected gets the transport of each new connection. Raises
+    ConfigEntryNotReady when the connection cannot be opened now, and
+    ConfigEntryError when it cannot be opened until the entry is changed. Data is
+    not waited for.
+    """
+
+    async def open_connection() -> meter_connection.MeterTransportProtocol:
+        connection_factory = get_connection_factory(
+            config, measure_queue, counts.new_reader()
+        )
+        try:
+            return await connection_factory()
+        except Exception:
+            counts.connection_failed()
+            raise
+
+    def take(
+        connection: meter_connection.MeterTransportProtocol,
+    ) -> meter_connection.MeterTransportProtocol:
+        transport, _ = connection
+        try:
+            counts.connected()
+            on_connected(transport)
+        except BaseException:
+            # Not left open without an owner, holding the port
+            transport.close()
+            raise
+        return connection
+
+    async def connect() -> meter_connection.MeterTransportProtocol:
+        return take(await open_connection())
+
+    try:
+        opened = await async_open(open_connection, config)
+    except OpenError as failed:
+        raise _setup_error(failed.cause, config, failed.error) from None
+    _last_logged.pop(connection_name(config), None)
+
+    # Not among the errors of the connection: an error here is not of the port
+    return _ConnectionManager(take(opened), connect)

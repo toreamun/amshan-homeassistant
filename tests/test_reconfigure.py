@@ -612,7 +612,7 @@ async def test_entry_is_loaded_again_when_the_dialog_is_closed(
             return mock_meter_connection
 
         with patch(
-            "custom_components.amshan.setup_meter_connection", side_effect=connect
+            "custom_components.amshan.async_setup_meter_connection", side_effect=connect
         ):
             hass.config_entries.flow.async_abort(flow_id)
             await async_wait_for_reading(hass)
@@ -650,7 +650,7 @@ async def test_entry_waiting_to_retry_does_not_retry_while_the_meter_is_read(
     entry = _entry()
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.amshan.setup_meter_connection",
+        "custom_components.amshan.async_setup_meter_connection",
         side_effect=ConfigEntryNotReady("Gone"),
     ):
         await hass.config_entries.async_setup(entry.entry_id)
@@ -851,7 +851,7 @@ async def test_new_connection_is_kept_when_the_entry_is_not_ready(
     """The entry tries again with the new connection when loading it fails."""
     entry = await _async_set_up(hass, _entry())
     with patch(
-        "custom_components.amshan.setup_meter_connection",
+        "custom_components.amshan.async_setup_meter_connection",
         side_effect=ConfigEntryNotReady("Busy"),
     ):
         _assert_reconfigured(await _async_reconfigure(hass, entry, NEW_ADDRESS))

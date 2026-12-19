@@ -140,15 +140,17 @@ async def test_counts_go_on_after_a_new_connection(
 async def test_connection_that_fails_is_counted(
     hass: HomeAssistant, server: FakeServer
 ) -> None:
-    """A server that cannot be reached is told apart from one that is silent."""
+    """A server that cannot be reached again is told apart from one that is silent."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
     server.refuse = True
 
-    entry = await async_setup_tcp_entry(hass)
+    await server.async_lose(hass)
     await _async_let_tasks_run(hass)
 
     reading = await _async_reading(hass, entry)
     assert reading["connected"] is False
-    assert (reading["connections"], reading["failed_connections"]) == (0, 1)
+    assert (reading["connections"], reading["failed_connections"]) == (1, 1)
     assert reading["last_data"] is reading["last_used"] is None
 
 

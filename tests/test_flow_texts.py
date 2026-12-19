@@ -13,7 +13,7 @@ from pytest_homeassistant.typing import MqttMockHAClient
 
 from custom_components.amshan import config_flow
 from custom_components.amshan.config_flow import input_errors
-from custom_components.amshan.connecting import connection_name
+from custom_components.amshan.connecting import CONNECT_TIMEOUT, connection_name
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -457,7 +457,7 @@ def test_error_texts_tell_what_to_do(language: str) -> None:
 
     assert "HAN" in errors["timeout_read_messages"]
     assert "MQTT" in errors["timeout_read_messages"]
-    assert f"{config_flow.MAX_CONNECT_WAIT_TIME:g}" in errors["timeout_connect"]
+    assert f"{CONNECT_TIMEOUT:g}" in errors["timeout_connect"]
     # The name is checked by the schema: this error is a name that is not found
     assert "DNS" not in errors["host_check"]
     mqtt = translations(language)["config"]["step"]["hass_mqtt_connection"]

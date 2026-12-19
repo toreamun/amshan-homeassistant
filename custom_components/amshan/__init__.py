@@ -3,6 +3,8 @@
 How a message gets from the meter to the sensors:
 
 - metercon: the connection to the meter over a serial port or the network.
+- connecting: opens that connection when an entry is set up, and tells why it
+  could not be opened, also to the config flow.
 - meter_mqtt: the messages that come on MQTT. A Tibber Pulse packs several in one,
   which tibber_pulse unpacks.
 - AmsHanIntegration, here: the connection of one config entry, and the queue the
@@ -62,6 +64,7 @@ from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import async_get_platforms
 
+from .connecting import async_setup_meter_connection
 from .const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -76,7 +79,7 @@ from .const import (
 )
 from .meter_info import stored_meter_info
 from .meter_mqtt import async_setup_meter_mqtt_subscriptions
-from .metercon import is_network_connection, redact_serial_port, setup_meter_connection
+from .metercon import is_network_connection, redact_serial_port
 from .reading_counts import ReadingCounts
 
 if TYPE_CHECKING:
@@ -174,7 +177,7 @@ class AmsHanIntegration:
             )
         else:
             connection_config = config_data[CONF_CONNECTION_CONFIG]
-            manager = setup_meter_connection(
+            manager = await async_setup_meter_connection(
                 connection_config, self.measure_queue, self._connected, self.counts
             )
             self._connection_manager = manager
@@ -183,7 +186,9 @@ class AmsHanIntegration:
 
             # Home Assistant cancels the task when the entry is unloaded and when
             # Home Assistant stops, and connect_loop closes the connection when
-            # cancelled
+            # cancelled. A task cancelled before it starts does not run it: on
+            # unload, the manager closes the connection; on stop, the process
+            # ends.
             config_entry.async_create_background_task(
                 hass,
                 manager.connect_loop(),
