@@ -540,9 +540,6 @@ async def test_hourly_value_stored_that_cannot_be_shown_is_not_used(
     assert hass.states.get(entity_id).state == "unknown"
 
 
-@pytest.mark.xfail(
-    reason="A stored register that cannot be a meter reading is restored", strict=True
-)
 @pytest.mark.parametrize(
     "native_value",
     [
@@ -585,9 +582,6 @@ async def test_hourly_value_stored_that_cannot_be_a_reading_is_not_used(
     assert hass.states.get(entity_id).state == "unknown"
 
 
-@pytest.mark.xfail(
-    reason="A stored register that cannot be a meter reading is restored", strict=True
-)
 @pytest.mark.parametrize("stored_state", ["-1500.25", "nan", "inf"])
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_state_from_an_older_version_that_cannot_be_a_reading_is_not_used(
