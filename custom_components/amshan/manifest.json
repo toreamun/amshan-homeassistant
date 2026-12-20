@@ -14,7 +14,8 @@
   "connectivity": [
     "serial",
     "network",
-    "mqtt"
+    "mqtt",
+    "esphome"
   ],
   "dependencies": [
     "usb"

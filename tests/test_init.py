@@ -509,7 +509,7 @@ def test_manifest_categories_and_connectivity_are_known() -> None:
 
     assert manifest.get("categories") == ["energy.meters_monitoring"]
     assert set(manifest["categories"]) <= categories
-    assert manifest.get("connectivity") == ["serial", "network", "mqtt"]
+    assert manifest.get("connectivity") == ["serial", "network", "mqtt", "esphome"]
     assert set(manifest["connectivity"]) <= connectivity
 
 
