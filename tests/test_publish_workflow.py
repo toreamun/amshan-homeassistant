@@ -54,12 +54,13 @@ def _run_check(
         pytest.param("2026.12.5", "2026.12.5", "false", id="release"),
         pytest.param("2026.12.5b0", "2026.12.5b0", "true", id="beta"),
         pytest.param("2026.12.5rc1", "2026.12.5rc1", "true", id="release-candidate"),
+        pytest.param("2026.12.5RC1", "2026.12.5RC1", "true", id="upper-case"),
     ],
 )
 def test_release_that_matches_the_manifest_passes(
     tmp_path: Path, version: str, tag: str, prerelease: str
 ) -> None:
-    """A tag equal to the version, marked as a pre-release only for a beta, passes."""
+    """A tag equal to the version, a pre-release only with a letter, passes."""
     result = _run_check(tmp_path, {"version": version}, tag, prerelease)
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -118,4 +119,9 @@ def test_check_stops_the_upload() -> None:
     names = [step.get("name") for step in _steps()]
 
     assert names.index(CHECK) < names.index("Upload zip to release")
-    assert not {"if", "continue-on-error"} & _check().keys()
+    # A step that runs whatever came before could upload the zip anyway
+    assert [
+        step.get("name")
+        for step in _steps()
+        if {"if", "continue-on-error"} & step.keys()
+    ] == []
