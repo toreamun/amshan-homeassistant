@@ -328,10 +328,10 @@
       "message": "Unexpected error when connecting to {port}. See the log for details"
     },
     "config_version_too_old": {
-      "message": "The configuration entry has config version {version}, created before release 2022.2 of the integration, and can no longer be migrated. Remove the integration and add it again"
+      "message": "The configuration entry has config version {version}, created before release 2022.2 of the integration, and can no longer be migrated. Delete the entry, and add the meter again"
     },
     "mqtt_no_topic": {
-      "message": "The entry has no MQTT topic. Remove it and set it up again"
+      "message": "The entry has no MQTT topic. Delete the entry, and add the meter again"
     },
     "mqtt_not_available": {
       "message": "MQTT is not available. Check that the MQTT integration is set up and enabled. Home Assistant tries again"

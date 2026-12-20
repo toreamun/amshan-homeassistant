@@ -41,6 +41,7 @@ from . import (
     KAIFA_SHORT,
     SERIAL_CONFIG,
     assert_no_errors,
+    assert_translated_reason,
     async_receive,
     async_setup_mqtt_entry,
     async_setup_tcp_entry,
@@ -89,10 +90,11 @@ async def test_old_entry_is_not_migrated(
     advice = (
         f"The configuration entry has config version {version}, created before "
         "release 2022.2 of the integration, and can no longer be migrated. "
-        "Remove the integration and add it again"
+        "Delete the entry, and add the meter again"
     )
-    # Shown on the integration card, and logged by Home Assistant
+    # Logged by Home Assistant, and shown translated on the integration card
     assert entry.reason == advice
+    assert_translated_reason(entry, "config_version_too_old", {"version": str(version)})
     assert f"Error migrating entry Mock Title for {DOMAIN}: {advice}" in caplog.text
 
 
@@ -530,7 +532,8 @@ def mqtt_client_available() -> Generator[None]:
 
 
 MQTT_NOT_AVAILABLE = (
-    "MQTT is not available. Check that the MQTT integration is set up and enabled"
+    "MQTT is not available. Check that the MQTT integration is set up and "
+    "enabled. Home Assistant tries again"
 )
 
 
@@ -562,6 +565,7 @@ async def test_mqtt_entry_retries_when_mqtt_is_not_available(
     subscribe.assert_not_called()
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert entry.reason == MQTT_NOT_AVAILABLE
+    assert_translated_reason(entry, "mqtt_not_available")
 
 
 @pytest.mark.usefixtures("mqtt_client_available")
@@ -578,6 +582,7 @@ async def test_mqtt_entry_retries_when_subscribing_fails(hass: HomeAssistant) ->
     subscribe.assert_awaited_once()
     assert entry.state is ConfigEntryState.SETUP_RETRY
     assert entry.reason == MQTT_NOT_AVAILABLE
+    assert_translated_reason(entry, "mqtt_not_available")
 
 
 @pytest.mark.usefixtures("mqtt_client_available")
@@ -620,6 +625,7 @@ async def test_mqtt_entry_without_topics_is_not_set_up(
 
     assert entry.state is ConfigEntryState.SETUP_ERROR
     assert "The entry has no MQTT topic" in caplog.text
+    assert_translated_reason(entry, "mqtt_no_topic")
 
     # Before, the empty topic was subscribed to
     assert not [

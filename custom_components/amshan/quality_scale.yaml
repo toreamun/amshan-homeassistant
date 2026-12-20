@@ -102,7 +102,12 @@ rules:
     comment: Each config entry is one meter, which is one device.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default: done
+  entity-disabled-by-default:
+    status: done
+    comment: >-
+      The meter information (meter ID, manufacturer, type and list version), the
+      reactive power of each phase, the live energy when it is not needed, and
+      values that a meter always sends as 0 are disabled by default.
   entity-translations: done
   exception-translations: done
   icon-translations: done

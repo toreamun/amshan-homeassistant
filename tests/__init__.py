@@ -252,3 +252,12 @@ def enable_meter_id_sensor(
         f"{manufacturer}-{KAIFA_METER_INFO['meter_id']}-meter_id",
         suggested_object_id=f"{manufacturer.lower()}_meter_id",
     )
+
+
+def assert_translated_reason(
+    entry: MockConfigEntry, key: str, placeholders: dict[str, str] | None = None
+) -> None:
+    """Assert that the card of the entry shows the reason in the user's language."""
+    assert entry.error_reason_translation_domain == DOMAIN
+    assert entry.error_reason_translation_key == key
+    assert entry.error_reason_translation_placeholders == placeholders
