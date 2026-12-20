@@ -837,3 +837,70 @@ async def test_new_entity_id_is_taken_in_place(
     assert_no_errors(caplog)
     assert hass.states.get(entity_id) is None
     assert hass.states.get(f"{entity_id}_new").state == "unavailable"
+
+
+METER_INFO_KEYS = (
+    "meter_id",
+    "meter_manufacturer",
+    "meter_manufacturer_id",
+    "meter_type",
+    "list_ver_id",
+)
+
+
+def _meter_info_entities(
+    entity_registry: er.EntityRegistry, entry_id: str
+) -> list[er.RegistryEntry]:
+    return [
+        entity
+        for entity in er.async_entries_for_config_entry(entity_registry, entry_id)
+        if entity.unique_id.rsplit("-", 1)[-1] in METER_INFO_KEYS
+    ]
+
+
+@pytest.mark.xfail(
+    reason="The sensors of the meter information are enabled", strict=True
+)
+async def test_meter_information_sensors_are_disabled_by_default(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The meter ID, manufacturer, type and list version are added disabled.
+
+    The device card shows the meter already.
+    """
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    entities = _meter_info_entities(entity_registry, tcp_entry.entry_id)
+    assert {entity.unique_id.rsplit("-", 1)[-1] for entity in entities} == {
+        "meter_id",
+        "meter_manufacturer",
+        "meter_type",
+        "list_ver_id",
+    }
+    for entity in entities:
+        assert entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION, entity
+        assert hass.states.get(entity.entity_id) is None, entity
+
+
+async def test_meter_information_sensor_enabled_before_is_kept(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """A sensor of the meter information that a user has stays enabled."""
+    entity = entity_registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"Kaifa-{KAMSTRUP_METER_ID}-meter_id",
+        config_entry=tcp_entry,
+        suggested_object_id="kaifa_meter_id",
+    )
+
+    await async_receive(hass, tcp_entry, KAIFA_LONG)
+
+    registered = entity_registry.async_get(entity.entity_id)
+    assert registered is not None
+    assert registered.disabled_by is None
+    assert hass.states.get(entity.entity_id).state == KAMSTRUP_METER_ID
