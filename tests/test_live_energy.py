@@ -47,7 +47,13 @@ from homeassistant.helpers import dispatcher, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
 
-from . import AIDON_HOURLY, assert_no_errors, async_receive, async_setup_tcp_entry
+from . import (
+    AIDON_HOURLY,
+    AIDON_WITHOUT_REGISTER,
+    assert_no_errors,
+    async_receive,
+    async_setup_tcp_entry,
+)
 
 H = 1_765_368_000.0  # 2025-12-10 12:00 UTC, a whole hour
 START = datetime(2026, 12, 10, 12, 0, 10, tzinfo=UTC)  # The sensor tests start here
@@ -55,8 +61,6 @@ LIVE_IMPORT = "sensor.aidon_active_energy_import_estimated"
 LIVE_EXPORT = "sensor.aidon_active_energy_export_estimated"
 REGISTER_IMPORT = "sensor.aidon_active_power_import_total"
 REGISTER_EXPORT = "sensor.aidon_active_power_export_total"
-# The Aidon list of AIDON_HOURLY without the registers, like the Norwegian list 2
-AIDON_WITHOUT_REGISTER = "aidon_uten_teller.hex"
 LIVE_IMPORT_UNIQUE_ID = (
     "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-active_energy_import_estimated"
 )
