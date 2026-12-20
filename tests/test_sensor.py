@@ -531,6 +531,78 @@ async def test_hourly_value_stored_that_cannot_be_shown_is_not_used(
     assert hass.states.get(entity_id).state == "unknown"
 
 
+@pytest.mark.xfail(
+    reason="A stored register that cannot be a meter reading is restored", strict=True
+)
+@pytest.mark.parametrize(
+    "native_value",
+    [
+        pytest.param(-1500.25, id="negative"),
+        pytest.param(math.nan, id="nan"),
+        pytest.param(math.inf, id="inf"),
+        pytest.param("-1500.25", id="negative-text"),
+        pytest.param("not a number", id="text"),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_stored_that_cannot_be_a_reading_is_not_used(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    native_value: float | str,
+) -> None:
+    """A stored register that is negative or not a finite number is not restored.
+
+    An energy register counts up from 0, so the meter never sends such a value.
+    """
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = _register_kamstrup_entity(
+        entity_registry, "active_power_import_total", "kWh"
+    )
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State(entity_id, str(native_value), {"unit_of_measurement": "kWh"}),
+                {"native_value": native_value, "native_unit_of_measurement": "kWh"},
+            )
+        ],
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert hass.states.get(entity_id).state == "unknown"
+
+
+@pytest.mark.xfail(
+    reason="A stored register that cannot be a meter reading is restored", strict=True
+)
+@pytest.mark.parametrize("stored_state", ["-1500.25", "nan", "inf"])
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_state_from_an_older_version_that_cannot_be_a_reading_is_not_used(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    stored_state: str,
+) -> None:
+    """A state stored by an older version that cannot be a reading is not restored."""
+    freezer.move_to("2026-12-08 12:30:00+00:00")
+    entity_id = _register_kamstrup_entity(
+        entity_registry, "active_power_import_total", "kWh"
+    )
+    mock_restore_cache(
+        hass, [State(entity_id, stored_state, {"unit_of_measurement": "kWh"})]
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert hass.states.get(entity_id).state == "unknown"
+
+
 @pytest.mark.parametrize(
     ("shown_unit", "stored_state", "expected"),
     [
