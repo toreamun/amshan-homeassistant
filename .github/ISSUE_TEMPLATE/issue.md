@@ -10,7 +10,7 @@ Issues without a description, versions, or a debug log will be closed. -->
 
 ## Versions
 
-- Integration version (HACS, or `version` in `custom_components/amshan/manifest.json`):
+- Integration version (Settings → Marketplace → AMS HAN meter or AmsHan, or `version` in `custom_components/amshan/manifest.json`):
 - Home Assistant version (Settings → About):
 
 ## Meter and reader
