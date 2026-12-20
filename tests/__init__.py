@@ -27,6 +27,7 @@ from custom_components.amshan.const import (
     DOMAIN,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 # The languages of the translations
 LANGUAGES = ["en", "nb", "nn", "sv"]
@@ -236,3 +237,18 @@ def assert_no_errors(caplog: pytest.LogCaptureFixture) -> None:
     """Fail on logged errors, since the processing loop logs and swallows them."""
     errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
     assert not errors
+
+
+def enable_meter_id_sensor(
+    entity_registry: er.EntityRegistry, manufacturer: str
+) -> None:
+    """Register the meter ID sensor of the test meters enabled, as a user can.
+
+    The sensor is disabled by default, and the test meters have the same meter ID.
+    """
+    entity_registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{manufacturer}-{KAIFA_METER_INFO['meter_id']}-meter_id",
+        suggested_object_id=f"{manufacturer.lower()}_meter_id",
+    )

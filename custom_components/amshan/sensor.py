@@ -113,26 +113,31 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             key=obis_map.FIELD_METER_ID,
             translation_key=obis_map.FIELD_METER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER,
             translation_key=obis_map.FIELD_METER_MANUFACTURER,
             entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_MANUFACTURER_ID,
             translation_key=obis_map.FIELD_METER_MANUFACTURER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_METER_TYPE,
             translation_key=obis_map.FIELD_METER_TYPE,
             entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_OBIS_LIST_VER_ID,
             translation_key=obis_map.FIELD_OBIS_LIST_VER_ID,
             entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_IMPORT,

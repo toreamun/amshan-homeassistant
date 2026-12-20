@@ -53,6 +53,7 @@ from . import (
     async_receive,
     async_receive_message,
     async_setup_tcp_entry,
+    enable_meter_id_sensor,
 )
 from .frames import p1_readout
 from .p1 import P1_IDENT
@@ -401,8 +402,11 @@ async def test_hourly_value_restored_when_reported_this_hour(
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
-async def test_scale_factor_option(hass: HomeAssistant) -> None:
+async def test_scale_factor_option(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
     """The scale factor applies to power and current, not to voltage or ids."""
+    enable_meter_id_sensor(entity_registry, "Kaifa")
     entry = await async_setup_tcp_entry(hass, {CONF_OPTIONS_SCALE_FACTOR: 2.0})
 
     await async_receive(hass, entry, KAIFA_LONG)
@@ -416,13 +420,17 @@ async def test_scale_factor_option(hass: HomeAssistant) -> None:
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entries_do_not_update_each_others_sensors(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A frame to one entry does not update the sensors of another entry.
 
     The two fixtures have the same fake meter id, like two meters without a meter
     id, which both have none.
     """
+    enable_meter_id_sensor(entity_registry, "Kamstrup")
+    enable_meter_id_sensor(entity_registry, "Kaifa")
     kamstrup = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAMSTRUP")
     kaifa = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAIFA000")
     await async_receive(hass, kamstrup, KAMSTRUP_LONG)
@@ -858,9 +866,6 @@ def _meter_info_entities(
     ]
 
 
-@pytest.mark.xfail(
-    reason="The sensors of the meter information are enabled", strict=True
-)
 async def test_meter_information_sensors_are_disabled_by_default(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,

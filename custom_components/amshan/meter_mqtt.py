@@ -16,7 +16,7 @@ from homeassistant.exceptions import (
 )
 
 from . import tibber_pulse
-from .const import CONF_MQTT_TOPICS
+from .const import CONF_MQTT_TOPICS, DOMAIN
 
 if TYPE_CHECKING:
     import asyncio
@@ -76,7 +76,9 @@ async def async_setup_meter_mqtt_subscriptions(
     if not topics:
         # Not set up without a topic, which would never get data
         msg = "The entry has no MQTT topic. Remove it and set it up again"
-        raise ConfigEntryError(msg)
+        raise ConfigEntryError(
+            msg, translation_domain=DOMAIN, translation_key="mqtt_no_topic"
+        )
 
     # Let Home Assistant try again when MQTT is not set up or not enabled yet.
     # A fixed message, as MQTT's error texts are not loaded until it is set up.
@@ -84,7 +86,11 @@ async def async_setup_meter_mqtt_subscriptions(
         "MQTT is not available. Check that the MQTT integration is set up and enabled"
     )
     if not await mqtt.async_wait_for_mqtt_client(hass):
-        raise ConfigEntryNotReady(not_available)
+        raise ConfigEntryNotReady(
+            not_available,
+            translation_domain=DOMAIN,
+            translation_key="mqtt_not_available",
+        )
 
     _LOGGER.debug("Try to subscribe to %d MQTT topic(s): %s", len(topics), topics)
     unsubscribers: list[CALLBACK_TYPE] = []
@@ -101,7 +107,11 @@ async def async_setup_meter_mqtt_subscriptions(
     except BaseException as ex:
         _unsubscribe_all(unsubscribers)
         if isinstance(ex, HomeAssistantError):
-            raise ConfigEntryNotReady(not_available) from ex
+            raise ConfigEntryNotReady(
+                not_available,
+                translation_domain=DOMAIN,
+                translation_key="mqtt_not_available",
+            ) from ex
         raise
     _LOGGER.debug(
         "Successfully subscribed to %d MQTT topic(s): %s", len(topics), topics
