@@ -95,35 +95,19 @@
         'unique_id': 'Kamstrup-7359992890941742-current_l1',
       }),
       'sensor.kamstrup_list_ver_id': dict({
-        'attributes': dict({
-          'friendly_name': 'Kamstrup 6861111BN242101040 OBIS List version identifier',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'Kamstrup_V0001',
+        'disabled_by': 'integration',
         'unique_id': 'Kamstrup-7359992890941742-list_ver_id',
       }),
       'sensor.kamstrup_meter_id': dict({
-        'attributes': dict({
-          'friendly_name': 'Kamstrup 6861111BN242101040 Meter ID',
-        }),
-        'entity_category': 'diagnostic',
-        'state': '7359992890941742',
+        'disabled_by': 'integration',
         'unique_id': 'Kamstrup-7359992890941742-meter_id',
       }),
       'sensor.kamstrup_meter_manufacturer': dict({
-        'attributes': dict({
-          'friendly_name': 'Kamstrup 6861111BN242101040 Meter manufacturer',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'Kamstrup',
+        'disabled_by': 'integration',
         'unique_id': 'Kamstrup-7359992890941742-meter_manufacturer',
       }),
       'sensor.kamstrup_meter_type': dict({
-        'attributes': dict({
-          'friendly_name': 'Kamstrup 6861111BN242101040 Meter type',
-        }),
-        'entity_category': 'diagnostic',
-        'state': '6861111BN242101040',
+        'disabled_by': 'integration',
         'unique_id': 'Kamstrup-7359992890941742-meter_type',
       }),
       'sensor.kamstrup_reactive_power_export': dict({
@@ -346,11 +330,7 @@
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-current_l3",
       }),
       'sensor.aidon_meter_manufacturer': dict({
-        'attributes': dict({
-          'friendly_name': 'Aidon Meter manufacturer',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'Aidon',
+        'disabled_by': 'integration',
         'unique_id': "CEID-01JAMSHANTESTENTRY00000000-{'Aidon'}None-meter_manufacturer",
       }),
       'sensor.aidon_reactive_power_export': dict({
@@ -575,35 +555,19 @@
         'unique_id': 'Kaifa-7359992890941742-current_l3',
       }),
       'sensor.kaifa_list_ver_id': dict({
-        'attributes': dict({
-          'friendly_name': 'Kaifa MA304H3E OBIS List version identifier',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'KFM_001',
+        'disabled_by': 'integration',
         'unique_id': 'Kaifa-7359992890941742-list_ver_id',
       }),
       'sensor.kaifa_meter_id': dict({
-        'attributes': dict({
-          'friendly_name': 'Kaifa MA304H3E Meter ID',
-        }),
-        'entity_category': 'diagnostic',
-        'state': '7359992890941742',
+        'disabled_by': 'integration',
         'unique_id': 'Kaifa-7359992890941742-meter_id',
       }),
       'sensor.kaifa_meter_manufacturer': dict({
-        'attributes': dict({
-          'friendly_name': 'Kaifa MA304H3E Meter manufacturer',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'Kaifa',
+        'disabled_by': 'integration',
         'unique_id': 'Kaifa-7359992890941742-meter_manufacturer',
       }),
       'sensor.kaifa_meter_type': dict({
-        'attributes': dict({
-          'friendly_name': 'Kaifa MA304H3E Meter type',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'MA304H3E',
+        'disabled_by': 'integration',
         'unique_id': 'Kaifa-7359992890941742-meter_type',
       }),
       'sensor.kaifa_reactive_power_export': dict({
@@ -849,27 +813,15 @@
         'unique_id': 'None-4730303339303031-current_l3',
       }),
       'sensor.isk_meter_id': dict({
-        'attributes': dict({
-          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter ID',
-        }),
-        'entity_category': 'diagnostic',
-        'state': '4730303339303031',
+        'disabled_by': 'integration',
         'unique_id': 'None-4730303339303031-meter_id',
       }),
       'sensor.isk_meter_manufacturer_id': dict({
-        'attributes': dict({
-          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter manufacturer ID',
-        }),
-        'entity_category': 'diagnostic',
-        'state': 'ISK',
+        'disabled_by': 'integration',
         'unique_id': 'None-4730303339303031-meter_manufacturer_id',
       }),
       'sensor.isk_meter_type': dict({
-        'attributes': dict({
-          'friendly_name': 'ISK 4530303533303037353137303531353139 Meter type',
-        }),
-        'entity_category': 'diagnostic',
-        'state': '4530303533303037353137303531353139',
+        'disabled_by': 'integration',
         'unique_id': 'None-4730303339303031-meter_type',
       }),
       'sensor.isk_reactive_power_export': dict({

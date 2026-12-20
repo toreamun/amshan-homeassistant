@@ -326,6 +326,15 @@
     },
     "unknown": {
       "message": "Uventa feil ved tilkopling til {port}. Sjå loggen for meir informasjon"
+    },
+    "config_version_too_old": {
+      "message": "Oppføringa har konfigurasjonsversjon {version}, laga før versjon 2022.2 av integrasjonen, og kan ikkje lenger oppgraderast. Fjern integrasjonen og legg han til på nytt"
+    },
+    "mqtt_no_topic": {
+      "message": "Oppføringa har ikkje noko MQTT-emne. Fjern ho og set ho opp på nytt"
+    },
+    "mqtt_not_available": {
+      "message": "MQTT er ikkje tilgjengeleg. Sjekk at MQTT-integrasjonen er sett opp og aktivert. Home Assistant prøver igjen"
     }
   }
 }

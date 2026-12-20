@@ -102,16 +102,9 @@ rules:
     comment: Each config entry is one meter, which is one device.
   entity-category: done
   entity-device-class: done
-  entity-disabled-by-default:
-    status: todo
-    comment: >-
-      The reactive power of each phase is disabled by default, the live energy
-      when it is not needed, and values that a meter always sends as 0. The
-      diagnostic sensors are enabled.
+  entity-disabled-by-default: done
   entity-translations: done
-  exception-translations:
-    status: todo
-    comment: The setup errors are not translated.
+  exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
   repair-issues:

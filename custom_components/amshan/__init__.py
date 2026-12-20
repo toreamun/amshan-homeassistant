@@ -329,7 +329,12 @@ async def async_migrate_entry(
         "created before release 2022.2 of the integration, and can no longer be "
         "migrated. Remove the integration and add it again"
     )
-    raise ConfigEntryError(message)
+    raise ConfigEntryError(
+        message,
+        translation_domain=DOMAIN,
+        translation_key="config_version_too_old",
+        translation_placeholders={"version": str(config_entry.version)},
+    )
 
 
 async def async_unload_entry(

@@ -42,6 +42,7 @@ from . import (
     async_receive,
     async_setup_mqtt_entry,
     async_setup_tcp_entry,
+    enable_meter_id_sensor,
 )
 
 AIDON_ENERGY = "sensor.aidon_active_power_import_total"
@@ -96,6 +97,7 @@ async def test_sensors_unavailable_without_data(
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entry_without_data_leaves_other_entries_available(
     hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -104,6 +106,8 @@ async def test_entry_without_data_leaves_other_entries_available(
     The two fixtures have the same fake meter id, like two meters without a meter
     id, which both have none.
     """
+    enable_meter_id_sensor(entity_registry, "Kaifa")
+    enable_meter_id_sensor(entity_registry, "Kamstrup")
     kaifa = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAIFA000")
     kamstrup = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAMSTRUP")
     await async_receive(hass, kaifa, KAIFA_LONG)

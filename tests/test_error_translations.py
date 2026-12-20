@@ -14,10 +14,6 @@ from . import LANGUAGES, async_setup_mqtt_entry, tcp_data, translations
 
 ENTRY_ERRORS = ["config_version_too_old", "mqtt_no_topic", "mqtt_not_available"]
 
-pytestmark = pytest.mark.xfail(
-    reason="The errors of an entry are not translated", strict=True
-)
-
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_entry_too_old_to_migrate_has_a_translated_reason(
