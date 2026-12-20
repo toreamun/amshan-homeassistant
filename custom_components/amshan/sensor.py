@@ -683,7 +683,9 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         data = await self.async_get_last_sensor_data()
         if data is None:
             unit = last_state.attributes.get(ha_const.ATTR_UNIT_OF_MEASUREMENT)
-            return last_state.state if unit == self.native_unit_of_measurement else None
+            if unit != self.native_unit_of_measurement:
+                return None
+            return _register_reading(last_state.state)
         if data.native_unit_of_measurement != self.native_unit_of_measurement:
             _LOGGER.debug(
                 "Stored value of %s in %s, not %s, is not restored",
@@ -692,10 +694,7 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
                 self.native_unit_of_measurement,
             )
             return None
-        value = data.native_value
-        if isinstance(value, str | int | float) and not isinstance(value, bool):
-            return value
-        return None
+        return _register_reading(data.native_value)
 
     @property
     @override
@@ -733,6 +732,22 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         reported = self._restored_last_state.last_reported
         now = dt_util.utcnow()
         return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
+
+
+def _register_reading(value: object) -> str | int | float | None:
+    """Return a stored energy register as it was, if a meter can have sent it.
+
+    The hourly sensors are the energy registers, which count up without a sign.
+    A value that is negative, or not a finite number, would not be a reading, and
+    Home Assistant would not add a sensor of energy with it.
+    """
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return value if math.isfinite(number) and number >= 0 else None
 
 
 def _finite(value: object) -> float | None:
