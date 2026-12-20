@@ -20,19 +20,23 @@ jobs:
           persist-credentials: false
 
       # The release is published when this runs, so the check cannot stop it. A
-      # release that does not match the manifest fails here, and gets no zip file
+      # release that fails gets no zip file. Make it a draft, correct the tag or
+      # the pre-release mark, and publish it again, which runs this again
       - name: Check the release against the manifest
         env:
           TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          version=$(python3 -c 'import json; print(json.load(open("custom_components/amshan/manifest.json"))["version"])')
+          version=$(python3 -c 'import json; print(json.load(open("custom_components/amshan/manifest.json"))["version"])') || {
+            echo "::error::Cannot read the version in manifest.json"
+            exit 1
+          }
           if [ "$TAG" != "$version" ]; then
             echo "::error::The tag $TAG is not the version $version in manifest.json"
             exit 1
           fi
-          # Only a version with a letter, as 2026.12.5b0, is a pre-release
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then expected=false; else expected=true; fi
+          # A version with a letter, as 2026.12.5b0, is a pre-release
+          if [[ "$version" =~ [a-z] ]]; then expected=true; else expected=false; fi
           if [ "$PRERELEASE" != "$expected" ]; then
             echo "::error::Version $version must have pre-release $expected, the release has $PRERELEASE"
             exit 1
