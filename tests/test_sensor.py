@@ -466,11 +466,13 @@ def _register_kamstrup_entity(
 
 
 @pytest.mark.parametrize(
-    ("key", "native_unit", "shown_unit", "shown_value"),
+    ("key", "native_unit", "native_value", "shown_unit", "shown_value"),
     [
-        ("active_power_import_total", "kWh", "kWh", 1500.25),
-        ("active_power_import_total", "kWh", "Wh", 1500250),
-        ("reactive_power_import_total", "kvarh", "varh", 1500250),
+        ("active_power_import_total", "kWh", 1500.25, "kWh", 1500.25),
+        ("active_power_import_total", "kWh", 1500.25, "Wh", 1500250),
+        ("reactive_power_import_total", "kvarh", 1500.25, "varh", 1500250),
+        # A register without energy, as export without production
+        ("active_power_export_total", "kWh", 0, "kWh", 0),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -481,6 +483,7 @@ async def test_hourly_value_restored_in_the_shown_unit(
     caplog: pytest.LogCaptureFixture,
     key: str,
     native_unit: str,
+    native_value: float,
     shown_unit: str,
     shown_value: float,
 ) -> None:
@@ -492,7 +495,10 @@ async def test_hourly_value_restored_in_the_shown_unit(
         [
             (
                 State(entity_id, str(shown_value), {"unit_of_measurement": shown_unit}),
-                {"native_value": 1500.25, "native_unit_of_measurement": native_unit},
+                {
+                    "native_value": native_value,
+                    "native_unit_of_measurement": native_unit,
+                },
             )
         ],
     )
@@ -515,6 +521,12 @@ async def test_hourly_value_restored_in_the_shown_unit(
         {"native_value": 1500250, "native_unit_of_measurement": "Wh"},
         # Not a value a sensor can have
         {"native_value": True, "native_unit_of_measurement": "kWh"},
+        {"native_value": "not a number", "native_unit_of_measurement": "kWh"},
+        # An energy register counts up from 0, and is a finite number
+        {"native_value": -1500.25, "native_unit_of_measurement": "kWh"},
+        {"native_value": "-1500.25", "native_unit_of_measurement": "kWh"},
+        {"native_value": math.nan, "native_unit_of_measurement": "kWh"},
+        {"native_value": math.inf, "native_unit_of_measurement": "kWh"},
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -524,7 +536,7 @@ async def test_hourly_value_stored_that_cannot_be_shown_is_not_used(
     freezer: FrozenDateTimeFactory,
     stored: dict[str, Any],
 ) -> None:
-    """A stored value that is not a number in the native unit is not restored."""
+    """A stored value that cannot be a reading in the native unit is not restored."""
     freezer.move_to("2026-12-08 12:30:00+00:00")
     entity_id = _register_kamstrup_entity(
         entity_registry, "active_power_import_total", "kWh"
@@ -541,77 +553,16 @@ async def test_hourly_value_stored_that_cannot_be_shown_is_not_used(
 
 
 @pytest.mark.parametrize(
-    "native_value",
-    [
-        pytest.param(-1500.25, id="negative"),
-        pytest.param(math.nan, id="nan"),
-        pytest.param(math.inf, id="inf"),
-        pytest.param("-1500.25", id="negative-text"),
-        pytest.param("not a number", id="text"),
-    ],
-)
-@pytest.mark.usefixtures("mock_meter_connection")
-async def test_hourly_value_stored_that_cannot_be_a_reading_is_not_used(
-    hass: HomeAssistant,
-    entity_registry: er.EntityRegistry,
-    freezer: FrozenDateTimeFactory,
-    native_value: float | str,
-) -> None:
-    """A stored register that is negative or not a finite number is not restored.
-
-    An energy register counts up from 0, so the meter never sends such a value.
-    """
-    freezer.move_to("2026-12-08 12:30:00+00:00")
-    entity_id = _register_kamstrup_entity(
-        entity_registry, "active_power_import_total", "kWh"
-    )
-    mock_restore_cache_with_extra_data(
-        hass,
-        [
-            (
-                State(entity_id, str(native_value), {"unit_of_measurement": "kWh"}),
-                {"native_value": native_value, "native_unit_of_measurement": "kWh"},
-            )
-        ],
-    )
-    freezer.move_to("2026-12-08 12:40:00+00:00")
-    entry = await async_setup_tcp_entry(hass)
-
-    await async_receive(hass, entry, KAMSTRUP_LONG)
-
-    assert hass.states.get(entity_id).state == "unknown"
-
-
-@pytest.mark.parametrize("stored_state", ["-1500.25", "nan", "inf"])
-@pytest.mark.usefixtures("mock_meter_connection")
-async def test_hourly_state_from_an_older_version_that_cannot_be_a_reading_is_not_used(
-    hass: HomeAssistant,
-    entity_registry: er.EntityRegistry,
-    freezer: FrozenDateTimeFactory,
-    stored_state: str,
-) -> None:
-    """A state stored by an older version that cannot be a reading is not restored."""
-    freezer.move_to("2026-12-08 12:30:00+00:00")
-    entity_id = _register_kamstrup_entity(
-        entity_registry, "active_power_import_total", "kWh"
-    )
-    mock_restore_cache(
-        hass, [State(entity_id, stored_state, {"unit_of_measurement": "kWh"})]
-    )
-    freezer.move_to("2026-12-08 12:40:00+00:00")
-    entry = await async_setup_tcp_entry(hass)
-
-    await async_receive(hass, entry, KAMSTRUP_LONG)
-
-    assert hass.states.get(entity_id).state == "unknown"
-
-
-@pytest.mark.parametrize(
     ("shown_unit", "stored_state", "expected"),
     [
         ("kWh", "1500.25", "1500.25"),
+        ("kWh", "0", "0"),
         # The shown value cannot be read as the native value
         ("Wh", "1500250", "unknown"),
+        # Cannot be a reading of an energy register
+        ("kWh", "-1500.25", "unknown"),
+        ("kWh", "nan", "unknown"),
+        ("kWh", "inf", "unknown"),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -624,9 +575,10 @@ async def test_hourly_value_stored_by_an_older_version(
     stored_state: str,
     expected: str,
 ) -> None:
-    """A state stored without the native value is used only in the native unit.
+    """A state stored without the native value is used if it can be a reading.
 
-    Versions before stored only the state, which is in the unit users chose.
+    Versions before stored only the state, which is in the unit users chose, so it
+    is used only in the native unit.
     """
     freezer.move_to("2026-12-08 12:30:00+00:00")
     entity_id = _register_kamstrup_entity(
