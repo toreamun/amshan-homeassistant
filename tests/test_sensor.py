@@ -482,6 +482,8 @@ async def test_hourly_register_that_stands_still_is_restored_after_restart(
     entry = await _receive_the_same_register_two_hours(hass, freezer)
     freezer.move_to("2026-12-08 12:15:00+00:00")
     stored = _stored(hass, AIDON_REACTIVE_IMPORT)
+    # What Home Assistant stores says the value came in the hour before
+    assert stored["state"]["last_reported"] == "2026-12-08T11:00:12+00:00"
     assert await hass.config_entries.async_unload(entry.entry_id)
     mock_restore_cache_with_extra_data(
         hass, [(State.from_dict(stored["state"]), stored["extra_data"])]
@@ -519,6 +521,13 @@ async def test_hourly_register_that_stands_still_is_restored_after_restart(
             "unknown",
             False,
             id="stored time of this hour the day before",
+        ),
+        pytest.param(
+            "2026-12-09 12:00:12+00:00",
+            "2026-12-08 12:00:12+00:00",
+            "unknown",
+            False,
+            id="stored time of this hour the day after",
         ),
         pytest.param(
             "2026-12-08 12:00:12+00:00",
