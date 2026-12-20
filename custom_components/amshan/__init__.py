@@ -323,11 +323,11 @@ async def async_migrate_entry(
     if config_entry.version >= CONFIG_VERSION:
         # Only the minor version differs, which needs no migration
         return
-    # Home Assistant logs the message and shows it on the integration card
+    # Home Assistant logs the message, and the card shows the translated text
     message = (
         f"The configuration entry has config version {config_entry.version}, "
         "created before release 2022.2 of the integration, and can no longer be "
-        "migrated. Remove the integration and add it again"
+        "migrated. Delete the entry, and add the meter again"
     )
     raise ConfigEntryError(
         message,

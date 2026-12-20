@@ -75,7 +75,7 @@ async def async_setup_meter_mqtt_subscriptions(
     topics = mqtt_topics(config[CONF_MQTT_TOPICS])
     if not topics:
         # Not set up without a topic, which would never get data
-        msg = "The entry has no MQTT topic. Remove it and set it up again"
+        msg = "The entry has no MQTT topic. Delete the entry, and add the meter again"
         raise ConfigEntryError(
             msg, translation_domain=DOMAIN, translation_key="mqtt_no_topic"
         )
@@ -83,7 +83,8 @@ async def async_setup_meter_mqtt_subscriptions(
     # Let Home Assistant try again when MQTT is not set up or not enabled yet.
     # A fixed message, as MQTT's error texts are not loaded until it is set up.
     not_available = (
-        "MQTT is not available. Check that the MQTT integration is set up and enabled"
+        "MQTT is not available. Check that the MQTT integration is set up and "
+        "enabled. Home Assistant tries again"
     )
     if not await mqtt.async_wait_for_mqtt_client(hass):
         raise ConfigEntryNotReady(

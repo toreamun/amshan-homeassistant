@@ -12,7 +12,7 @@ import math
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
-from han import dlde
+from han import dlde, obis_map
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
@@ -47,6 +47,7 @@ from . import (
     AIDON_REACTIVE_IMPORT_STATE,
     AIDON_REACTIVE_IMPORT_UNIQUE_ID,
     KAIFA_LONG,
+    KAIFA_METER_INFO,
     KAIFA_SHORT,
     KAMSTRUP_LONG,
     assert_no_errors,
@@ -847,43 +848,44 @@ async def test_new_entity_id_is_taken_in_place(
     assert hass.states.get(f"{entity_id}_new").state == "unavailable"
 
 
-METER_INFO_KEYS = (
-    "meter_id",
-    "meter_manufacturer",
-    "meter_manufacturer_id",
-    "meter_type",
-    "list_ver_id",
-)
+# The meter information, which the device card and the diagnostics show
+METER_INFO_KEYS = {
+    obis_map.FIELD_METER_ID,
+    obis_map.FIELD_METER_MANUFACTURER,
+    obis_map.FIELD_METER_MANUFACTURER_ID,
+    obis_map.FIELD_METER_TYPE,
+    obis_map.FIELD_OBIS_LIST_VER_ID,
+}
 
 
-def _meter_info_entities(
-    entity_registry: er.EntityRegistry, entry_id: str
-) -> list[er.RegistryEntry]:
-    return [
-        entity
-        for entity in er.async_entries_for_config_entry(entity_registry, entry_id)
-        if entity.unique_id.rsplit("-", 1)[-1] in METER_INFO_KEYS
+def test_meter_information_sensors_are_disabled_by_default() -> None:
+    """Each sensor of the meter information is added disabled."""
+    enabled = [
+        key
+        for key in METER_INFO_KEYS
+        if SENSOR_TYPES[key].entity_registry_enabled_default
     ]
 
+    assert enabled == []
 
-async def test_meter_information_sensors_are_disabled_by_default(
+
+async def test_meter_information_sensors_from_a_meter_are_disabled(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
     entity_registry: er.EntityRegistry,
 ) -> None:
-    """The meter ID, manufacturer, type and list version are added disabled.
-
-    The device card shows the meter already.
-    """
+    """The sensors of the meter information that a meter sends have no state."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
-    entities = _meter_info_entities(entity_registry, tcp_entry.entry_id)
-    assert {entity.unique_id.rsplit("-", 1)[-1] for entity in entities} == {
-        "meter_id",
-        "meter_manufacturer",
-        "meter_type",
-        "list_ver_id",
-    }
+    entities = [
+        entity
+        for entity in er.async_entries_for_config_entry(
+            entity_registry, tcp_entry.entry_id
+        )
+        if entity.unique_id.rsplit("-", 1)[-1] in METER_INFO_KEYS
+    ]
+    # The Kaifa list has no manufacturer ID
+    assert len(entities) == len(METER_INFO_KEYS) - 1
     for entity in entities:
         assert entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION, entity
         assert hass.states.get(entity.entity_id) is None, entity
@@ -894,18 +896,17 @@ async def test_meter_information_sensor_enabled_before_is_kept(
     tcp_entry: MockConfigEntry,
     entity_registry: er.EntityRegistry,
 ) -> None:
-    """A sensor of the meter information that a user has stays enabled."""
-    entity = entity_registry.async_get_or_create(
-        "sensor",
-        DOMAIN,
-        f"Kaifa-{KAMSTRUP_METER_ID}-meter_id",
-        config_entry=tcp_entry,
-        suggested_object_id="kaifa_meter_id",
-    )
+    """A meter information sensor in the registry already, enabled, stays enabled.
+
+    As one from an earlier version, where these sensors were enabled.
+    """
+    enable_meter_id_sensor(entity_registry, "Kaifa")
 
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
-    registered = entity_registry.async_get(entity.entity_id)
+    registered = entity_registry.async_get("sensor.kaifa_meter_id")
     assert registered is not None
     assert registered.disabled_by is None
-    assert hass.states.get(entity.entity_id).state == KAMSTRUP_METER_ID
+    assert (
+        hass.states.get("sensor.kaifa_meter_id").state == KAIFA_METER_INFO["meter_id"]
+    )

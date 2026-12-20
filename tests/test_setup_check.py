@@ -12,6 +12,7 @@ from datetime import timedelta
 import errno
 import logging
 import os
+import re
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -643,16 +644,38 @@ async def test_closing_waits_for_the_connection_not_yet_read(
     await asyncio.wait_for(waiting, 1)
 
 
+# The errors of an entry that are not from the connection, with the placeholders
+# the code gives
+ENTRY_ERRORS = {
+    "config_version_too_old": {"version"},
+    "mqtt_no_topic": set(),
+    "mqtt_not_available": set(),
+}
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_setup_errors_are_translated(language: str) -> None:
-    """Each reason a setup can end with has a text in each language."""
+    """Each reason a setup or migration can end with has a text in each language."""
     exceptions = translations(language).get("exceptions", {})
 
     missing = [
-        error for error in ConnectError if not exceptions.get(error, {}).get("message")
+        error
+        for error in [*ConnectError, *ENTRY_ERRORS]
+        if not exceptions.get(error, {}).get("message")
     ]
 
     assert missing == []
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_entry_error_texts_have_the_placeholders_the_code_gives(language: str) -> None:
+    """A text uses only the placeholders the error has, and all of them."""
+    exceptions = translations(language)["exceptions"]
+
+    assert {
+        error: set(re.findall(r"{(\w+)}", exceptions[error]["message"]))
+        for error in ENTRY_ERRORS
+    } == ENTRY_ERRORS
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
