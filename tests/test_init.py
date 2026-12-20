@@ -489,6 +489,13 @@ def test_manifest_integration_type_is_device() -> None:
     assert _manifest()["integration_type"] == "device"
 
 
+def test_marketplace_shows_the_name_of_the_integration() -> None:
+    """The Marketplace shows the integration by the name it has in Home Assistant."""
+    hacs = json.loads((COMPONENT.parents[1] / "hacs.json").read_text(encoding="utf-8"))
+
+    assert hacs["name"] == _manifest()["name"]
+
+
 def test_manifest_categories_and_connectivity_are_known() -> None:
     """The manifest uses categories and connectivity Home Assistant knows."""
     manifest = _manifest()
