@@ -36,7 +36,7 @@ jobs:
             exit 1
           fi
           # A version with a letter, as 2026.12.5b0, is a pre-release
-          if [[ "$version" =~ [a-z] ]]; then expected=true; else expected=false; fi
+          if [[ "$version" =~ [A-Za-z] ]]; then expected=true; else expected=false; fi
           if [ "$PRERELEASE" != "$expected" ]; then
             echo "::error::Version $version must have pre-release $expected, the release has $PRERELEASE"
             exit 1
