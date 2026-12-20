@@ -811,9 +811,11 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
 
 
 def _is_current_hour(reported: dt.datetime) -> bool:
-    """Return whether a time is in the hour that is now."""
+    """Return whether a time is in the hour that is now, and not after now."""
     now = dt_util.utcnow()
-    return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
+    return now.hour == reported.hour and dt.timedelta(
+        0
+    ) <= now - reported < dt.timedelta(hours=1)
 
 
 def _register_reading(value: object) -> str | int | float | None:
