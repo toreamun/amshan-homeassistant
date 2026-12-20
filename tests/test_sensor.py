@@ -497,29 +497,57 @@ async def test_hourly_register_that_stands_still_is_restored_after_restart(
 
 
 @pytest.mark.parametrize(
-    ("reported", "last_reported", "expected"),
+    ("reported", "last_reported", "expected", "uses_last_reported"),
     [
         pytest.param(
             "2026-12-08 11:00:12+00:00",
             "2026-12-08 12:00:12+00:00",
             "unknown",
+            False,
             id="stored time of the previous hour",
+        ),
+        pytest.param(
+            "2026-12-08 11:50:00+00:00",
+            "2026-12-08 12:00:12+00:00",
+            "unknown",
+            False,
+            id="stored time of the previous hour, less than an hour ago",
+        ),
+        pytest.param(
+            "2026-12-07 12:00:12+00:00",
+            "2026-12-08 12:00:12+00:00",
+            "unknown",
+            False,
+            id="stored time of this hour the day before",
         ),
         pytest.param(
             "2026-12-08 12:00:12+00:00",
             "2026-12-08 11:00:12+00:00",
             "1500.25",
+            False,
             id="stored time of this hour",
         ),
         # Stored by an older version, or no time that can be read
         pytest.param(
-            None, "2026-12-08 12:00:12+00:00", "1500.25", id="none, reported now"
+            None,
+            "2026-12-08 12:00:12+00:00",
+            "1500.25",
+            True,
+            id="none, reported now",
         ),
         pytest.param(
-            None, "2026-12-08 11:00:12+00:00", "unknown", id="none, reported before"
+            None,
+            "2026-12-08 11:00:12+00:00",
+            "unknown",
+            True,
+            id="none, reported before",
         ),
         pytest.param(
-            1e20, "2026-12-08 12:00:12+00:00", "1500.25", id="no time, reported now"
+            1e20,
+            "2026-12-08 12:00:12+00:00",
+            "1500.25",
+            True,
+            id="no time, reported now",
         ),
     ],
 )
@@ -531,6 +559,7 @@ async def test_hourly_value_restored_from_the_stored_time_it_came(
     reported: str | float | None,
     last_reported: str,
     expected: str,
+    uses_last_reported: bool,  # noqa: FBT001
 ) -> None:
     """The stored time the value came decides, and last_reported if there is none."""
     caplog.set_level(logging.DEBUG, logger="custom_components.amshan")
@@ -562,9 +591,7 @@ async def test_hourly_value_restored_from_the_stored_time_it_came(
 
     assert_no_errors(caplog)
     assert hass.states.get(KAMSTRUP_IMPORT).state == expected
-    assert ("No stored time of the value" in caplog.text) == (
-        not isinstance(reported, float) or reported > 1e10
-    )
+    assert ("No stored time of the value" in caplog.text) == uses_last_reported
 
 
 _MISSING = object()
@@ -580,6 +607,7 @@ _MISSING = object()
         pytest.param(math.nan, id="nan"),
         pytest.param(math.inf, id="inf"),
         pytest.param(1e20, id="beyond the times that can be"),
+        pytest.param(-1e20, id="before the times that can be"),
     ],
 )
 def test_hourly_stored_time_that_cannot_be_read(reported: object) -> None:
@@ -732,6 +760,45 @@ async def test_hourly_sensor_made_with_its_value_notes_the_time(
     assert entity.extra_restore_state_data.reported == _time(
         "2026-12-08 10:00:12+00:00"
     )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        pytest.param([], id="empty list"),
+        pytest.param([1], id="list"),
+        pytest.param("x", id="text"),
+    ],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_restored_from_the_state_when_extra_data_is_no_dict(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+    extra: object,
+) -> None:
+    """Stored extra data that is no dict is not read, and the state is used."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State(
+                    KAMSTRUP_IMPORT,
+                    "1500.25",
+                    {"unit_of_measurement": "kWh"},
+                    last_reported=_time("2026-12-08 12:00:12+00:00"),
+                ),
+                extra,
+            )
+        ],
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert_no_errors(caplog)
+    assert hass.states.get(KAMSTRUP_IMPORT).state == "1500.25"
 
 
 @pytest.mark.usefixtures("mock_meter_connection")

@@ -729,7 +729,11 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         extra = await self.async_get_last_extra_data()
         if extra is None:
             return None
-        return HourlyExtraStoredData.from_dict(extra.as_dict())
+        restored: object = extra.as_dict()
+        # Home Assistant stores a dict, but reads whatever JSON the file has
+        if not isinstance(restored, dict):
+            return None
+        return HourlyExtraStoredData.from_dict(restored)
 
     @callback
     @override
