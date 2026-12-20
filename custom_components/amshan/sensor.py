@@ -678,15 +678,16 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     ) -> str | int | float | None:
         """Return the stored native value, or the state if in the native unit.
 
-        The state is in the unit users chose. Versions before stored only the state.
+        Only a value that can be a reading is returned. The state is in the unit
+        users chose. Versions before stored only the state.
         """
         data = await self.async_get_last_sensor_data()
         if data is None:
             unit = last_state.attributes.get(ha_const.ATTR_UNIT_OF_MEASUREMENT)
             if unit != self.native_unit_of_measurement:
                 return None
-            return _register_reading(last_state.state)
-        if data.native_unit_of_measurement != self.native_unit_of_measurement:
+            stored: object = last_state.state
+        elif data.native_unit_of_measurement != self.native_unit_of_measurement:
             _LOGGER.debug(
                 "Stored value of %s in %s, not %s, is not restored",
                 self.entity_id,
@@ -694,7 +695,16 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
                 self.native_unit_of_measurement,
             )
             return None
-        return _register_reading(data.native_value)
+        else:
+            stored = data.native_value
+        value = _register_reading(stored)
+        if value is None:
+            _LOGGER.debug(
+                "Stored value %r of %s cannot be a reading, and is not restored",
+                stored,
+                self.entity_id,
+            )
+        return value
 
     @property
     @override
@@ -737,17 +747,21 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
 def _register_reading(value: object) -> str | int | float | None:
     """Return a stored energy register as it was, if a meter can have sent it.
 
-    The hourly sensors are the energy registers, which count up without a sign.
-    A value that is negative, or not a finite number, would not be a reading, and
-    Home Assistant would not add a sensor of energy with it.
+    The hourly sensors are energy registers, which count up from 0, so a negative
+    value is no reading. Home Assistant does not add the sensor with a value that
+    is not a finite number.
     """
-    if isinstance(value, bool) or not isinstance(value, str | int | float):
+    if isinstance(value, str):
+        try:
+            number: object = float(value)
+        except ValueError:
+            return None
+    elif isinstance(value, int | float):
+        number = value
+    else:
         return None
-    try:
-        number = float(value)
-    except ValueError:
-        return None
-    return value if math.isfinite(number) and number >= 0 else None
+    reading = _finite(number)
+    return value if reading is not None and reading >= 0 else None
 
 
 def _finite(value: object) -> float | None:
