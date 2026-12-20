@@ -1,4 +1,4 @@
-<img src="https://github.com/home-assistant/brands/blob/master/custom_integrations/amshan/icon.png" width="128" alt="logo">
+<img src="https://raw.githubusercontent.com/toreamun/amshan-homeassistant/master/custom_components/amshan/brand/icon.png" width="128" alt="logo">
 
 [![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
 [![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](LICENSE)
@@ -32,7 +32,15 @@ Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger
 
 ## Oppsett
 
-Installer integrasjonen med [HACS](https://hacs.xyz/), start Home Assistant på nytt, og legg til «AMS HAN meter» under Innstillinger → Enheter og tjenester. Velg «USB-adapter eller serieport», «Nettverk (TCP)» eller «MQTT».
+<!-- ha-marketplace:exclude-start -->
+[![Åpne Home Assistant og vis integrasjonen, klar til å installeres.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+
+Installer integrasjonen med [HACS](https://hacs.xyz/), og start Home Assistant på nytt.
+<!-- ha-marketplace:exclude-end -->
+
+[![Åpne Home Assistant og start oppsettet av AMS HAN meter.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=amshan)
+
+Legg til «AMS HAN meter» med knappen over, eller under Innstillinger → Enheter og tjenester. Velg «USB-adapter eller serieport», «Nettverk (TCP)» eller «MQTT». En ESPHome-enhet med serieproxy står i listen over porter under «USB-adapter eller serieport».
 
 Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. Mens måleren leses, viser oppsettet hva det gjør. Kommer det ingen data som kan leses, vises en feil, som regel innen et par minutter; se [Feilsøking](https://github.com/toreamun/amshan-homeassistant/wiki/Feils%C3%B8king) i wikien. En P1-måler settes opp fra det første telegrammet, eller fra det andre når baudrate eller paritet skal finnes. En måler som ikke sender ID-en sin, får ingen unik ID, og kan bare legges til på en serieport, vert og port eller et sett med MQTT-emner som ingen annen oppføring bruker, og ingen annen måler kan da legges til der. Oppsettet sier da hvilken oppføring som bruker tilkoblingen.
 

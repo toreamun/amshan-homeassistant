@@ -1,4 +1,4 @@
-<img src="https://github.com/home-assistant/brands/blob/master/custom_integrations/amshan/icon.png" width="128" alt="logo">
+<img src="https://raw.githubusercontent.com/toreamun/amshan-homeassistant/master/custom_components/amshan/brand/icon.png" width="128" alt="logo">
 
 [![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
 [![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](LICENSE)
@@ -33,7 +33,15 @@ A Tibber Pulse can pack several meter messages into one MQTT message. Such messa
 
 ## Setup
 
-Install the integration with [HACS](https://hacs.xyz/), restart Home Assistant, and add "AMS HAN meter" under Settings → Devices & services. Choose "USB adapter or serial port", "Network (TCP)" or "MQTT".
+<!-- ha-marketplace:exclude-start -->
+[![Open Home Assistant and show the integration, ready to install.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+
+Install the integration with [HACS](https://hacs.xyz/), and restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
+
+[![Open Home Assistant and start setting up AMS HAN meter.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=amshan)
+
+Add "AMS HAN meter" with the button above, or under Settings → Devices & services. Choose "USB adapter or serial port", "Network (TCP)" or "MQTT". An ESPHome device with a serial proxy is in the list of ports under "USB adapter or serial port".
 
 Setup waits for a message from the meter to find its manufacturer, type, and ID. Some meters, such as Kaifa, first send a short list without the meter ID; setup then waits up to 12 seconds more for a list with it. While the meter is read, setup shows what it is doing. If no readable data comes, an error is shown, usually within a couple of minutes; see [Feilsøking](https://github.com/toreamun/amshan-homeassistant/wiki/Feils%C3%B8king) on the wiki (in Norwegian). A P1 meter is set up from its first telegram, or from the second when the baud rate or parity is to be found. A meter that does not send its ID gets no unique ID, and can only be added on a serial port, host and port, or set of MQTT topics that no other entry uses, and no other meter can then be added there. Setup then tells which entry uses the connection.
 
