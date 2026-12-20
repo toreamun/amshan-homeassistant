@@ -471,6 +471,8 @@ def _register_kamstrup_entity(
         ("active_power_import_total", "kWh", 1500.25, "kWh", 1500.25),
         ("active_power_import_total", "kWh", 1500.25, "Wh", 1500250),
         ("reactive_power_import_total", "kvarh", 1500.25, "varh", 1500250),
+        # A number stored as text
+        ("active_power_import_total", "kWh", "1500.25", "kWh", 1500.25),
         # A register without energy, as export without production
         ("active_power_export_total", "kWh", 0, "kWh", 0),
     ],
@@ -483,7 +485,7 @@ async def test_hourly_value_restored_in_the_shown_unit(
     caplog: pytest.LogCaptureFixture,
     key: str,
     native_unit: str,
-    native_value: float,
+    native_value: float | str,
     shown_unit: str,
     shown_value: float,
 ) -> None:
