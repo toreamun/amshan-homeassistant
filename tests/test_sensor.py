@@ -6,6 +6,7 @@ states and the device. A changed snapshot means users would see different
 entities or device data.
 """
 
+import datetime as dt
 from enum import Enum
 import logging
 import math
@@ -32,6 +33,8 @@ from custom_components.amshan.sensor import (
     SENSOR_TYPES,
     SIGNAL_AVAILABILITY,
     AmsHanEntity,
+    AmsHanHourlyEntity,
+    HourlyExtraStoredData,
 )
 from homeassistant.components.sensor import SensorExtraStoredData
 from homeassistant.core import HomeAssistant, State
@@ -408,9 +411,35 @@ async def test_hourly_value_restored_when_reported_this_hour(
     assert state.state == expected
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The time an hourly value came is not stored yet"
-)
+KAMSTRUP_IMPORT = "sensor.kamstrup_active_power_import_total"
+
+
+def _time(text: str) -> dt.datetime:
+    """Return a time with a time zone, as written in a test."""
+    time = dt_util.parse_datetime(text)
+    assert time is not None
+    return time
+
+
+async def _receive_the_same_register_two_hours(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> MockConfigEntry:
+    """Receive the same register at 11 and 12, with the states stored between.
+
+    Home Assistant stores the states every 15 minutes. The dump makes it cache
+    the state with the last_reported of 11. The register of reactive import
+    stands still in AIDON_HOURLY.
+    """
+    freezer.move_to("2026-12-08 11:00:12+00:00")
+    entry = await async_setup_tcp_entry(hass)
+    await async_receive(hass, entry, AIDON_HOURLY)
+    freezer.move_to("2026-12-08 11:15:00+00:00")
+    await restore_state.async_get(hass).async_dump_states()
+    freezer.move_to("2026-12-08 12:00:12+00:00")
+    await async_receive(hass, entry, AIDON_HOURLY)
+    return entry
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_register_that_stands_still_is_restored_after_reload(
     hass: HomeAssistant,
@@ -419,18 +448,11 @@ async def test_hourly_register_that_stands_still_is_restored_after_reload(
 ) -> None:
     """A register that came this hour with the same value is restored on reload.
 
-    Home Assistant keeps the state as it was when the value last changed, also its
-    last_reported, and restores the sensor from that when it is removed and added
-    again. The register of reactive import stands still in AIDON_HOURLY.
+    Home Assistant stores the state with the last_reported of when its dict was
+    first made, here at the dump at 11:15. The sensor is restored from the time
+    it stored itself.
     """
-    freezer.move_to("2026-12-08 11:00:12+00:00")
-    entry = await async_setup_tcp_entry(hass)
-    await async_receive(hass, entry, AIDON_HOURLY)
-    # Home Assistant stores the states every 15 minutes
-    freezer.move_to("2026-12-08 11:15:00+00:00")
-    await restore_state.async_get(hass).async_dump_states()
-    freezer.move_to("2026-12-08 12:00:12+00:00")
-    await async_receive(hass, entry, AIDON_HOURLY)
+    entry = await _receive_the_same_register_two_hours(hass, freezer)
     freezer.move_to("2026-12-08 12:30:00+00:00")
 
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -450,9 +472,6 @@ def _stored(hass: HomeAssistant, entity_id: str) -> dict[str, Any]:
     return json_loads_object(json_bytes(found.as_dict()))
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The time an hourly value came is not stored yet"
-)
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_register_that_stands_still_is_restored_after_restart(
     hass: HomeAssistant,
@@ -460,13 +479,7 @@ async def test_hourly_register_that_stands_still_is_restored_after_restart(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A register that stands still is restored from what is stored at a restart."""
-    freezer.move_to("2026-12-08 11:00:12+00:00")
-    entry = await async_setup_tcp_entry(hass)
-    await async_receive(hass, entry, AIDON_HOURLY)
-    freezer.move_to("2026-12-08 11:15:00+00:00")
-    await restore_state.async_get(hass).async_dump_states()
-    freezer.move_to("2026-12-08 12:00:12+00:00")
-    await async_receive(hass, entry, AIDON_HOURLY)
+    entry = await _receive_the_same_register_two_hours(hass, freezer)
     freezer.move_to("2026-12-08 12:15:00+00:00")
     stored = _stored(hass, AIDON_REACTIVE_IMPORT)
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -483,29 +496,22 @@ async def test_hourly_register_that_stands_still_is_restored_after_restart(
     assert hass.states.get(AIDON_REACTIVE_IMPORT).state == AIDON_REACTIVE_IMPORT_STATE
 
 
-_NOT_STORED_YET = pytest.mark.xfail(
-    strict=True, reason="The time an hourly value came is not stored yet"
-)
-
-
 @pytest.mark.parametrize(
     ("reported", "last_reported", "expected"),
     [
         pytest.param(
-            "2026-12-08T11:00:12+00:00",
+            "2026-12-08 11:00:12+00:00",
             "2026-12-08 12:00:12+00:00",
             "unknown",
             id="stored time of the previous hour",
-            marks=_NOT_STORED_YET,
         ),
         pytest.param(
-            "2026-12-08T12:00:12+00:00",
+            "2026-12-08 12:00:12+00:00",
             "2026-12-08 11:00:12+00:00",
             "1500.25",
             id="stored time of this hour",
-            marks=_NOT_STORED_YET,
         ),
-        # Stored by an older version, or not a time: last_reported is used
+        # Stored by an older version, or no time that can be read
         pytest.param(
             None, "2026-12-08 12:00:12+00:00", "1500.25", id="none, reported now"
         ),
@@ -513,15 +519,8 @@ _NOT_STORED_YET = pytest.mark.xfail(
             None, "2026-12-08 11:00:12+00:00", "unknown", id="none, reported before"
         ),
         pytest.param(
-            "not a time",
-            "2026-12-08 12:00:12+00:00",
-            "1500.25",
-            id="not a time, reported now",
+            1e20, "2026-12-08 12:00:12+00:00", "1500.25", id="no time, reported now"
         ),
-        pytest.param(
-            5, "2026-12-08 11:00:12+00:00", "unknown", id="a number, reported before"
-        ),
-        pytest.param("missing", "2026-12-08 12:00:12+00:00", "1500.25", id="no key"),
     ],
 )
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -529,30 +528,30 @@ async def test_hourly_value_restored_from_the_stored_time_it_came(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
-    reported: object,
+    reported: str | float | None,
     last_reported: str,
     expected: str,
 ) -> None:
     """The stored time the value came decides, and last_reported if there is none."""
-    entity_id = "sensor.kamstrup_active_power_import_total"
-    extra: dict[str, Any] = {
-        "native_value": 1500.25,
-        "native_unit_of_measurement": "kWh",
-    }
-    if reported != "missing":
-        extra["reported"] = reported
+    caplog.set_level(logging.DEBUG, logger="custom_components.amshan")
+    if isinstance(reported, str):
+        reported = _time(reported).timestamp()
     mock_restore_cache_with_extra_data(
         hass,
         [
             (
                 State(
-                    entity_id,
+                    KAMSTRUP_IMPORT,
                     "1500.25",
                     {"unit_of_measurement": "kWh"},
-                    last_updated=dt_util.parse_datetime("2026-12-08 11:00:10+00:00"),
-                    last_reported=dt_util.parse_datetime(last_reported),
+                    last_updated=_time("2026-12-08 11:00:10+00:00"),
+                    last_reported=_time(last_reported),
                 ),
-                extra,
+                {
+                    "native_value": 1500.25,
+                    "native_unit_of_measurement": "kWh",
+                    "reported": reported,
+                },
             )
         ],
     )
@@ -562,19 +561,58 @@ async def test_hourly_value_restored_from_the_stored_time_it_came(
     await async_receive(hass, entry, KAMSTRUP_LONG)
 
     assert_no_errors(caplog)
-    assert hass.states.get(entity_id).state == expected
+    assert hass.states.get(KAMSTRUP_IMPORT).state == expected
+    assert ("No stored time of the value" in caplog.text) == (
+        not isinstance(reported, float) or reported > 1e10
+    )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The time an hourly value came is not stored yet"
+_MISSING = object()
+
+
+@pytest.mark.parametrize(
+    "reported",
+    [
+        pytest.param(_MISSING, id="no key"),
+        pytest.param(None, id="none"),
+        pytest.param("2026-12-08T12:00:12+00:00", id="text"),
+        pytest.param(True, id="bool"),
+        pytest.param(math.nan, id="nan"),
+        pytest.param(math.inf, id="inf"),
+        pytest.param(1e20, id="beyond the times that can be"),
+    ],
 )
+def test_hourly_stored_time_that_cannot_be_read(reported: object) -> None:
+    """A stored time that cannot be read gives the value and unit, without a time."""
+    stored: dict[str, Any] = {
+        "native_value": 1500.25,
+        "native_unit_of_measurement": "kWh",
+    }
+    if reported is not _MISSING:
+        stored["reported"] = reported
+
+    data = HourlyExtraStoredData.from_dict(stored)
+
+    assert data == HourlyExtraStoredData(1500.25, "kWh", None)
+
+
+def test_hourly_stored_time_read_as_stored() -> None:
+    """The time is stored in seconds since 1970, and read as the same time."""
+    data = HourlyExtraStoredData(1500.25, "kWh", _time("2026-12-08 12:00:12+00:00"))
+
+    restored = HourlyExtraStoredData.from_dict(data.as_dict())
+
+    assert restored == data
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_value_stored_with_the_time_it_came(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
     """The time is stored with the value, and kept when the value is restored.
 
-    Versions before read the value and the unit, and leave the time.
+    Versions before read the value and the unit, and store them again without
+    the time.
     """
     freezer.move_to("2026-12-08 11:00:12+00:00")
     entry = await async_setup_tcp_entry(hass)
@@ -583,7 +621,7 @@ async def test_hourly_value_stored_with_the_time_it_came(
     assert stored == {
         "native_value": float(AIDON_REACTIVE_IMPORT_STATE),
         "native_unit_of_measurement": "kvarh",
-        "reported": "2026-12-08T11:00:12+00:00",
+        "reported": _time("2026-12-08 11:00:12+00:00").timestamp(),
     }
     data = SensorExtraStoredData.from_dict(stored)
     assert data is not None
@@ -599,12 +637,103 @@ async def test_hourly_value_stored_with_the_time_it_came(
     await async_receive(hass, entry, AIDON_WITHOUT_REGISTER)
     assert hass.states.get(AIDON_REACTIVE_IMPORT).state == AIDON_REACTIVE_IMPORT_STATE
     stored = _stored(hass, AIDON_REACTIVE_IMPORT)["extra_data"]
-    assert stored["reported"] == "2026-12-08T11:00:12+00:00"
+    assert stored["reported"] == _time("2026-12-08 11:00:12+00:00").timestamp()
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The time an hourly value came is not stored yet"
-)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_that_comes_while_unavailable_stores_its_time(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """The time a value came is noted also when the sensor is unavailable."""
+    freezer.move_to("2026-12-08 11:00:12+00:00")
+    entry = await async_setup_tcp_entry(hass)
+    await async_receive(hass, entry, AIDON_HOURLY)
+    dispatcher.async_dispatcher_send(
+        hass,
+        SIGNAL_AVAILABILITY.format(entry.entry_id),
+        False,  # noqa: FBT003
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(AIDON_REACTIVE_IMPORT).state == "unavailable"
+    freezer.move_to("2026-12-08 12:00:12+00:00")
+
+    await async_receive(hass, entry, AIDON_HOURLY)
+
+    stored = _stored(hass, AIDON_REACTIVE_IMPORT)["extra_data"]
+    assert stored["reported"] == _time("2026-12-08 12:00:12+00:00").timestamp()
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_hourly_value_too_old_leaves_no_time_stored(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A stored value too old to be used is stored again without its time."""
+    entity_id = KAMSTRUP_IMPORT
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State(entity_id, "1500.25", {"unit_of_measurement": "kWh"}),
+                {
+                    "native_value": 1500.25,
+                    "native_unit_of_measurement": "kWh",
+                    "reported": _time("2026-12-08 11:00:12+00:00").timestamp(),
+                },
+            )
+        ],
+    )
+    freezer.move_to("2026-12-08 12:40:00+00:00")
+    entry = await async_setup_tcp_entry(hass)
+
+    await async_receive(hass, entry, KAMSTRUP_LONG)
+
+    assert hass.states.get(entity_id).state == "unknown"
+    stored = _stored(hass, entity_id)["extra_data"]
+    assert (stored["native_value"], stored["reported"]) == (None, None)
+
+
+async def test_hourly_sensor_made_with_its_value_notes_the_time(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A sensor made from the list with its value notes the time it came.
+
+    The time stored from the previous hour does not take its place.
+    """
+    reported = _time("2026-12-08 09:00:12+00:00").timestamp()
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State(KAMSTRUP_IMPORT, "1500.25", {"unit_of_measurement": "kWh"}),
+                {
+                    "native_value": 1500.25,
+                    "native_unit_of_measurement": "kWh",
+                    "reported": reported,
+                },
+            )
+        ],
+    )
+    freezer.move_to("2026-12-08 10:00:12+00:00")
+    entity = AmsHanHourlyEntity(
+        SENSOR_TYPES["active_power_import_total"],
+        {"meter_manufacturer_id": "ABC", "active_power_import_total": 1501250},
+        1.0,
+        MeterInfo(None, "ABC", None, "XYZ", None, "5"),
+        tcp_entry,
+    )
+    entity.hass = hass
+    entity.entity_id = KAMSTRUP_IMPORT
+
+    await entity.async_added_to_hass()
+
+    assert entity.native_value == 1501.25
+    assert entity.extra_restore_state_data.reported == _time(
+        "2026-12-08 10:00:12+00:00"
+    )
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_hourly_sensor_without_a_value_stores_no_time(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
