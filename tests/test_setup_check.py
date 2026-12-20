@@ -673,7 +673,7 @@ def test_entry_error_texts_have_the_placeholders_the_code_gives(language: str) -
     exceptions = translations(language)["exceptions"]
 
     assert {
-        error: set(re.findall(r"{(\w+)}", exceptions[error]["message"]))
+        error: set(re.findall(r"{([^}]*)}", exceptions[error]["message"]))
         for error in ENTRY_ERRORS
     } == ENTRY_ERRORS
 

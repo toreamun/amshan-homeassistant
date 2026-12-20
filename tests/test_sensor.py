@@ -900,7 +900,7 @@ async def test_meter_information_sensor_enabled_before_is_kept(
 
     As one from an earlier version, where these sensors were enabled.
     """
-    enable_meter_id_sensor(entity_registry, "Kaifa")
+    enable_meter_id_sensor(entity_registry, "Kaifa", tcp_entry)
 
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
