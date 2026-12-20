@@ -240,7 +240,9 @@ def assert_no_errors(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def enable_meter_id_sensor(
-    entity_registry: er.EntityRegistry, manufacturer: str
+    entity_registry: er.EntityRegistry,
+    manufacturer: str,
+    config_entry: MockConfigEntry | None = None,
 ) -> None:
     """Register the meter ID sensor of the test meters enabled, as a user can.
 
@@ -251,6 +253,7 @@ def enable_meter_id_sensor(
         DOMAIN,
         f"{manufacturer}-{KAIFA_METER_INFO['meter_id']}-meter_id",
         suggested_object_id=f"{manufacturer.lower()}_meter_id",
+        config_entry=config_entry,
     )
 
 
