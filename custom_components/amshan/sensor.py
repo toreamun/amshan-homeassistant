@@ -13,7 +13,7 @@ import datetime as dt
 import logging
 import math
 import traceback
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any, Self, override
 
 from han import autodecoder, common as han_type, obis_map
 
@@ -24,6 +24,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
+    SensorExtraStoredData,
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntryState
@@ -618,6 +619,34 @@ class AmsHanEntity(SensorEntity):
         return measure
 
 
+@dataclass
+class HourlyExtraStoredData(SensorExtraStoredData):
+    """The stored value of an hourly sensor, with the time it came.
+
+    Versions before read the value and the unit, and store them again without
+    the time.
+    """
+
+    reported: dt.datetime | None = None
+
+    @override
+    def as_dict(self) -> dict[str, Any]:
+        """Return the stored data, with the time it came in seconds since 1970."""
+        reported = None if self.reported is None else self.reported.timestamp()
+        return {**super().as_dict(), "reported": reported}
+
+    @classmethod
+    @override
+    def from_dict(cls, restored: dict[str, Any]) -> Self | None:
+        """Return the stored data, without a time if none can be read."""
+        data = super().from_dict(restored)
+        if data is not None:
+            reported = _finite(restored.get("reported"))
+            if reported is not None and _is_timestamp(reported):
+                data.reported = dt_util.utc_from_timestamp(reported)
+        return data
+
+
 class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     """Representation of a AmsHan sensor each hour."""
 
@@ -637,33 +666,70 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
             meter_info,
             config_entry,
         )
-        self._restored_last_state: State | None = None
         self._restored_value: str | int | float | None = None
+        # When the value came, stored with it. Home Assistant caches the dict of
+        # a state the first time it is made, and a write of the same value
+        # updates only last_reported. The stored state then has the last_reported
+        # of that time, so a register that stands still would look too old.
+        self._reported: dt.datetime | None = (
+            dt_util.utcnow() if self.measure_id in measure_data else None
+        )
 
     @override
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
-        self._restored_last_state = await self.async_get_last_state()
+        last_state = await self.async_get_last_state()
         # Unavailable is stored and restored like any state, but is no value
-        if self._restored_last_state and self._restored_last_state.state in {
+        if last_state and last_state.state in {
             ha_const.STATE_UNKNOWN,
             ha_const.STATE_UNAVAILABLE,
         }:
             _LOGGER.debug(
                 "Restored state from %s for sensor %s is %s. No need to keep",
-                self._restored_last_state.last_updated,
+                last_state.last_updated,
                 self.unique_id,
-                self._restored_last_state.state,
+                last_state.state,
             )
-            self._restored_last_state = None
-        if self._restored_last_state is not None:
-            self._restored_value = await self._async_restored_native_value(
-                self._restored_last_state
-            )
-            if self._restored_value is None:
-                self._restored_last_state = None
+            last_state = None
+        if last_state is not None:
+            data = await self._async_last_hourly_data()
+            self._restored_value = self._restored_native_value(last_state, data)
+            # Not when the sensor was made with its value, which is newer
+            if self._restored_value is not None and self._reported is None:
+                self._reported = None if data is None else data.reported
+                if self._reported is None:
+                    # As from versions before, or a time that cannot be read
+                    _LOGGER.debug(
+                        "No stored time of the value of %s, last reported %s is used",
+                        self.entity_id,
+                        last_state.last_reported,
+                    )
+                    self._reported = last_state.last_reported
 
         await super().async_added_to_hass()
+
+    @callback
+    @override
+    def _handle_measure(self, measure_data: MeasureData) -> None:
+        """Note when the value came, also while the sensor is unavailable."""
+        if self.measure_id in measure_data:
+            self._reported = dt_util.utcnow()
+        super()._handle_measure(measure_data)
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> HourlyExtraStoredData:
+        """Return the value and its unit, with the time it came."""
+        return HourlyExtraStoredData(
+            self.native_value, self.native_unit_of_measurement, self._reported
+        )
+
+    async def _async_last_hourly_data(self) -> HourlyExtraStoredData | None:
+        """Return the stored value, unit and time, if any."""
+        extra = await self.async_get_last_extra_data()
+        if extra is None:
+            return None
+        return HourlyExtraStoredData.from_dict(extra.as_dict())
 
     @callback
     @override
@@ -678,15 +744,14 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         """
         super().async_entity_id_changed(old_entity_id)
 
-    async def _async_restored_native_value(
-        self, last_state: State
+    def _restored_native_value(
+        self, last_state: State, data: HourlyExtraStoredData | None
     ) -> str | int | float | None:
         """Return the stored native value, or the state if in the native unit.
 
         Only a value that can be a reading is returned. The state is in the unit
         users chose. Versions before stored only the state.
         """
-        data = await self.async_get_last_sensor_data()
         if data is None:
             unit = last_state.attributes.get(ha_const.ATTR_UNIT_OF_MEASUREMENT)
             if unit != self.native_unit_of_measurement:
@@ -717,36 +782,34 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         """Return native value from current measure or cache if current hour."""
         measured_value = super().native_value
         if measured_value is not None:
-            self._restored_last_state = None  # no need for restored state anymore
+            self._restored_value = None  # no need for restored value anymore
             return measured_value
 
-        if self._restored_last_state:
-            if self._is_restored_state_from_current_hour():
+        if self._restored_value is not None:
+            if self._reported is not None and _is_current_hour(self._reported):
                 _LOGGER.debug(
-                    "Use restored state from %s for sensor %s",
-                    self._restored_last_state.last_reported,
+                    "Use restored value from %s for sensor %s",
+                    self._reported,
                     self.unique_id,
                 )
                 return self._restored_value
 
             _LOGGER.debug(
-                "Restored state from %s for sensor %s is too old to be used",
-                self._restored_last_state.last_reported,
+                "Restored value from %s for sensor %s is too old to be used",
+                self._reported,
                 self.unique_id,
             )
 
-            self._restored_last_state = None
+            self._restored_value = None
+            self._reported = None
 
         return None
 
-    def _is_restored_state_from_current_hour(self) -> bool:
-        if not self._restored_last_state:
-            return False
-        # Last reported, as last updated is when the value last changed, which
-        # can be hours ago for a register that stands still
-        reported = self._restored_last_state.last_reported
-        now = dt_util.utcnow()
-        return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
+
+def _is_current_hour(reported: dt.datetime) -> bool:
+    """Return whether a time is in the hour that is now."""
+    now = dt_util.utcnow()
+    return now.hour == reported.hour and now - reported < dt.timedelta(hours=1)
 
 
 def _register_reading(value: object) -> str | int | float | None:
