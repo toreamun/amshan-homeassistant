@@ -3,7 +3,6 @@
 [![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
 [![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](LICENSE)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
 ![Project Maintenance](https://img.shields.io/badge/maintainer-Tore%20Amundsen%20%40toreamun-blue.svg?style=for-the-badge)
 [![buy me a coffee](https://img.shields.io/badge/If%20you%20like%20it-Buy%20me%20a%20coffee-orange.svg?style=for-the-badge)](https://www.buymeacoffee.com/toreamun)
 
@@ -28,14 +27,14 @@ Integrasjonen krever Home Assistant 2026.11 eller nyere.
 
 Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger leses fra versjon 2026.12.1 for HAN-varianten og fra versjon 2026.12.2 for P1-varianten, der telegrammene også er komprimert.
 
-**Se [Wiki](https://github.com/toreamun/amshan-homeassistant/wiki/) for installasjon og tips.**
+**Se [wikien](https://github.com/toreamun/amshan-homeassistant/wiki/) for lesere og tips.**
 
 ## Oppsett
 
 <!-- ha-marketplace:exclude-start -->
-[![Åpne Home Assistant og vis integrasjonen, klar til å installeres.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+[![Åpne Home Assistant og vis integrasjonen, klar til å installeres.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 
-Installer integrasjonen med [HACS](https://hacs.xyz/), og start Home Assistant på nytt.
+Installer integrasjonen fra markedsplassen, som administrator: Innstillinger → Marketplace, søk etter «amshan», åpne integrasjonen og velg «Installer». Bekreft versjonen med «Installer» igjen. Oppsettet åpnes når den er installert. Se [wikien](https://github.com/toreamun/amshan-homeassistant/wiki/Nedlasting-av-integrasjonen) for installering uten markedsplassen.
 <!-- ha-marketplace:exclude-end -->
 
 [![Åpne Home Assistant og start oppsettet av AMS HAN meter.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=amshan)
@@ -92,7 +91,7 @@ Sensorene for disse verdiene er deaktivert når måleren legges til. Har du dem 
 ## Fjerne integrasjonen
 
 1. Åpne Innstillinger → Enheter og tjenester → AMS HAN meter, og velg «Slett» i menyen (⋮) til oppføringen. Enheten og sensorene fjernes sammen med den. Gjør dette for hver måler.
-2. Vil du ikke bruke integrasjonen lenger, åpner du HACS, finner «AmsHan», velger «Fjern» i menyen og starter Home Assistant på nytt.
+2. Er integrasjonen installert fra markedsplassen, spør Home Assistant når du sletter den siste oppføringen, om du vil avinstallere den også. Velg «Avinstaller» hvis du ikke vil bruke integrasjonen lenger. Du kan også gjøre det senere under Innstillinger → Marketplace: åpne integrasjonen (AMS HAN meter, før versjon 2026.12.5 AmsHan), velg «Avinstaller» i menyen (⋮) og bekreft. Er den installert uten markedsplassen, sletter du mappen `custom_components/amshan` i konfigurasjonsmappen. Ber Home Assistant om omstart under Innstillinger → System → Reparasjoner, starter du den på nytt der.
 
 Brukes sensorene i energipanelet, i automasjoner eller i andre dashbord, må de fjernes der også. En leser som sender til MQTT, fortsetter å sende til den blir endret.
 
