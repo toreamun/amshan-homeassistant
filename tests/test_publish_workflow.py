@@ -13,10 +13,6 @@ from . import COMPONENT
 PUBLISH = COMPONENT.parents[1] / ".github/workflows/publish.yml"
 CHECK = "Check the release against the manifest"
 
-pytestmark = pytest.mark.xfail(
-    reason="The publish workflow does not check the release", strict=True
-)
-
 
 def _check_script() -> str:
     steps = yaml.safe_load(PUBLISH.read_text(encoding="utf-8"))["jobs"][
