@@ -14,3 +14,7 @@ serialx==1.15.1
 # usb, a dependency of amshan, needs this. The version Home Assistant 2026.11
 # and 2026.12 use.
 aiousbwatcher==1.1.2
+# The bluetooth fixture of pytest-homeassistant patches a function that
+# habluetooth 10 no longer has, and the package comes in through
+# bleak-retry-connector without a version. The version Home Assistant 2026.12 uses.
+habluetooth==7.2.1
