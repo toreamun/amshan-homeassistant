@@ -45,6 +45,7 @@ from .const import (
     CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
+    CONF_OPTIONS_ENERGY_RESOLUTION,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_OPTIONS_SCALE_FACTOR,
     CONF_SERIAL_BAUDRATE,
@@ -64,6 +65,14 @@ from .const import (
     ConnectionType,
 )
 from .counting_reader import CountingReader
+from .energy_resolution import (
+    COUNTRIES_TO_ASK,
+    ENERGY_RESOLUTION_SCHEMA,
+    OPTIONS_ENERGY_RESOLUTION_SCHEMA,
+    RESOLUTION_STANDARD,
+    chosen_resolution,
+    has_energy_resolution,
+)
 from .markdown import markdown_code, markdown_text
 from .meter_info import MeterInfo, stored_meter_info
 from .meter_mqtt import get_meter_messages, mqtt_topics
@@ -526,6 +535,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._read_task: asyncio.Task[MeterInfo | None] | None = None
         self._meter_info: MeterInfo | None = None
         self._is_p1 = False
+        # The answer about the display of a meter whose list does not tell it
+        self._energy_resolution: int | None = None
 
         # The flow is closed, by async_remove
         self._removed = False
@@ -894,6 +905,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if conflict:
             return self._abort_for(*conflict)
 
+        if has_energy_resolution(meter_info) and self._energy_resolution is None:
+            return self._show_energy_resolution_form(meter_info)
+
         return self.async_create_entry(
             title=_entry_title(meter_info, connection_type),
             data=with_serial_device(
@@ -903,7 +917,46 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_METER_INFO: meter_info.as_dict(),
                 }
             ),
+            options=(
+                {}
+                if self._energy_resolution is None
+                else {CONF_OPTIONS_ENERGY_RESOLUTION: self._energy_resolution}
+            ),
         )
+
+    def _show_energy_resolution_form(self, meter_info: MeterInfo) -> ConfigFlowResult:
+        """Ask what the display shows, as the list does not tell the resolution.
+
+        Where many meters have three decimals, the text tells the user to look.
+        The standard of the specification is suggested in both.
+        """
+        step_id = (
+            "energy_resolution_sweden"
+            if self.hass.config.country in COUNTRIES_TO_ASK
+            else "energy_resolution"
+        )
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                ENERGY_RESOLUTION_SCHEMA,
+                {CONF_OPTIONS_ENERGY_RESOLUTION: str(RESOLUTION_STANDARD)},
+            ),
+            description_placeholders={"meter": meter_info.name},
+        )
+
+    async def async_step_energy_resolution(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Store what the display shows, and make the entry."""
+        if user_input is not None:
+            self._energy_resolution = int(user_input[CONF_OPTIONS_ENERGY_RESOLUTION])
+        return await self.async_step_finish()
+
+    async def async_step_energy_resolution_sweden(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Store what the display shows, and make the entry."""
+        return await self.async_step_energy_resolution(user_input)
 
     async def _async_reconfigure(
         self, meter_info: MeterInfo, *, confirmed: bool = False
@@ -1843,6 +1896,8 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
         stored = options.get(CONF_OPTIONS_SCALE_FACTOR)
         suggested = stored if is_scale_factor(stored) else 1.0
         suggested_interval: float = live_energy_interval(options)
+        # Not answered, nothing is suggested, and it is left unanswered when saved
+        suggested_energy_resolution = chosen_resolution(options)
         if user_input is not None:
             user_input = dict(user_input)
             scale_factor = user_input[CONF_OPTIONS_SCALE_FACTOR]
@@ -1857,21 +1912,33 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                     errors[CONF_OPTIONS_LIVE_ENERGY_INTERVAL] = (
                         "invalid_live_energy_interval"
                     )
+            if CONF_OPTIONS_ENERGY_RESOLUTION in user_input:
+                # The selector gives the number as text. It is stored as a number,
+                # so that the texts of the answers do not change it.
+                suggested_energy_resolution = user_input[CONF_OPTIONS_ENERGY_RESOLUTION]
+                user_input[CONF_OPTIONS_ENERGY_RESOLUTION] = int(
+                    suggested_energy_resolution
+                )
             if not errors:
                 return self.async_create_entry(data={**options, **user_input})
-            # Show what was given in both fields again, unless JSON cannot hold it
+            # Show what was given in the fields again, unless JSON cannot hold it
             if math.isfinite(scale_factor):
                 suggested = scale_factor
             if interval is not None and math.isfinite(interval):
                 suggested_interval = interval
 
+        # Only a meter whose list does not tell the resolution is asked about it
+        schema = OPTIONS_SCHEMA
+        if has_energy_resolution(stored_meter_info(self.config_entry)):
+            schema = OPTIONS_SCHEMA.extend(OPTIONS_ENERGY_RESOLUTION_SCHEMA.schema)
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                OPTIONS_SCHEMA,
+                schema,
                 {
                     CONF_OPTIONS_SCALE_FACTOR: suggested,
                     CONF_OPTIONS_LIVE_ENERGY_INTERVAL: suggested_interval,
+                    CONF_OPTIONS_ENERGY_RESOLUTION: suggested_energy_resolution,
                 },
             ),
             errors=errors,

@@ -26,8 +26,15 @@ from custom_components.amshan.const import (
     CONF_TCP_PORT,
     DOMAIN,
 )
+from homeassistant.components.repairs import (
+    DOMAIN as REPAIRS_DOMAIN,
+    RepairsFlowManager,
+    repairs_flow_manager,
+)
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.setup import async_setup_component
 
 # The languages of the translations
 LANGUAGES = ["en", "nb", "nn", "sv"]
@@ -46,6 +53,10 @@ AIDON_WITHOUT_REGISTER = "aidon_uten_teller.hex"
 # A long Kamstrup frame without the hourly list. Where it is the first list, the hourly
 # sensors restore their value.
 KAMSTRUP_LONG = "issue033_kamstrup_hdlc_11.hex"
+# The hourly list of a Kamstrup meter whose registers are in Wh, not in 10 Wh as the
+# Norwegian specification says: the display showed 25 260 kWh some days later, and
+# the register is 25 036 933 (hass-AMS #108)
+KAMSTRUP_WH_HOURLY = "hass_ams_issue108_kamstrup_hourly.hex"
 # A Kaifa frame with the long list, and one with the short list
 KAIFA_LONG = "issue055_kaifa_hdlc_15.hex"
 KAIFA_SHORT = "issue055_kaifa_hdlc_3.hex"
@@ -266,3 +277,20 @@ def assert_translated_reason(
     assert entry.error_reason_translation_domain == DOMAIN
     assert entry.error_reason_translation_key == key
     assert entry.error_reason_translation_placeholders == placeholders
+
+
+def issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
+    """Return the issues of the integration in Repairs."""
+    return [i for i in ir.async_get(hass).issues.values() if i.domain == DOMAIN]
+
+
+async def async_open_issue(
+    hass: HomeAssistant,
+) -> tuple[RepairsFlowManager, FlowResult]:
+    """Open the one issue of the integration as the user does, and return its flow."""
+    assert await async_setup_component(hass, REPAIRS_DOMAIN, {})
+    manager = repairs_flow_manager(hass)
+    assert manager is not None
+    [issue] = issues(hass)
+    result = await manager.async_init(DOMAIN, context={"issue_id": issue.issue_id})
+    return manager, result

@@ -117,6 +117,26 @@
       "confirm_meter": {
         "title": "Er dette den same målaren?",
         "description": "Fann straummålaren {meter} på {connection}.\nProdusent og type stemmer med det som er kjent om «{title}», men den oppføringa vart sett opp utan målar-ID, så ein annan målar av same slag kan kanskje ikkje skiljast frå han. Hald fram berre om det er den same målaren."
+      },
+      "energy_resolution": {
+        "title": "Desimalar for energien på displayet",
+        "description": "{meter} sender ikkje oppløysinga til energiregistera. Kamstrups norske spesifikasjon seier 10 Wh, og displayet viser då energien i kWh med to desimalar. Nokre målarar er sette opp med tre desimalar, og sender registera i Wh.\nSjå på displayet til målaren, og vel det som står der. Veit du ikkje, behald to desimalar. Du kan endre det seinare under alternativa.",
+        "data": {
+          "energy_resolution": "Desimalar for energien på displayet"
+        },
+        "data_description": {
+          "energy_resolution": "Displayet viser energien i kWh. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics."
+        }
+      },
+      "energy_resolution_sweden": {
+        "title": "Desimalar for energien på displayet",
+        "description": "{meter} sender ikkje oppløysinga til energiregistera. Mange målarar i Sverige er sette opp med tre desimalar på displayet, og sender registera i Wh. Andre har to desimalar, og sender dei i 10 Wh.\nSjå på displayet til målaren, og vel det som står der. Med feil val vert energien 10 gonger for høg eller for låg. Du kan endre det seinare under alternativa.",
+        "data": {
+          "energy_resolution": "Desimalar for energien på displayet"
+        },
+        "data_description": {
+          "energy_resolution": "Displayet viser energien i kWh. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics."
+        }
       }
     },
     "progress": {
@@ -133,11 +153,13 @@
         "description": "Målaren vert lasta på nytt når endra alternativ vert lagra. Tilkoplinga vert ikkje endra her.",
         "data": {
           "scale_factor": "Forhold for straumtransformator (skaleringsfaktor)",
-          "live_energy_interval": "Intervall for løpande energi (sekund)"
+          "live_energy_interval": "Intervall for løpande energi (sekund)",
+          "energy_resolution": "Desimalar for energien på displayet (Kamstrup)"
         },
         "data_description": {
           "scale_factor": "Berre for målarar som er kopla via straumtransformator, som er vanleg i større anlegg. Nokre slike målarar sender verdiane utan forholdet; skriv då inn forholdet som står på transformatoren, til dømes 40 (ikkje 200/5). Gjeld straum, effekt og energi. Er forholdet 1 og verdiane rette, skal det ikkje endrast. Vert det endra etter at energistatistikk finst, kan statistikken få eit sprang som må rettast under Konfigurasjon → Tools → Statistics.",
-          "live_energy_interval": "Kor ofte sensorane for løpande energi vert skrivne medan effekt vert motteken, frå 10 til 300 sekund. Dei vert òg skrivne rett før kvart femte minutt og når ei timeavlesing vert brukt, så intervallet endrar energistatistikken lite. Eit kortare intervall oppdaterer verdien som vert vist oftare, men lagrar fleire tilstandar."
+          "live_energy_interval": "Kor ofte sensorane for løpande energi vert skrivne medan effekt vert motteken, frå 10 til 300 sekund. Dei vert òg skrivne rett før kvart femte minutt og når ei timeavlesing vert brukt, så intervallet endrar energistatistikken lite. Eit kortare intervall oppdaterer verdien som vert vist oftare, men lagrar fleire tilstandar.",
+          "energy_resolution": "Kamstrup-målarar med den norske lista sender ikkje oppløysinga til energiregistera. To desimalar på displayet er standard, og registera er då i 10 Wh. Med tre desimalar er dei i Wh, som på mange målarar i Sverige. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics."
         }
       }
     },
@@ -280,6 +302,12 @@
         "e": "Partal (E)",
         "o": "Oddetal (O)"
       }
+    },
+    "energy_resolution": {
+      "options": {
+        "10": "To desimalar (oppløysing 10 Wh, standard)",
+        "1": "Tre desimalar (oppløysing 1 Wh)"
+      }
     }
   },
   "issues": {
@@ -298,6 +326,24 @@
         },
         "abort": {
           "entry_removed": "Målaren er fjerna, så det er ikkje noko å endre."
+        }
+      }
+    },
+    "energy_resolution": {
+      "title": "Kor mange desimalar for energien viser displayet til {meter}?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Kor mange desimalar for energien viser displayet til {meter}?",
+            "description": "Mange Kamstrup-målarar i Sverige viser energien med tre desimalar, og sender registera i Wh. Integrasjonen les dei i 10 Wh, som Kamstrups norske spesifikasjon seier, om ikkje anna er valt: energien vert då 10 gonger for høg.\nSjå på displayet til målaren, og vel det som står der. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics.",
+            "data": {
+              "energy_resolution": "Desimalar for energien på displayet"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Målaren er fjerna, så det er ikkje noko å endre.",
+          "already_answered": "Spørsmålet er svara på under alternativa, så det er ikkje noko å endre."
         }
       }
     }

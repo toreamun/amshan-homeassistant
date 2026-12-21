@@ -572,6 +572,7 @@ async def test_live_energy_sensor_checks_against_the_restored_register(
         "register": 44548.0,
         "register_time": None,
         "scale_factor": 1.0,
+        "register_factor": 1.0,
     }
 
 

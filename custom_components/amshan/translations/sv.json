@@ -117,6 +117,26 @@
             "confirm_meter": {
                 "title": "Är det här samma mätare?",
                 "description": "Hittade elmätaren {meter} på {connection}.\nTillverkare och typ stämmer med det som är känt om ”{title}”, men den posten konfigurerades utan mätar-ID, så en annan mätare av samma slag kan kanske inte skiljas från den. Fortsätt bara om det är samma mätare."
+            },
+            "energy_resolution": {
+                "title": "Decimaler för energin på displayen",
+                "description": "{meter} skickar inte energiregistrens upplösning. Kamstrups norska specifikation säger 10 Wh, och displayen visar då energin i kWh med två decimaler. Vissa mätare är inställda med tre decimaler och skickar registren i Wh.\nTitta på mätarens display och välj det den visar. Om du inte vet, behåll två decimaler. Du kan ändra det senare under alternativen.",
+                "data": {
+                    "energy_resolution": "Decimaler för energin på displayen"
+                },
+                "data_description": {
+                    "energy_resolution": "Displayen visar energin i kWh. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
+                }
+            },
+            "energy_resolution_sweden": {
+                "title": "Decimaler för energin på displayen",
+                "description": "{meter} skickar inte energiregistrens upplösning. Många mätare i Sverige är inställda med tre decimaler på displayen och skickar registren i Wh. Andra har två decimaler och skickar dem i 10 Wh.\nTitta på mätarens display och välj det den visar. Med fel val blir energin 10 gånger för hög eller för låg. Du kan ändra det senare under alternativen.",
+                "data": {
+                    "energy_resolution": "Decimaler för energin på displayen"
+                },
+                "data_description": {
+                    "energy_resolution": "Displayen visar energin i kWh. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
+                }
             }
         },
         "progress": {
@@ -133,11 +153,13 @@
                 "description": "Mätaren laddas om när ändrade alternativ sparas. Anslutningen ändras inte här.",
                 "data": {
                     "scale_factor": "Strömtransformatorns omsättning (skalningsfaktor)",
-                    "live_energy_interval": "Intervall för löpande energi (sekunder)"
+                    "live_energy_interval": "Intervall för löpande energi (sekunder)",
+                    "energy_resolution": "Decimaler för energin på displayen (Kamstrup)"
                 },
                 "data_description": {
                     "scale_factor": "Endast för mätare som är anslutna via strömtransformatorer, vilket är vanligt i större anläggningar. Vissa sådana mätare skickar värdena utan omsättningen; ange då omsättningen som står på transformatorn, till exempel 40 (inte 200/5). Gäller ström, effekt och energi. Om den är 1 och värdena stämmer ska den inte ändras. Om den ändras när det redan finns energistatistik kan statistiken få ett hopp som måste rättas under Inställningar → Verktyg → Statistik.",
-                    "live_energy_interval": "Hur ofta sensorerna för löpande energi skrivs medan effekt tas emot, från 10 till 300 sekunder. De skrivs också strax före slutet av varje femminutersperiod och när en timavläsning används, så intervallet påverkar energistatistiken lite. Ett kortare intervall uppdaterar det visade värdet oftare men lagrar fler tillstånd."
+                    "live_energy_interval": "Hur ofta sensorerna för löpande energi skrivs medan effekt tas emot, från 10 till 300 sekunder. De skrivs också strax före slutet av varje femminutersperiod och när en timavläsning används, så intervallet påverkar energistatistiken lite. Ett kortare intervall uppdaterar det visade värdet oftare men lagrar fler tillstånd.",
+                    "energy_resolution": "Kamstrup-mätare med den norska listan skickar inte energiregistrens upplösning. Två decimaler på displayen är standard, och registren är då i 10 Wh. Med tre decimaler är de i Wh, som på många mätare i Sverige. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
                 }
             }
         },
@@ -280,6 +302,12 @@
                 "e": "Jämn (E)",
                 "o": "Udda (O)"
             }
+        },
+        "energy_resolution": {
+            "options": {
+                "10": "Två decimaler (upplösning 10 Wh, standard)",
+                "1": "Tre decimaler (upplösning 1 Wh)"
+            }
         }
     },
     "issues": {
@@ -298,6 +326,24 @@
                 },
                 "abort": {
                     "entry_removed": "Mätaren har tagits bort, så det finns inget att ändra."
+                }
+            }
+        },
+        "energy_resolution": {
+            "title": "Hur många decimaler för energin visar displayen på {meter}?",
+            "fix_flow": {
+                "step": {
+                    "confirm": {
+                        "title": "Hur många decimaler för energin visar displayen på {meter}?",
+                        "description": "Många Kamstrup-mätare i Sverige visar energin med tre decimaler och skickar registren i Wh. Integrationen läser dem i 10 Wh, som Kamstrups norska specifikation säger, om inget annat har valts: energin blir då 10 gånger för hög.\nTitta på mätarens display och välj det den visar. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik.",
+                        "data": {
+                            "energy_resolution": "Decimaler för energin på displayen"
+                        }
+                    }
+                },
+                "abort": {
+                    "entry_removed": "Mätaren har tagits bort, så det finns inget att ändra.",
+                    "already_answered": "Frågan har besvarats under alternativen, så det finns inget att ändra."
                 }
             }
         }
