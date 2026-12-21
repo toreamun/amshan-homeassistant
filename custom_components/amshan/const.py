@@ -39,6 +39,11 @@ CONF_MQTT_TOPICS = "mqtt_topics"
 
 CONF_OPTIONS_SCALE_FACTOR = "scale_factor"
 
+# The resolution of the energy registers of a Kamstrup meter, in Wh: 10 as Kamstrup's
+# Norwegian specification says, or 1 when the display has three decimals. Not set
+# means 10.
+CONF_OPTIONS_ENERGY_RESOLUTION = "energy_resolution"
+
 # How often the live energy is written while the power comes, in seconds
 CONF_OPTIONS_LIVE_ENERGY_INTERVAL = "live_energy_interval"
 LIVE_ENERGY_INTERVAL_DEFAULT = 60

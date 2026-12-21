@@ -1,6 +1,6 @@
 """Repairs of the integration: questions to the user about the sensors."""
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
 from homeassistant.helpers import entity_registry as er
@@ -11,6 +11,14 @@ from .always_zero import (
     describe,
     registered_sensors,
 )
+from .const import CONF_OPTIONS_ENERGY_RESOLUTION
+from .energy_resolution import (
+    ENERGY_RESOLUTION_SCHEMA,
+    RESOLUTION_STANDARD,
+    TRANSLATION_KEY as ENERGY_RESOLUTION,
+    energy_resolution,
+)
+from .meter_info import stored_meter_info
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -79,13 +87,66 @@ class AlwaysZeroFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+class EnergyResolutionFlow(RepairsFlow):
+    """Ask what the display of a Kamstrup meter shows, which gives the resolution."""
+
+    def __init__(self, entry_id: str) -> None:
+        """Initialize EnergyResolutionFlow class."""
+        self._entry_id = entry_id
+
+    async def async_step_init(
+        self,
+        user_input: dict[str, Any] | None = None,  # noqa: ARG002
+    ) -> RepairsFlowResult:
+        """Go to the question. Repairs gives the issue id as the input, not used."""
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Show the question, and store the answer as the option."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_abort(reason="entry_removed")
+        if energy_resolution(entry.options) is not None:
+            # Answered in the options while this was open: that answer is kept
+            return self.async_abort(reason="already_answered")
+        if user_input is not None:
+            resolution = int(user_input[CONF_OPTIONS_ENERGY_RESOLUTION])
+            self.hass.config_entries.async_update_entry(
+                entry,
+                options={**entry.options, CONF_OPTIONS_ENERGY_RESOLUTION: resolution},
+            )
+            # The sensors read the option when they are made
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+            return self.async_create_entry(data={})
+
+        meter_info = stored_meter_info(entry)
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=self.add_suggested_values_to_schema(
+                ENERGY_RESOLUTION_SCHEMA,
+                # The question is only open while it is not answered
+                {CONF_OPTIONS_ENERGY_RESOLUTION: str(RESOLUTION_STANDARD)},
+            ),
+            description_placeholders={
+                "meter": meter_info.name if meter_info else entry.title
+            },
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant,  # noqa: ARG001
     issue_id: str,  # noqa: ARG001
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
-    """Return the flow of an issue. There is only one kind."""
+    """Return the flow of an issue, by its kind.
+
+    Issues about sensors that are always 0 have no kind, as they came first.
+    """
     issue_data = cast("dict[str, str]", data)
+    if issue_data.get("kind") == ENERGY_RESOLUTION:
+        return EnergyResolutionFlow(issue_data["entry_id"])
     return AlwaysZeroFlow(
         issue_data["entry_id"], issue_data["meter"], issue_data["measures"].split(",")
     )

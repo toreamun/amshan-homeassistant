@@ -22,11 +22,7 @@ from homeassistant.components.repairs import (
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import (
-    device_registry as dr,
-    entity_registry as er,
-    issue_registry as ir,
-)
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from . import (
@@ -34,7 +30,9 @@ from . import (
     KAIFA_LONG,
     KAIFA_METER_INFO,
     assert_no_errors,
+    async_open_issue,
     async_receive,
+    issues,
     tcp_data,
 )
 
@@ -76,20 +74,11 @@ async def _async_load_with_sensor(
     return entry
 
 
-def _issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
-    return [i for i in ir.async_get(hass).issues.values() if i.domain == DOMAIN]
-
-
 async def _async_open_question(
     hass: HomeAssistant, sensors: str = VOLTAGE_L2_SHOWN
 ) -> tuple[RepairsFlowManager, str]:
     """Open the question as the user does, and return its flow."""
-    assert await async_setup_component(hass, REPAIRS_DOMAIN, {})
-    manager = repairs_flow_manager(hass)
-    assert manager is not None
-    [issue] = _issues(hass)
-
-    result = await manager.async_init(DOMAIN, context={"issue_id": issue.issue_id})
+    manager, result = await async_open_issue(hass)
     assert result["type"] is FlowResultType.MENU
     assert result["menu_options"] == ["disable", "keep"]
     assert result["description_placeholders"] == {
@@ -152,7 +141,7 @@ async def test_new_sensor_is_disabled(
     assert registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION
     assert hass.states.get("sensor.kaifa_voltage_l1") is not None
     assert hass.states.get("sensor.kaifa_voltage_l3") is not None
-    assert not _issues(hass)
+    assert not issues(hass)
     assert entry.data[CONF_ALWAYS_ZERO_HANDLED] is True
     assert_no_errors(caplog)
 
@@ -166,7 +155,7 @@ async def test_sensor_the_user_enables_is_not_asked_about(hass: HomeAssistant) -
     await async_receive(hass, entry, KAIFA_LONG)
 
     assert hass.states.get(VOLTAGE_L2) is not None
-    assert not _issues(hass)
+    assert not issues(hass)
 
 
 async def test_sensor_from_before_is_kept_until_the_user_answers(
@@ -175,7 +164,7 @@ async def test_sensor_from_before_is_kept_until_the_user_answers(
     """The user may have it in a dashboard, so it is asked about."""
     entry = await _async_load_with_sensor(hass)
 
-    [issue] = _issues(hass)
+    [issue] = issues(hass)
     assert issue.is_fixable
     assert hass.states.get(VOLTAGE_L2).state == "0.0"
     assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
@@ -192,19 +181,19 @@ async def test_the_user_is_asked_once(hass: HomeAssistant, answer: str) -> None:
     assert is_disabled is (answer == "disable")
     assert (hass.states.get(VOLTAGE_L2) is None) is is_disabled
     assert entry.state is ConfigEntryState.LOADED
-    assert not _issues(hass)
+    assert not issues(hass)
 
     er.async_get(hass).async_update_entity(VOLTAGE_L2, disabled_by=None)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
-    assert not _issues(hass)
+    assert not issues(hass)
 
 
 async def test_sensor_already_disabled_is_not_asked_about(hass: HomeAssistant) -> None:
     """The user has found out, and has disabled it."""
     await _async_load_with_sensor(hass, er.RegistryEntryDisabler.USER)
 
-    assert not _issues(hass)
+    assert not issues(hass)
 
 
 async def test_sensor_disabled_while_asked(hass: HomeAssistant) -> None:
@@ -217,7 +206,7 @@ async def test_sensor_disabled_while_asked(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
 
-    assert not _issues(hass)
+    assert not issues(hass)
 
 
 async def test_question_is_gone_with_the_entry(hass: HomeAssistant) -> None:
@@ -227,14 +216,14 @@ async def test_question_is_gone_with_the_entry(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert not _issues(hass)
+    assert not issues(hass)
 
 
 async def test_other_meters_are_as_before(hass: HomeAssistant) -> None:
     """Nothing is disabled, asked or stored."""
     entry = await _async_load(hass, AIDON_HOURLY)
 
-    assert not _issues(hass)
+    assert not issues(hass)
     assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
 
 
@@ -284,7 +273,7 @@ async def test_sensor_restored_with_a_new_entry_is_asked_about(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
 
-    assert len(_issues(hass)) == 1
+    assert len(issues(hass)) == 1
 
 
 async def test_sensor_of_a_disabled_device_is_asked_about_later(
@@ -298,13 +287,13 @@ async def test_sensor_of_a_disabled_device_is_asked_about_later(
     assert registered.disabled_by is er.RegistryEntryDisabler.DEVICE
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
-    assert not _issues(hass)
+    assert not issues(hass)
     assert CONF_ALWAYS_ZERO_HANDLED not in entry.data
 
     await _async_enable_device(hass, device_id)
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
-    assert len(_issues(hass)) == 1
+    assert len(issues(hass)) == 1
 
 
 async def test_sensor_of_a_disabled_and_deleted_entry_is_asked_about(
@@ -325,7 +314,7 @@ async def test_sensor_of_a_disabled_and_deleted_entry_is_asked_about(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
 
-    assert len(_issues(hass)) == 1
+    assert len(issues(hass)) == 1
 
 
 async def test_sensor_of_a_disabled_and_deleted_device_is_asked_about(
@@ -343,7 +332,7 @@ async def test_sensor_of_a_disabled_and_deleted_device_is_asked_about(
     assert await hass.config_entries.async_reload(entry.entry_id)
     await async_receive(hass, entry, KAIFA_LONG)
 
-    assert len(_issues(hass)) == 1
+    assert len(issues(hass)) == 1
 
 
 @pytest.mark.parametrize("is_open", [True, False])
@@ -371,7 +360,7 @@ async def test_nothing_is_asked_when_the_user_has_disabled_the_sensor(
 ) -> None:
     """The question would have no sensors, so it ends when it is opened."""
     entry = await _async_load_with_sensor(hass)
-    [issue] = _issues(hass)
+    [issue] = issues(hass)
     er.async_get(hass).async_update_entity(
         VOLTAGE_L2, disabled_by=er.RegistryEntryDisabler.USER
     )
@@ -382,7 +371,7 @@ async def test_nothing_is_asked_when_the_user_has_disabled_the_sensor(
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert not _issues(hass)
+    assert not issues(hass)
     assert entry.data[CONF_ALWAYS_ZERO_HANDLED] is True
 
 

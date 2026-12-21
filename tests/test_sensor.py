@@ -659,6 +659,7 @@ async def test_hourly_value_stored_with_the_time_it_came(
         "native_value": float(AIDON_REACTIVE_IMPORT_STATE),
         "native_unit_of_measurement": "kvarh",
         "reported": _time("2026-12-08 11:00:12+00:00").timestamp(),
+        "factor": 1.0,
     }
     data = SensorExtraStoredData.from_dict(stored)
     assert data is not None
@@ -825,6 +826,7 @@ async def test_hourly_sensor_without_a_value_stores_no_time(
         "native_value": None,
         "native_unit_of_measurement": "kvarh",
         "reported": None,
+        "factor": 1.0,
     }
 
 
