@@ -53,7 +53,18 @@ from . import (
     log_task_error,
 )
 from .always_zero import always_zero_measures, async_ask_about_sensors
-from .const import CONF_METER_INFO, CONF_OPTIONS_SCALE_FACTOR, DOMAIN
+from .const import (
+    CONF_METER_INFO,
+    CONF_OPTIONS_ENERGY_RESOLUTION,
+    CONF_OPTIONS_SCALE_FACTOR,
+    DOMAIN,
+)
+from .energy_resolution import (
+    ENERGY_REGISTERS,
+    async_ask_about_resolution,
+    energy_resolution,
+    register_factor,
+)
 from .live_energy import MAX_GAP, LiveEnergyEstimator
 from .meter_info import MeterInfo, stored_meter_info
 from .watchdog import NoDataWatchdog
@@ -500,6 +511,8 @@ class AmsHanEntity(SensorEntity):
             if scale_factor == math.floor(scale_factor)
             else scale_factor
         )
+        # For the registers of a meter whose resolution the list does not tell
+        self._register_factor = register_factor(config_entry.options, meter_info)
         self._config_entry_id = config_entry.entry_id
         manufacturer = meter_info.manufacturer or meter_info.manufacturer_id
         self.entity_id = f"sensor.{manufacturer}_{entity_description.key}".lower()
@@ -614,26 +627,36 @@ class AmsHanEntity(SensorEntity):
         """Return a number from a list in the unit of the sensor it describes."""
         if description.scale is not None:
             measure = measure * description.scale
+        return measure * self._factor_of(description)
+
+    def _factor_of(self, description: AmsHanSensorEntityDescription) -> float:
+        """Return what a number is scaled with beyond its unit: what the user set.
+
+        1 when nothing is set, so that a whole number stays whole.
+        """
+        factor = self._register_factor if description.key in ENERGY_REGISTERS else 1
         if description.use_configured_scaling:
-            measure = measure * self._scale_factor
-        return measure
+            factor = factor * self._scale_factor
+        return factor
 
 
 @dataclass
 class HourlyExtraStoredData(SensorExtraStoredData):
-    """The stored value of an hourly sensor, with the time it came.
+    """The stored value of an hourly sensor, with the time it came and its factor.
 
     Versions before read the value and the unit, and store them again without
-    the time.
+    the time and the factor.
     """
 
     reported: dt.datetime | None = None
+    factor: float | None = None
+    """What the value was scaled with, beyond its unit. 0 if it cannot be read."""
 
     @override
     def as_dict(self) -> dict[str, Any]:
         """Return the stored data, with the time it came in seconds since 1970."""
         reported = None if self.reported is None else self.reported.timestamp()
-        return {**super().as_dict(), "reported": reported}
+        return {**super().as_dict(), "reported": reported, "factor": self.factor}
 
     @classmethod
     @override
@@ -644,6 +667,11 @@ class HourlyExtraStoredData(SensorExtraStoredData):
             reported = _finite(restored.get("reported"))
             if reported is not None and _is_timestamp(reported):
                 data.reported = dt_util.utc_from_timestamp(reported)
+            if restored.get("factor") is not None:
+                factor = _finite(restored["factor"])
+                # One that cannot be read is no factor of a sensor, so the value is
+                # not restored
+                data.factor = factor if factor is not None and factor > 0 else 0.0
         return data
 
 
@@ -719,9 +747,12 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     @property
     @override
     def extra_restore_state_data(self) -> HourlyExtraStoredData:
-        """Return the value and its unit, with the time it came."""
+        """Return the value and its unit, with the time it came and its factor."""
         return HourlyExtraStoredData(
-            self.native_value, self.native_unit_of_measurement, self._reported
+            self.native_value,
+            self.native_unit_of_measurement,
+            self._reported,
+            float(self._factor_of(self.entity_description)),
         )
 
     async def _async_last_hourly_data(self) -> HourlyExtraStoredData | None:
@@ -753,9 +784,26 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     ) -> str | int | float | None:
         """Return the stored native value, or the state if in the native unit.
 
-        Only a value that can be a reading is returned. The state is in the unit
-        users chose. Versions before stored only the state.
+        Only a value that can be a reading, scaled as the sensor is now, is returned.
+        The state is in the unit users chose. Versions before stored only the state,
+        and then also no factor.
         """
+        factor = self._factor_of(self.entity_description)
+        stored_factor = None if data is None else data.factor
+        if stored_factor is None:
+            # Versions before stored no factor, and read the registers in 10 Wh.
+            # Their value was scaled by the scale factor alone, and a change of it
+            # is taken as none, as before.
+            stored_factor = self._scale_factor
+        if not math.isclose(stored_factor, factor):
+            # Shown as unknown until the next register, so told as the live energy
+            _LOGGER.info(
+                "Stored value of %s scaled with %s, not %s, is not restored",
+                self.entity_id,
+                stored_factor,
+                factor,
+            )
+            return None
         if data is None:
             unit = last_state.attributes.get(ha_const.ATTR_UNIT_OF_MEASUREMENT)
             if unit != self.native_unit_of_measurement:
@@ -1033,15 +1081,27 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
         shown = _finite(stored.get("shown"))
         if shown is None:
             return
+        # Versions before read the registers in 10 Wh, and the first ones stored no
+        # scale factor, which is taken as unchanged, as before
         scale_factor = _finite(stored.get("scale_factor"))
-        if scale_factor is not None and scale_factor != self._scale_factor:
+        # One that cannot be read is no factor of a sensor, so it starts again
+        register_factor = (
+            1.0
+            if stored.get("register_factor") is None
+            else _finite(stored["register_factor"]) or 0.0
+        )
+        stored_factor = (
+            self._scale_factor if scale_factor is None else scale_factor
+        ) * register_factor
+        factor = self._factor_of(SENSOR_TYPES[self.entity_description.register_key])
+        if not math.isclose(stored_factor, factor):
             # The register is followed from the next reading, as its sensor is
             _LOGGER.info(
-                "%s starts again from the next reading, as the scale factor changed "
-                "from %s to %s",
+                "%s starts again from the next reading, as the scale of the register "
+                "changed from %s to %s",
                 self.entity_id,
-                scale_factor,
-                self._scale_factor,
+                stored_factor,
+                factor,
             )
             return
         register = _finite(stored.get("register"))
@@ -1067,6 +1127,7 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
                 "register": self._estimator.register,
                 "register_time": self._estimator.register_time,
                 "scale_factor": float(self._scale_factor),
+                "register_factor": float(self._register_factor),
             }
         )
 
@@ -1335,6 +1396,14 @@ class MeterSensors:
             scale_factor = 1.0
         self._scale_factor = float(scale_factor)
 
+        resolution = config_entry.options.get(CONF_OPTIONS_ENERGY_RESOLUTION)
+        if resolution is not None and energy_resolution(config_entry.options) is None:
+            _LOGGER.warning(
+                "The resolution %r of the energy registers is not 10 or 1 Wh, so "
+                "10 Wh is used. Set it in the options of the integration",
+                resolution,
+            )
+
         # The meter info the unique ids come from, once the first sensors are made
         self._meter_info: MeterInfo | None = None
         self._stored_meter_info = stored_meter_info(config_entry)
@@ -1381,6 +1450,9 @@ class MeterSensors:
                 self._meter_info = self._meter_info_of(measure_data, is_p1=is_p1)
                 # Before the sensors are made, which name the device from the entry
                 self._store_meter_info(self._meter_info)
+                async_ask_about_resolution(
+                    self._hass, self._config_entry, self._meter_info
+                )
 
             new_entities = [
                 self._new_entity(SENSOR_TYPES[measure], measure_data, self._meter_info)

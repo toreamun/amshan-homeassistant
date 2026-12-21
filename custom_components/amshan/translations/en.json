@@ -118,6 +118,26 @@
       "confirm_meter": {
         "title": "Is this the same meter?",
         "description": "Found the electricity meter {meter} on {connection}.\nThe manufacturer and type fit what is known of “{title}”, but that entry was set up without a meter ID, so another meter of the same kind may not be told apart from it. Continue only if it is the same meter."
+      },
+      "energy_resolution": {
+        "title": "Decimals of the energy on the display",
+        "description": "{meter} does not send the resolution of its energy registers. Kamstrup's Norwegian specification says 10 Wh, and the display then shows the energy in kWh with two decimals. Some meters are set up with three decimals, and send the registers in Wh.\nLook at the display of the meter, and choose what it shows. If you do not know, keep two decimals. You can change it later in the options.",
+        "data": {
+          "energy_resolution": "Decimals of the energy on the display"
+        },
+        "data_description": {
+          "energy_resolution": "The display shows the energy in kWh. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
+        }
+      },
+      "energy_resolution_sweden": {
+        "title": "Decimals of the energy on the display",
+        "description": "{meter} does not send the resolution of its energy registers. Many meters in Sweden are set up with three decimals on the display, and send the registers in Wh. Others have two decimals, and send them in 10 Wh.\nLook at the display of the meter, and choose what it shows. With the wrong choice, the energy is 10 times too high or too low. You can change it later in the options.",
+        "data": {
+          "energy_resolution": "Decimals of the energy on the display"
+        },
+        "data_description": {
+          "energy_resolution": "The display shows the energy in kWh. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
+        }
       }
     },
     "progress": {
@@ -134,11 +154,13 @@
         "description": "The meter is loaded again when changed options are saved. The connection is not changed here.",
         "data": {
           "scale_factor": "Current transformer ratio (scale factor)",
-          "live_energy_interval": "Interval for the live energy (seconds)"
+          "live_energy_interval": "Interval for the live energy (seconds)",
+          "energy_resolution": "Decimals of the energy on the display (Kamstrup)"
         },
         "data_description": {
           "scale_factor": "Only for meters connected through current transformers, which is common in larger installations. Some such meters send values without the ratio; then enter the ratio on the transformer, for example 40 (not 200/5). Applies to current, power and energy. If it is 1 and the values are right, do not change it. If it is changed after energy statistics exist, the statistics can get a jump that must be fixed under Settings → Tools → Statistics.",
-          "live_energy_interval": "How often the live energy sensors are written while power is received, from 10 to 300 seconds. They are also written just before the end of each five minutes and when an hourly register is used, so the interval changes the energy statistics little. A shorter interval updates the shown value more often, but stores more states."
+          "live_energy_interval": "How often the live energy sensors are written while power is received, from 10 to 300 seconds. They are also written just before the end of each five minutes and when an hourly register is used, so the interval changes the energy statistics little. A shorter interval updates the shown value more often, but stores more states.",
+          "energy_resolution": "Kamstrup meters with the Norwegian list do not send the resolution of the energy registers. Two decimals on the display is the standard, and the registers are then in 10 Wh. With three decimals they are in Wh, as on many meters in Sweden. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
         }
       }
     },
@@ -281,6 +303,12 @@
         "e": "Even (E)",
         "o": "Odd (O)"
       }
+    },
+    "energy_resolution": {
+      "options": {
+        "10": "Two decimals (resolution 10 Wh, standard)",
+        "1": "Three decimals (resolution 1 Wh)"
+      }
     }
   },
   "issues": {
@@ -299,6 +327,24 @@
         },
         "abort": {
           "entry_removed": "The meter has been removed, so there is nothing to change."
+        }
+      }
+    },
+    "energy_resolution": {
+      "title": "How many decimals of the energy does the display of {meter} show?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "How many decimals of the energy does the display of {meter} show?",
+            "description": "Many Kamstrup meters in Sweden show the energy with three decimals, and send the registers in Wh. The integration reads them in 10 Wh, as Kamstrup's Norwegian specification says, unless told otherwise: the energy is then 10 times too high.\nLook at the display of the meter, and choose what it shows. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics.",
+            "data": {
+              "energy_resolution": "Decimals of the energy on the display"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "The meter has been removed, so there is nothing to change.",
+          "already_answered": "The question has been answered in the options, so there is nothing to change."
         }
       }
     }
