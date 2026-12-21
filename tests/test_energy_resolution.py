@@ -484,6 +484,11 @@ async def test_options_store_the_resolution(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[RESOLUTION] == 1
 
+    # The changed options load the entry, whose reading must end with the test
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
 
 async def test_saving_other_options_leaves_the_question_open(
     hass: HomeAssistant,
