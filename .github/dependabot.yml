@@ -20,13 +20,14 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Home Assistant follows hacs.json, and pytest-homeassistant, aiohasupervisor
-      # and ruff follow Home Assistant. habluetooth must suit the
+      # Home Assistant follows hacs.json, and pytest-homeassistant, aiohasupervisor,
+      # ruff and mypy follow Home Assistant. habluetooth must suit the
       # pytest-homeassistant the tests run with. amshan must match the
       # requirement in manifest.json.
       - dependency-name: "homeassistant"
       - dependency-name: "pytest-homeassistant"
       - dependency-name: "aiohasupervisor"
       - dependency-name: "ruff"
+      - dependency-name: "mypy"
       - dependency-name: "habluetooth"
       - dependency-name: "amshan"
