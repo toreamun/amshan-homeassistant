@@ -177,9 +177,9 @@ async def _async_reconfigure(
     return result
 
 
-def _assert_reconfigured(result: dict) -> None:
+def _assert_reconfigured(result: dict, reason: str = "reconfigure_successful") -> None:
     assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
+    assert result["reason"] == reason
 
 
 async def test_reconfigured_entry_gets_the_text_of_the_integration(
@@ -354,7 +354,8 @@ async def test_unchanged_connection_loads_the_entry_again_without_reading(
     tried = MagicMock()
 
     _assert_reconfigured(
-        await _async_reconfigure(hass, entry, SAME_ADDRESS, on_connect=tried)
+        await _async_reconfigure(hass, entry, SAME_ADDRESS, on_connect=tried),
+        "connection_unchanged",
     )
 
     tried.assert_not_called()
@@ -362,10 +363,6 @@ async def test_unchanged_connection_loads_the_entry_again_without_reading(
     assert entry.state is ConfigEntryState.LOADED
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="The text of an unchanged connection tells that the meter was read",
-)
 async def test_unchanged_connection_tells_that_the_meter_was_not_read(
     hass: HomeAssistant, mock_meter_connection: MagicMock
 ) -> None:
@@ -374,8 +371,7 @@ async def test_unchanged_connection_tells_that_the_meter_was_not_read(
 
     result = await _async_reconfigure(hass, entry, SAME_ADDRESS)
 
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "connection_unchanged"
+    _assert_reconfigured(result, "connection_unchanged")
     assert result.get("translation_domain") is None
 
 
@@ -393,7 +389,8 @@ async def test_socket_url_of_the_same_connection_loads_the_entry_again(
             {**SERIAL_INPUT, "port": "socket://192.0.2.10:3001"},
             step="serial_connection",
             on_connect=tried,
-        )
+        ),
+        "connection_unchanged",
     )
 
     tried.assert_not_called()
@@ -1699,8 +1696,13 @@ async def test_error_before_the_reading_does_not_stop_the_entry(
     assert entry.state is ConfigEntryState.LOADED
 
 
-@pytest.mark.parametrize("stored", ["/dev/ttyUSB0", BY_ID_PORT])
-async def test_port_is_stored_by_id(hass: HomeAssistant, stored: str) -> None:
+@pytest.mark.parametrize(
+    ("stored", "reason"),
+    [("/dev/ttyUSB0", "reconfigure_successful"), (BY_ID_PORT, "connection_unchanged")],
+)
+async def test_port_is_stored_by_id(
+    hass: HomeAssistant, stored: str, reason: str
+) -> None:
     """The device file is stored as its link, and is the same port as the link."""
     entry = await _async_set_up(
         hass, _entry(data=_data("serial", {**SERIAL_CONFIG, CONF_SERIAL_PORT: stored}))
@@ -1718,7 +1720,8 @@ async def test_port_is_stored_by_id(hass: HomeAssistant, stored: str) -> None:
                 {**SERIAL_INPUT, "port": "/dev/ttyUSB0"},
                 step="serial_connection",
                 on_connect=tried,
-            )
+            ),
+            reason,
         )
 
     assert entry.data[CONF_CONNECTION_CONFIG][CONF_SERIAL_PORT] == BY_ID_PORT
@@ -1773,7 +1776,7 @@ async def test_serial_form_sent_as_shown_changes_nothing(hass: HomeAssistant) ->
         )
     await hass.async_block_till_done()
 
-    _assert_reconfigured(result)
+    _assert_reconfigured(result, "connection_unchanged")
     tried.assert_not_called()
     assert entry.data == before
 

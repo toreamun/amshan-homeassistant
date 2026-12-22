@@ -425,6 +425,7 @@ async def test_home_assistant_takes_the_texts(
             config_flow.AbortReason.RESTART_NEEDED,
             config_flow.AbortReason.CANNOT_MIGRATE,
             config_flow.AbortReason.RECONFIGURED,
+            config_flow.AbortReason.CONNECTION_UNCHANGED,
         )
     }
 

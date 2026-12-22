@@ -455,8 +455,8 @@ class FormError(StrEnum):
 class AbortReason(StrEnum):
     """Reasons for ending the flow, as keys of their texts in the translations.
 
-    The texts name an entry by its title: the one in the way, with its connection, or
-    the one whose connection is changed.
+    The texts of a refusal name an entry by its title: the one in the way, with its
+    connection, or the one whose connection is changed.
     """
 
     ALREADY_CONFIGURED = "already_configured"
@@ -471,9 +471,12 @@ class AbortReason(StrEnum):
     RESTART_NEEDED = "restart_needed"
     CANNOT_MIGRATE = "cannot_migrate"
 
-    # The key Home Assistant uses. Given as the reason, the text of the integration
-    # is shown instead of the one of Home Assistant, which is not in Norwegian
+    # When an entry is reconfigured: with the meter read, or with the connection it
+    # had. The first is the key Home Assistant uses: given as the reason, the text of
+    # the integration is shown instead of the one of Home Assistant, which is not in
+    # Norwegian
     RECONFIGURED = "reconfigure_successful"
+    CONNECTION_UNCHANGED = "connection_unchanged"
 
 
 # The name of the background task that reads the meter
@@ -1003,7 +1006,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Store the connection, and the meter if it was read, and load the entry.
 
-        A disabled entry is not loaded.
+        A disabled entry is not loaded. The text tells whether the meter was read.
         """
         entry = self._get_reconfigure_entry()
         if refusal := self._refuse_not_loadable(entry):
@@ -1036,7 +1039,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             entry,
             title=title,
             data=with_serial_device(data),
-            reason=AbortReason.RECONFIGURED,
+            reason=AbortReason.CONNECTION_UNCHANGED
+            if meter_info is None
+            else AbortReason.RECONFIGURED,
         )
 
         # Loaded with the new connection here, and not again when the reading ends
