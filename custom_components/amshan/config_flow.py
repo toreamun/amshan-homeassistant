@@ -471,6 +471,10 @@ class AbortReason(StrEnum):
     RESTART_NEEDED = "restart_needed"
     CANNOT_MIGRATE = "cannot_migrate"
 
+    # The key Home Assistant uses. Given as the reason, the text of the integration
+    # is shown instead of the one of Home Assistant, which is not in Norwegian
+    RECONFIGURED = "reconfigure_successful"
+
 
 # The name of the background task that reads the meter
 READ_METER_TASK = "amshan read meter"
@@ -1029,7 +1033,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             title = _entry_title(meter, connection_type)
 
         result = self.async_update_reload_and_abort(
-            entry, title=title, data=with_serial_device(data)
+            entry,
+            title=title,
+            data=with_serial_device(data),
+            reason=AbortReason.RECONFIGURED,
         )
 
         # Loaded with the new connection here, and not again when the reading ends

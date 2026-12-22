@@ -182,11 +182,6 @@ def _assert_reconfigured(result: dict) -> None:
     assert result["reason"] == "reconfigure_successful"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Without a reason, Home Assistant ends the flow with its own text, which "
-    "is not translated to Norwegian",
-)
 async def test_reconfigured_entry_gets_the_text_of_the_integration(
     hass: HomeAssistant,
 ) -> None:
