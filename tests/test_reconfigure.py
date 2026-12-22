@@ -182,6 +182,26 @@ def _assert_reconfigured(result: dict) -> None:
     assert result["reason"] == "reconfigure_successful"
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="Without a reason, Home Assistant ends the flow with its own text, which "
+    "is not translated to Norwegian",
+)
+async def test_reconfigured_entry_gets_the_text_of_the_integration(
+    hass: HomeAssistant,
+) -> None:
+    """The frontend looks the text up in the translations of the integration.
+
+    It uses the domain of the flow unless the result names another one.
+    """
+    entry = await _async_set_up(hass, _entry())
+
+    result = await _async_reconfigure(hass, entry, NEW_ADDRESS)
+
+    _assert_reconfigured(result)
+    assert result.get("translation_domain") is None
+
+
 async def test_menu_has_the_type_of_the_entry_first(hass: HomeAssistant) -> None:
     """The menu has the same choices as the setup, with the one in use first."""
     entry = await _async_set_up(hass, _entry())
