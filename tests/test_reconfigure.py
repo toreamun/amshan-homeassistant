@@ -362,6 +362,23 @@ async def test_unchanged_connection_loads_the_entry_again_without_reading(
     assert entry.state is ConfigEntryState.LOADED
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="The text of an unchanged connection tells that the meter was read",
+)
+async def test_unchanged_connection_tells_that_the_meter_was_not_read(
+    hass: HomeAssistant, mock_meter_connection: MagicMock
+) -> None:
+    """The entry is loaded again with a text of its own, from the integration."""
+    entry = await _async_set_up(hass, _entry())
+
+    result = await _async_reconfigure(hass, entry, SAME_ADDRESS)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "connection_unchanged"
+    assert result.get("translation_domain") is None
+
+
 async def test_socket_url_of_the_same_connection_loads_the_entry_again(
     hass: HomeAssistant, mock_meter_connection: MagicMock
 ) -> None:
