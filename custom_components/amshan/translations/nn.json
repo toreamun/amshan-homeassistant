@@ -5,6 +5,7 @@
       "connection_in_use": "«{title}» brukar allereie {connection}.\nDen oppføringa vart sett opp utan målar-ID, så tilkoplinga kan ikkje delast med ei anna oppføring.",
       "meter_needs_own_connection": "Fann ingen målar-ID i dataa frå målaren, og «{title}» brukar allereie {connection}.\nEin målar utan målar-ID må ha ei tilkopling for seg sjølv.",
       "reconfigure_successful": "Målaren vart lesen, og tilkoplinga er lagra.",
+      "connection_unchanged": "Tilkoplinga er uendra, så målaren vart ikkje lesen på nytt.",
       "wrong_meter": "Målaren som vart funnen, er {meter}, og ikkje den som høyrer til «{title}».\nLegg heller til ein ny målar som ei eiga oppføring.",
       "restart_needed": "«{title}» kunne ikkje stoppast, så tilkoplinga kan framleis vera i bruk.\nStart Home Assistant på nytt, og prøv igjen.",
       "cannot_migrate": "«{title}» er laga av ein for gammal versjon av integrasjonen, og kan ikkje endrast.\nSlett oppføringa, og legg til målaren på nytt."

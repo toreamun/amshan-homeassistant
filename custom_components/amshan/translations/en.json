@@ -5,6 +5,7 @@
       "connection_in_use": "“{title}” already uses {connection}.\nThat entry was set up without a meter ID, so the connection cannot be shared with another entry.",
       "meter_needs_own_connection": "No meter ID was found in the data from the meter, and “{title}” already uses {connection}.\nA meter without a meter ID needs a connection of its own.",
       "reconfigure_successful": "The meter was read, and the connection is saved.",
+      "connection_unchanged": "The connection is unchanged, so the meter was not read again.",
       "wrong_meter": "The meter that was found is {meter}, not the one that “{title}” is for.\nAdd a new meter as an entry of its own instead.",
       "restart_needed": "“{title}” could not be stopped, so the connection may still be in use.\nRestart Home Assistant, and try again.",
       "cannot_migrate": "“{title}” was made by a version of the integration that is too old, and cannot be changed.\nDelete the entry, and add the meter again."
