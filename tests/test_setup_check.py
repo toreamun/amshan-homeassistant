@@ -13,6 +13,7 @@ import errno
 import logging
 import os
 import re
+import socket
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -499,22 +500,98 @@ async def test_entry_waiting_is_loaded_when_the_port_is_back(
     await hass.async_block_till_done()
 
 
+class _KeywordOnlyError(Exception):
+    """An error that cannot be made again with its text."""
+
+    def __init__(self, *, port: str) -> None:
+        super().__init__(f"Cannot open {port}")
+
+
+class _PortError(Exception):
+    """An error that puts the port in its text again when it is made again."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(f"{text} ({SECRET_URL})")
+
+
+_SHOWN = "socket://REDACTED@192.0.2.10:3001"
+
+
+@pytest.mark.parametrize(
+    ("error", "logged"),
+    [
+        pytest.param(
+            ConnectionRefusedError(
+                errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
+            ),
+            f"ConnectionRefusedError: [Errno {errno.ECONNREFUSED}] "
+            f"Could not connect to {_SHOWN}",
+            id="refused",
+        ),
+        pytest.param(
+            OSError(errno.ECONNREFUSED, "Refused", SECRET_URL),
+            f"ConnectionRefusedError: [Errno {errno.ECONNREFUSED}] Refused: '{_SHOWN}'",
+            id="file-name",
+        ),
+        pytest.param(
+            RuntimeError(f"Unexpected for {SECRET_URL}"),
+            f"RuntimeError: Unexpected for {_SHOWN}",
+            id="unknown",
+        ),
+        pytest.param(
+            serialx.SerialException(f"Cannot open {SECRET_URL}"),
+            f"SerialException: Cannot open {_SHOWN}",
+            id="serialx",
+        ),
+        # The secret on its own, not in the URL
+        pytest.param(
+            RuntimeError("Authentication failed with SECRETWORD"),
+            "RuntimeError: Authentication failed with REDACTED",
+            id="secret-alone",
+        ),
+        # A name that is not found has an error number that is not one of the system
+        pytest.param(
+            socket.gaierror(socket.EAI_NONAME, f"Unknown host in {SECRET_URL}"),
+            f"gaierror: [Errno {socket.EAI_NONAME}] Unknown host in {_SHOWN}",
+            id="name-not-found",
+        ),
+        pytest.param(
+            TimeoutError(f"No answer from {SECRET_URL}"),
+            f"TimeoutError: No answer from {_SHOWN}",
+            id="timeout",
+        ),
+        pytest.param(
+            _KeywordOnlyError(port=SECRET_URL),
+            f"ConnectionError: Cannot open {_SHOWN}",
+            id="not-made-again",
+        ),
+        pytest.param(
+            _PortError("Cannot open"),
+            f"ConnectionError: Cannot open ({_SHOWN})",
+            id="port-again",
+        ),
+    ],
+)
 @pytest.mark.xfail(
     reason="amshan 2.4.0 logs the text of the error when it connects again",
     strict=True,
 )
 async def test_secrets_are_not_logged_when_connecting_again(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    logged: str,
 ) -> None:
-    """A port URL with a password is not logged when the reading connects again."""
+    """A port URL with a password is not logged when the reading connects again.
+
+    The rest of the text of the error is logged, and its type, if it can be made
+    again without the secrets.
+    """
     entry = serial_entry(hass, SECRET_URL)
     protocol = _protocol()
 
     with patch(SERIAL_OPEN, return_value=(MagicMock(), protocol)):
         assert await async_set_up(hass, entry)
-    error = ConnectionRefusedError(
-        errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
-    )
     with patch(SERIAL_OPEN, side_effect=error) as open_serial:
         # The connection is lost, and the reading connects again
         protocol.done.set_result(None)
@@ -524,7 +601,34 @@ async def test_secrets_are_not_logged_when_connecting_again(
             await asyncio.sleep(0.01)
         assert open_serial.call_count
 
+        assert f"Error connecting: {logged}" in caplog.text
         assert "SECRETWORD" not in caplog.text
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_error_text_is_logged_when_the_port_has_no_secrets(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The text of the error of a port without secrets is logged, as before."""
+    port = "socket://192.0.2.10:3001"
+    entry = serial_entry(hass, port)
+    protocol = _protocol()
+
+    with patch(SERIAL_OPEN, return_value=(MagicMock(), protocol)):
+        assert await async_set_up(hass, entry)
+    with patch(SERIAL_OPEN, side_effect=RuntimeError(f"Unexpected for {port}")) as (
+        open_serial
+    ):
+        protocol.done.set_result(None)
+        for _ in range(100):
+            if open_serial.call_count:
+                break
+            await asyncio.sleep(0.01)
+        assert open_serial.call_count
+
+        assert f"Error connecting: RuntimeError: Unexpected for {port}" in caplog.text
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
