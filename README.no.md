@@ -228,3 +228,11 @@ Kan ikke porten eller verten åpnes når Home Assistant starter, prøver Home As
 - [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk)
 - [Utgivelser](https://github.com/toreamun/amshan-homeassistant/releases)
 - Målerdataene dekodes av biblioteket [amshan](https://github.com/toreamun/amshan).
+
+<!-- ha-marketplace:exclude-start -->
+[![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-41BDF5?style=for-the-badge)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+[![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftoreamun%2Famshan-homeassistant%2Fmaster%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=41BDF5&style=for-the-badge)](https://www.home-assistant.io/)
+[![GitHub Release](https://img.shields.io/github/v/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
+[![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-orange?style=for-the-badge)](https://www.buymeacoffee.com/toreamun)
+<!-- ha-marketplace:exclude-end -->
