@@ -18,6 +18,7 @@ from pytest_homeassistant.common import MockConfigEntry
 import serialx
 
 from custom_components.amshan import config_flow
+from custom_components.amshan.config_flow import _form_input, _stored_form
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
@@ -499,6 +500,28 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     }
     with pytest.raises(probatio.Invalid):
         result["data_schema"]({})
+
+
+@pytest.mark.xfail(
+    strict=True, reason="The field shows the value auto, not the text of the option"
+)
+@pytest.mark.parametrize("entered", ["Auto", "auto", "AUTO"])
+def test_automatic_baud_rate_is_shown_as_auto(entered: str) -> None:
+    """The field of a baud rate of one's own shows the value, not the option text.
+
+    It is stored in lower case, as before.
+    """
+    advanced = config_flow.SERIAL_SCHEMA.schema[config_flow.SECTION_ADVANCED].schema
+    baudrate = advanced.schema["baudrate"]
+    stored = _stored_form(
+        ConnectionType.SERIAL,
+        {"port": "/dev/ttyUSB0", "advanced": {"baudrate": entered}},
+    ).config
+
+    assert baudrate.config["options"][0] == "Auto"
+    assert advanced({})["baudrate"] == "Auto"
+    assert stored["baudrate"] == "auto"
+    assert _form_input(ConnectionType.SERIAL, stored)["advanced"]["baudrate"] == "Auto"
 
 
 async def test_serial_form_opens_no_port(hass: HomeAssistant, by_id: Path) -> None:
