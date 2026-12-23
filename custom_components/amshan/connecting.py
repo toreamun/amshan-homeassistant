@@ -128,10 +128,11 @@ def _without_secrets(ex: Exception, config: Mapping[str, Any]) -> Exception:
             if ex.filename2 is not None:
                 names += [None, redact(ex.filename2)]
             made = type(ex)(*made.args, *names)
+        # Not an error that puts the secrets in its text again
+        text = str(made)
     except Exception:  # noqa: BLE001 - an error type that takes other arguments
         return without
-    # Not an error that puts the secrets in its text again
-    return made if redact(str(made)) == str(made) else without
+    return made if redact(text) == text else without
 
 
 def _is_unknown_serial_url_type(port: str) -> bool:

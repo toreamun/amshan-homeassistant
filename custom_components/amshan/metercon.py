@@ -4,7 +4,7 @@ import logging
 import os
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import unquote_plus, urlparse
+from urllib.parse import unquote, unquote_plus, urlparse
 
 from han import (
     common as han_type,
@@ -108,10 +108,13 @@ def _serial_port_secrets(port: str) -> set[str]:
         secrets += [user_info, *user_info.split(":", 1)]
     query = port.partition("#")[0].partition("?")[2]
     for pair in query.split("&") if query else []:
-        # A parameter serialx hides, without telling which they are
+        # A parameter serialx hides: it does not list them, so it is asked to hide it
         if serialx.redact_uri(f"x:?{pair}") != f"x:?{pair}":
             secrets.append(pair.partition("=")[2])
-    decoded = [unquote_plus(secret) for secret in secrets]
+    # A plus is a blank in a query, but not in a user name or password
+    decoded = [
+        decode(secret) for secret in secrets for decode in (unquote, unquote_plus)
+    ]
     return {secret for secret in [*secrets, *decoded] if secret}
 
 
