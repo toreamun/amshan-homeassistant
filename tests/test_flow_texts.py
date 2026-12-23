@@ -546,8 +546,8 @@ def test_swedish_mqtt_title_is_swedish() -> None:
 @pytest.mark.parametrize(
     ("readme", "language", "section"),
     [
-        ("README.md", "nb", "URL-typen må passe"),
-        ("README.en.md", "en", "The URL type must match"),
+        ("README.no.md", "nb", "URL-typen må passe"),
+        ("README.md", "en", "The URL type must match"),
     ],
 )
 def test_readme_quotes_the_errors_as_the_setup_shows_them(
@@ -556,6 +556,7 @@ def test_readme_quotes_the_errors_as_the_setup_shows_them(
     """The README quotes the beginning of the errors of a wrong ser2net URL type."""
     text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
     errors = _error_texts(language)
+    assert section in text
     quoted = re.findall(r'[«"]([^»"]+)[»"]', text.split(section)[1])
 
     assert errors["cannot_connect"].startswith(quoted[0])
@@ -563,7 +564,75 @@ def test_readme_quotes_the_errors_as_the_setup_shows_them(
 
 
 @pytest.mark.parametrize(
-    ("readme", "language"), [("README.md", "nb"), ("README.en.md", "en")]
+    ("readme", "language"), [("README.no.md", "nb"), ("README.md", "en")]
+)
+@pytest.mark.parametrize(
+    "error", ["timeout_read_messages", "unreadable_data", "serial_exception_errno_2"]
+)
+def test_readme_troubleshooting_quotes_the_errors(
+    readme: str, language: str, error: str
+) -> None:
+    """The troubleshooting starts each point with the error as the setup shows it."""
+    text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
+    first_sentence = _error_texts(language)[error].split(".")[0]
+    heading = {"en": "## Troubleshooting", "nb": "## Feilsøking"}[language]
+    assert heading in text
+    section = text.split(heading)[1].split("\n## ")[0]
+
+    assert f"- **«{first_sentence}»" in section or f'- **"{first_sentence}"' in section
+
+
+@pytest.mark.parametrize(
+    ("readme", "language"), [("README.no.md", "nb"), ("README.md", "en")]
+)
+def test_readme_names_the_options_as_the_form_shows_them(
+    readme: str, language: str
+) -> None:
+    """The table of options uses the names of the fields."""
+    text = (Path(__file__).parents[1] / readme).read_text(encoding="utf-8")
+    fields = translations(language)["options"]["step"]["init"]["data"]
+
+    for name in fields.values():
+        assert f"| {name} |" in text, name
+
+
+@pytest.mark.parametrize("readme", ["README.no.md", "README.md", "README.en.md"])
+def test_readme_can_be_shown_in_the_marketplace(readme: str) -> None:
+    """The Marketplace gives headings no ids, and hides an unclosed section to the end.
+
+    Relative links go to the repository, so the files must be there.
+    """
+    root = Path(__file__).parents[1]
+    text = (root / readme).read_text(encoding="utf-8")
+    markers = re.findall(r"<!--\s*ha-marketplace:exclude-(start|end)\s*-->", text)
+    links = re.findall(r"(?<!!)\[[^\]]*\]\(([^)#]+)[^)]*\)", text)
+
+    assert markers == ["start", "end"] * (len(markers) // 2)
+    assert "](#" not in text
+    for link in links:
+        if "://" not in link:
+            assert (root / link).is_file(), link
+
+
+@pytest.mark.parametrize("readme", ["README.no.md", "README.md"])
+def test_readme_images_are_in_the_repository(readme: str) -> None:
+    """Relative images come from the repository, on GitHub and in the Marketplace."""
+    root = Path(__file__).parents[1]
+    text = (root / readme).read_text(encoding="utf-8")
+    found = re.findall(r'!\[[^\]]*\]\(([^)]+)\)|<img src="([^"]+)"', text)
+    images = [
+        image
+        for image in (markdown or html for markdown, html in found)
+        if "://" not in image
+    ]
+
+    assert images
+    for image in images:
+        assert (root / image).is_file(), image
+
+
+@pytest.mark.parametrize(
+    ("readme", "language"), [("README.no.md", "nb"), ("README.md", "en")]
 )
 def test_readme_names_the_menu_options_as_the_setup_shows_them(
     readme: str, language: str
