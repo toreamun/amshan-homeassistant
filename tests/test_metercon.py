@@ -279,6 +279,13 @@ def test_serial_port_without_secrets(port: str, shown: str) -> None:
             "Password REDACTED or REDACTED refused",
             id="decoded-and-as-typed",
         ),
+        # A plus is a plus in a user name or password, but a blank in a query
+        pytest.param(
+            "rfc2217://user:p%40+ss@192.0.2.10:2217",
+            "Password p@+ss refused",
+            "Password REDACTED refused",
+            id="plus-in-password",
+        ),
         pytest.param(
             " rfc2217://user:SE@CRET@192.0.2.10:2217",
             "Cannot open user:SE@CRET@192.0.2.10",

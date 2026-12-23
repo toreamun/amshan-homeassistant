@@ -507,6 +507,19 @@ class _KeywordOnlyError(Exception):
         super().__init__(f"Cannot open {port}")
 
 
+class _TextError(Exception):
+    """An error whose text cannot be made when it has been made again."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(text)
+        self.made_again = "SECRETWORD" not in text
+
+    def __str__(self) -> str:
+        if self.made_again:
+            raise ValueError(self.args[0])
+        return str(self.args[0])
+
+
 class _PortError(Exception):
     """An error that puts the port in its text again when it is made again."""
 
@@ -564,6 +577,11 @@ _SHOWN = "socket://REDACTED@192.0.2.10:3001"
             _KeywordOnlyError(port=SECRET_URL),
             f"ConnectionError: Cannot open {_SHOWN}",
             id="not-made-again",
+        ),
+        pytest.param(
+            _TextError(f"Cannot open {SECRET_URL}"),
+            f"ConnectionError: Cannot open {_SHOWN}",
+            id="no-text-made-again",
         ),
         pytest.param(
             _PortError("Cannot open"),
