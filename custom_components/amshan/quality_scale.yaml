@@ -73,30 +73,12 @@ rules:
     status: todo
     comment: Waits for discovery.
   docs-data-update: done
-  docs-examples:
-    status: todo
-    comment: The README has no automation or dashboard examples.
-  docs-known-limitations:
-    status: todo
-    comment: >-
-      Some limitations are mentioned in the README, but they are not listed
-      together.
-  docs-supported-devices:
-    status: todo
-    comment: >-
-      The README lists some readers. The meters it is tested with are on the
-      wiki. Meters that cannot be used are not listed.
-  docs-supported-functions:
-    status: todo
-    comment: The README does not list the sensors.
-  docs-troubleshooting:
-    status: todo
-    comment: >-
-      The README has advice on the serial port, but no troubleshooting
-      section.
-  docs-use-cases:
-    status: done
-    comment: Only the Norwegian README describes what the sensors can be used for.
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
   dynamic-devices:
     status: exempt
     comment: Each config entry is one meter, which is one device.

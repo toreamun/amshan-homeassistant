@@ -1,197 +1,236 @@
-<img src="https://raw.githubusercontent.com/toreamun/amshan-homeassistant/master/custom_components/amshan/brand/icon.png" width="128" alt="logo">
+<img src="custom_components/amshan/brand/icon.png" width="128" alt="logo">
 
-[![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
-[![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](LICENSE)
+**[Norsk](README.no.md)**
 
-![Project Maintenance](https://img.shields.io/badge/maintainer-Tore%20Amundsen%20%40toreamun-blue.svg?style=for-the-badge)
-[![buy me a coffee](https://img.shields.io/badge/If%20you%20like%20it-Buy%20me%20a%20coffee-orange.svg?style=for-the-badge)](https://www.buymeacoffee.com/toreamun)
+# AMS HAN meter for Home Assistant
 
-[English](README.en.md)
+**See your electricity use as it happens.**
 
-# AMS HAN Home Assistant integrasjon
+A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds. Everything stays on your own network, without a cloud service.
 
-Home Assistant-integrasjon for norske og svenske strømmålere. Både DLMS- og P1-format støttes. Integrasjonen skal i prinsippet fungere med alle typer lesere som videresender datastrømmen fra måleren direkte ([serieport/TCP-IP](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk)) eller oppdelt som [meldinger til MQTT](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT). Noen aktuelle lesere er:
-| Leser | stream/MQTT | DLMS/P1 |Land|
-| ------------------------------------------------------------------------------------------------- | ----------- | ---------- |--|
-| [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#tibber-pulse) | MQTT | DLMS og P1 | NO, SE|
-| [energyintelligence.se P1 elmätaravläsare](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#energyintelligencese-p1-elm%C3%A4taravl%C3%A4sare) | MQTT | P1 | SE |
-| [AmsToMqttBridge og amsleser.no](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-MQTT#amstomqttbridge-og-amsleserno) [ver 2.1](https://github.com/gskjold/AmsToMqttBridge/milestone/22) | MQTT | DLMS | NO, SE? |
-| [M-BUS slave](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#m-bus-enhet) | stream | DLMS | NO, SE |
-| [Oss brikken](https://github.com/toreamun/amshan-homeassistant/wiki/Lesere-serieport-og-nettverk#oss-brikken) | stream | DLMS | NO |
+With the integration you can:
 
-Målerne og landene integrasjonen er testet med, står på wikisiden [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk).
+- follow your use hour by hour, with cost, in the energy dashboard;
+- see how much power you use right now, and how the load is spread over the phases;
+- get a warning before an hour gets expensive, when your grid tariff depends on your highest hours.
 
-Integrasjonen benytter [local push](https://www.home-assistant.io/blog/2016/02/12/classifying-the-internet-of-things/), og Home Assistant blir derfor oppdatert umiddelbart etter at måleren har sendt ut nye data på porten (2 sekund, 10 sekund, og hver hele time, avhengig av informasjonselement og målertype). Flere målere kan være tilknyttet samme Home Assistant-installasjon.
+## What you need
 
-Integrasjonen krever Home Assistant 2026.11 eller nyere.
+1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it.
+2. **A reader in the port** that passes on the raw data of the meter, unchanged:
 
-Tibber Pulse kan pakke flere målermeldinger i én MQTT-melding. Slike meldinger leses fra versjon 2026.12.1 for HAN-varianten og fra versjon 2026.12.2 for P1-varianten, der telegrammene også er komprimert.
+   | Reader | Connection |
+   |---|---|
+   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT |
+   | [AmsToMqttBridge / amsleser.no](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#amstomqttbridge-and-amsleserno), set to send raw data | MQTT |
+   | [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) P1 readers | MQTT |
+   | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), also through ser2net or ESPHome | Serial port or network |
 
-**Se [wikien](https://github.com/toreamun/amshan-homeassistant/wiki/) for lesere og tips.**
+   Readers that only send finished values as JSON cannot be used.
+3. **Home Assistant 2026.11 or newer.** If your reader uses MQTT, set up the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) first.
 
-## Oppsett
+Encrypted data and a few other meters cannot be read yet: see Known limitations further down. **Have a DSMR P1 meter** (the Netherlands, Belgium, Luxembourg, Sweden)? You can also use the built-in [DSMR](https://www.home-assistant.io/integrations/dsmr/) integration.
+
+## What you get
+
+One device per meter, with sensors for the values the meter sends:
+
+![The device page of a meter in Home Assistant, with power, current, voltage and energy.](docs/images/device-en.png)
+
+| Sensors | Unit | Updated |
+|---|---|---|
+| Power import and export, total and per phase | W | Every few seconds |
+| Current and voltage per phase | A, V | Every few seconds |
+| Energy import and export, live (estimated) | kWh | About once a minute |
+| Energy import and export, hourly: the counter of the meter | kWh | Once an hour, a few seconds past the hour; with every message for Swedish and P1 meters |
+| Reactive power and reactive energy | var, kvarh | Like power and energy |
+| Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
+
+How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase is disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
+
+The sensors become unavailable when no data has come for a while (six times the usual interval, at least 30 seconds), and available again with the next message. When a choice is needed, such as the decimals of some Kamstrup meters, the integration asks under Settings → System → Repairs.
 
 <!-- ha-marketplace:exclude-start -->
-[![Åpne Home Assistant og vis integrasjonen, klar til å installeres.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+## Install
 
-Installer integrasjonen fra markedsplassen, som administrator: Innstillinger → Marketplace, søk etter «amshan», åpne integrasjonen og velg «Installer». Bekreft versjonen med «Installer» igjen. Oppsettet åpnes når den er installert. Se [wikien](https://github.com/toreamun/amshan-homeassistant/wiki/Nedlasting-av-integrasjonen) for installering uten markedsplassen.
+[![Open Home Assistant and show the integration, ready to install.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+
+As an administrator: Settings → Marketplace, search for "amshan", open the integration and select "Install". To install without the Marketplace, see the [wiki](https://github.com/toreamun/amshan-homeassistant/wiki/Installation).
+
+[![Open Home Assistant and start setting up AMS HAN meter.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=amshan)
 <!-- ha-marketplace:exclude-end -->
 
-[![Åpne Home Assistant og start oppsettet av AMS HAN meter.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=amshan)
+## Set up
 
-Legg til «AMS HAN meter» med knappen over, eller under Innstillinger → Enheter og tjenester. Velg «USB-adapter eller serieport», «Nettverk (TCP)» eller «MQTT». En ESPHome-enhet med serieproxy står i listen over porter under «USB-adapter eller serieport».
+Setup opens when the integration is installed. Later, add a meter under Settings → Devices & services → "Add integration" → "AMS HAN meter". Choose how the meter is connected:
 
-Oppsettet venter på en melding fra måleren for å finne produsent, type og ID. Noen målere, som Kaifa, sender først en kort liste uten måler-ID; oppsettet venter da opptil 12 sekunder til på en liste med den. Mens måleren leses, viser oppsettet hva det gjør. Kommer det ingen data som kan leses, vises en feil, som regel innen et par minutter; se [Feilsøking](https://github.com/toreamun/amshan-homeassistant/wiki/Feils%C3%B8king) i wikien. En P1-måler settes opp fra det første telegrammet, eller fra det andre når baudrate eller paritet skal finnes. En måler som ikke sender ID-en sin, får ingen unik ID, og kan bare legges til på en serieport, vert og port eller et sett med MQTT-emner som ingen annen oppføring bruker, og ingen annen måler kan da legges til der. Oppsettet sier da hvilken oppføring som bruker tilkoblingen.
+- **"USB adapter or serial port"**: choose the port in the list. It also shows ESPHome serial proxies. The integration finds the baud rate and parity itself.
+- **"Network (TCP)"**: the host and port of a device that shares the HAN port, such as ser2net or ESPHome.
+- **"MQTT"**: the topic the reader publishes to. Enter one topic in each field.
 
-På Linux bør du bruke et enhetsnavn under `/dev/serial/by-id/` for en serieenhet, siden det som regel er det samme når enheten kobles til på nytt. Baudrate og paritet finnes ved å prøve, siden målere og adaptere varierer, og det som virker, lagres. Du kan også velge dem selv under «Avansert». P1 bruker ingen paritet (N).
+Setup waits for a message from the meter to find its manufacturer, type and meter ID. This usually takes a few seconds, and can take a couple of minutes. Kamstrup meters with the Norwegian data format are then asked how many decimals the display shows. **No data?** See Troubleshooting further down.
 
-Har integrasjonen en gammel enhet som ikke lenger er i bruk, for eksempel «Aidon None» fra en eldre versjon, kan du fjerne den med «Remove device» i menyen på kortet «Enhetsinformasjon» på enhetssiden. Blir det avvist, vent til sensorene for måleren har fått verdier, og prøv igjen. Enheten for måleren i bruk kan ikke fjernes slik; den fjernes sammen med oppføringen.
+Got a new port, address or reader for the same meter? Select "Reconfigure" in the menu (⋮) of the entry for the meter; sensors and history are kept. For a second meter, add the integration once more.
 
-### Feltene i oppsettet
+<details>
+<summary>All fields of the setup</summary>
 
-| Tilkobling | Felt | Verdi |
+| Connection | Field | What to enter |
 |---|---|---|
-| Serieport | Serieport | En adapter i lista, eller et enhetsnavn eller en URL (se [Serieport](#serieport)) |
-| Serieport, Avansert | Baudrate | Auto som standard: prøver 2400, 115200 og 9600. Du kan også skrive inn en annen verdi |
-| Serieport, Avansert | Paritet | Auto som standard: prøver partall (E), ingen (N) og oddetall (O) |
-| Serieport, Avansert | Databiter | 8 som standard |
-| Serieport, Avansert | Stoppbiter | 1 som standard |
-| Serieport, Avansert | Flytkontroll: XON/XOFF, RTS/CTS og DSR/DTR | Av som standard |
-| Nettverk (TCP) | Vert | Navnet eller IP-adressen til enheten |
-| Nettverk (TCP) | Port | TCP-porten som er satt opp i enheten, for eksempel i ser2net |
-| MQTT | MQTT-emner | Ett eller flere emner som leseren sender på. MQTT-integrasjonen i Home Assistant må være satt opp først |
+| Serial port | Serial port | An adapter in the list, a device name such as `/dev/serial/by-id/…`, or a URL (see "Serial ports, also over the network" at the end) |
+| Serial port, "Advanced" | Baud rate | "Auto" tries 2400, 115200 and 9600. You can also enter another value, from 50 to 4000000 |
+| Serial port, "Advanced" | Parity | "Auto" tries even (E), none (N) and odd (O) |
+| Serial port, "Advanced" | Data bits, stop bits | 8 and 1 by default |
+| Serial port, "Advanced" | Flow control (XON/XOFF, RTS/CTS, DSR/DTR) | Off by default |
+| Network (TCP) | Host, port | The host name or IP address of the network device, and the TCP port set up in it, such as in ser2net |
+| MQTT | MQTT topics | The topics the reader publishes to |
+| All, Kamstrup with the Norwegian data format | Decimals of the energy on the display | What the display of the meter shows: two decimals (the standard) or three. Can be changed later under Options |
 
-For `socket://` og `tcp://` brukes ikke feltene under «Avansert»: Porten stilles inn i enheten i andre enden.
+With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not used: the network device sets them.
 
-### Endre tilkoblingen
+</details>
 
-Får måleren en ny port, adresse eller leser, velger du «Rekonfigurer» i menyen (⋮) til oppføringen under Innstillinger → Enheter og tjenester → AMS HAN meter. Skjemaet viser innstillingene som er i bruk, og du kan også bytte mellom serieport, nettverk og MQTT. Sensorene, historikken og valgene beholdes.
+## Energy dashboard
 
-Måleren leses på den nye tilkoblingen før den lagres, og det må være samme måler. Er oppføringen satt opp med måler-ID, må måleren sende den samme ID-en. Er den satt opp uten, sammenlignes det som er kjent om måleren, som produsent og type, og du må bekrefte at det er den samme. En ny måler legges til som en egen oppføring.
+**Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish and P1 meters do, the integration disables the live sensors, and the hourly one is just as good.
 
-Oppføringen stoppes mens måleren leses, siden den kan holde porten eller plassen på serveren. Det gjelder ikke når den gamle eller den nye tilkoblingen er MQTT. Den starter igjen når lesingen er ferdig, med de gamle innstillingene hvis tilkoblingen ikke ble endret.
+1. Go to Settings → Energy. Home Assistant lists the energy sensors of the meter that are not in the dashboard yet.
+2. On "Cumulative active import energy (live, estimated)", choose "Grid consumption" and select "Add". Without live sensors, add "Cumulative hourly active import energy" instead.
+3. If you produce power, add the export sensor of the same kind as "Return to grid".
+4. Select "Dismiss" on the others. **Never add both the live and the hourly sensor for the same direction**, or your use is counted twice.
 
-## Valg
+![The energy suggestions of Home Assistant, with the live import energy sensor chosen as grid consumption.](docs/images/energy-en.png)
 
-Under valgene for integrasjonen (Innstillinger → Enheter og tjenester → AMS HAN meter → Konfigurer) finnes:
+**Why live?** A Norwegian meter sends the counter a few seconds past the hour. With the hourly sensor, what you used between 17 and 18 shows up in the hour 18–19, and is priced with that hour. The live sensor adds up the power as it is measured, so nearly all your use lands in the hour it was used. It is an estimate: see Known limitations.
 
-- **Forhold for strømtransformator (skaleringsfaktor)** for strøm, effekt og energi. Noen målere er koblet via strømtransformator, for eksempel med faktor 50, og skaleringsfaktoren gir da riktige verdier. Den er 1 som standard, og må være et tall over 0. Endres faktoren etter at energistatistikk finnes, får statistikken et stort sprang for både timesavlesningen og den løpende energien: telleren endrer skala, og Home Assistant tar et fall som en ny teller som starter på null. Spranget må rettes under Innstillinger → Verktøy → Statistikk.
-- **Intervall for løpende energi (sekunder)**: hvor ofte de løpende energisensorene skrives mens effekt mottas, 10–300 sekunder, standard 60. Verdien skrives også rett før hvert femte minutt og når en timesavlesning blir brukt, så intervallet endrer energistatistikken lite. Et kortere intervall oppdaterer verdien som vises oftere, men lagrer flere tilstander.
+The entity IDs, where `<manufacturer>` is the manufacturer of the meter, such as `aidon`, `kaifa` or `kamstrup`:
 
-## Når det ikke kommer data
-
-Sensorene blir utilgjengelige når det ikke har kommet data som kan leses fra måleren på en stund: seks ganger den lengste vanlige tiden mellom meldingene, men minst 30 sekunder og høyst 10 minutter. Til den vanlige tiden er kjent, er det 60 sekunder. De blir tilgjengelige igjen fra neste melding som kan leses. En nettverkstilkobling lukkes og åpnes på nytt hvis det ikke kommer noe i det hele tatt.
-
-## Spenning på fase L2 for noen Kaifa-målere
-
-Kaifa-målerne MA304H3E og MA304T3 er laget for IT-nett og måler ikke spenningen på fase L2. MA304T3 måler heller ikke strømmen på L2. De sender alltid 0 for disse verdiene, og det betyr ikke at det er feil på fasen.
-
-Sensorene for disse verdiene er deaktivert når måleren legges til. Har du dem fra en eldre versjon, får du én gang spørsmål under Innstillinger → System → Reparasjoner om du vil deaktivere eller beholde dem. Historikken beholdes, og sensorene kan aktiveres igjen i innstillingene for entiteten.
-
-## Fjerne integrasjonen
-
-1. Åpne Innstillinger → Enheter og tjenester → AMS HAN meter, og velg «Slett» i menyen (⋮) til oppføringen. Enheten og sensorene fjernes sammen med den. Gjør dette for hver måler.
-2. Er integrasjonen installert fra markedsplassen, spør Home Assistant når du sletter den siste oppføringen, om du vil avinstallere den også. Velg «Avinstaller» hvis du ikke vil bruke integrasjonen lenger. Du kan også gjøre det senere under Innstillinger → Marketplace: åpne integrasjonen (AMS HAN meter, før versjon 2026.12.5 AmsHan), velg «Avinstaller» i menyen (⋮) og bekreft. Er den installert uten markedsplassen, sletter du mappen `custom_components/amshan` i konfigurasjonsmappen. Ber Home Assistant om omstart under Innstillinger → System → Reparasjoner, starter du den på nytt der.
-
-Brukes sensorene i energipanelet, i automasjoner eller i andre dashbord, må de fjernes der også. En leser som sender til MQTT, fortsetter å sende til den blir endret.
-
-## Løpende energi (estimert)
-
-Norske målere sender energitelleren én gang i timen, noen sekunder etter hver hele time. Sensorene med timesavlesningen («Akkumulert aktiv importenergi (timesavlesning)») endrer seg derfor først når avlesningen kommer, og energipanelet i Home Assistant legger hele timens forbruk i timen etter.
-
-Sensorene «Akkumulert aktiv importenergi (løpende, estimert)» og «Akkumulert aktiv eksportenergi (løpende, estimert)» viser energien mens den brukes. Verdien er siste timesavlesning pluss effekten som er målt siden. Når måleren sender timesavlesningen av energitelleren, justeres verdien slik at den ligger mellom avlesningen og 10 Wh over den (se under). Verdien går ikke ned, bortsett fra når måleren er byttet eller nullstilt og en avlesning fra en senere time har bekreftet det. Attributtene `last_reading` og `last_reading_time` viser den siste avlesningen som er brukt, og tiden den gjelder for: hele timen, eller når den kom for målere som sender den i hver melding. Etter installasjon er verdien ukjent til første timesavlesning kommer.
-
-Home Assistant lagrer det som trengs for å fortsette etter en omstart hvert 15. minutt og når Home Assistant stopper. Stopper Home Assistant uten å avslutte, for eksempel ved strømbrudd, kan verdien etter omstarten være lavere enn den siste som ble vist. Er nedgangen under 10 %, slik den blir for en måler som har vært i bruk en stund, viser energipanelet negativt forbruk i én periode, som tas igjen etterpå. For en ny måler med en telleverdi under ca. ti ganger forbruket i et kvarter, kan nedgangen bli 10 % eller mer, og da tolker Home Assistant den som en nullstilt teller. Den innebygde integralsensoren i Home Assistant har samme begrensning.
-
-### Hvilken sensor i energipanelet?
-
-Velg én av dem for forbruk, og tilsvarende for retur:
-
-| | Løpende, estimert (anbefalt for norske målere) | Timesavlesning |
-|---|---|---|
-| Sensor | `sensor.<produsent>_active_energy_import_estimated` | `sensor.<produsent>_active_power_import_total` |
-| Time forbruket havner i | Timen det ble brukt, fordelt på femminutters perioder | Timen etter, fordi avlesningen kommer etter timen |
-| Kostnad med timespris | Priset omtrent når strømmen ble brukt | Priset med prisen i timen etter |
-| Oppdateres | Mens strøm brukes (standard minst hvert minutt) | Én gang i timen |
-| Grunnlag | Siste avlesning pluss målt effekt, justert ved hver avlesning | Målerens egen teller, uendret |
-| Avvik fra måleren per time | Små; i våre målinger på to norske målere havnet 0,2–1 % av energien i feil time når dataene kom jevnt | Ingen i mengde, men hele timen er forskjøvet én time |
-| Når data mangler | Energien fra perioden kommer med neste avlesning | Det samme |
-| Lagrede tilstander | Opptil ca. 1 750 i døgnet med standard intervall | 24 i døgnet |
-| Svenske målere og P1 | Ikke nødvendig, av som standard (se under) | Riktig time, fordi telleren kommer i hver melding |
-
-Velg timesavlesningen hvis du vil ha målerens egne tall uten noen beregning og kan leve med at forbruket vises en time for sent, eller hvis måleren sender telleren i hver melding.
-
-### Koble til energipanelet
-
-Åpne Energi-panelet og velg «Energikonfigurasjon» (eller gå til `/config/energy`). Under fanen Elektrisitet, i delen Strømnett, velger du «Legg til nettilkobling», eller endrer nettilkoblingen du har, og fyller ut:
-
-| Felt | Løpende, estimert | Timesavlesning |
-|---|---|---|
-| Energi importert fra nettet | `sensor.<produsent>_active_energy_import_estimated` | `sensor.<produsent>_active_power_import_total` |
-| Energi eksportert til nettet (hvis du produserer strøm) | `sensor.<produsent>_active_energy_export_estimated` | `sensor.<produsent>_active_power_export_total` |
-
-`<produsent>` er målerprodusenten med små bokstaver, for eksempel `sensor.aidon_active_energy_import_estimated`, `sensor.kaifa_…` eller `sensor.kamstrup_…`. Har du flere målere fra samme produsent, eller har du endret entitets-ID-en, ser du riktig ID i entitetsinnstillingene. Bruk ikke begge samtidig, da telles forbruket to ganger. Pris settes i energipanelet; integrasjonen regner ikke kostnad.
-
-For å se effekten i sanntid i energipanelet velger du i samme dialog «To sensorer» under «Effektmåling», og fyller ut:
-
-| Felt | Sensor |
+| Sensor | Entity ID |
 |---|---|
-| Strøm importert fra nettet | `sensor.<produsent>_active_power_import` |
-| Strøm eksportert til nettet | `sensor.<produsent>_active_power_export` |
+| Live energy | `sensor.<manufacturer>_active_energy_import_estimated` |
+| Hourly energy | `sensor.<manufacturer>_active_power_import_total` |
 
-Home Assistant lager da en hjelpesensor med netto effekt (import minus eksport). Effekten vises bare; forbruket regnes fortsatt fra energisensoren, så dette kan brukes sammen med begge valgene over.
+For export, replace `import` with `export`. The ID of the hourly sensor says `power` for historical reasons, but the sensor is energy.
 
-- Bytter du sensor i energipanelet, vises ikke lenger forbruket før byttet i panelet. Dataene ligger fortsatt i databasen.
-- Mangler data en stund, for eksempel mens Home Assistant starter på nytt, kommer energien fra den perioden med neste timesavlesning.
-- Stiger avlesningen mye mer enn den målte effekten tilsier, brukes den først når en avlesning fra en senere time bekrefter den. Er ingen avlesning brukt på tre timer, skriver integrasjonen en advarsel i loggen. Timesensoren viser da målerens tall.
-- Svenske målere og P1-målere sender telleren i hver melding. Der er timesensoren allerede riktig. De løpende sensorene lages som av når de tre første fullstendige listene etter at måleren er lagt til, alle har telleren, slik de har fra svenske målere og P1. En norsk måler som legges til akkurat når timeslista kommer, får dem slått på fra neste liste. Sensorene kan slås på i entitetsinnstillingene.
+If you switch from the hourly to the live sensor, the dashboard no longer shows the use before the switch. The data is still in the database.
 
-### Hvorfor fra avlesningen til 10 Wh over, og ikke lik avlesningen
+For live power in the dashboard, edit the grid connection and use `…_active_power_import` for "Power imported from grid" and `…_active_power_export` for "Power exported to grid".
 
-- Avlesningen kommer noen sekunder etter timen. Da har energipanelet allerede fått timens forbruk fra det beregnede tallet, så en justering havner i den nye timen. Hvis verdien alltid ble satt lik avlesningen, ville hvert lille avvik bli flyttet til neste time.
-- Avlesningen er selv unøyaktig. En Aidon-måler sender telleren i steg på 10 Wh. Viser den 100,00 kWh, kan telleren egentlig stå på alt fra 100,000 til 100,009 kWh, hvis måleren kutter av og ikke runder av (det har vi antatt, ikke bekreftet).
-- Derfor justeres bare tall som ikke kan stemme med avlesningen, og bare til nærmeste grense. Med avlesningen 100,00 kWh:
-  - 100,006 kWh passer og blir stående.
-  - 99,995 kWh er for lavt og heves til 100,000. De 5 Wh havner i den nye timen.
-  - 100,025 kWh er for høyt. Det beregnede tallet settes ned til 100,010, men siden verdien som vises aldri går ned, står den stille på 100,025 til forbruket har tatt igjen de 15 Wh. Den nye timen får da 15 Wh mindre.
-- For målere som sender telleren i hele Wh, som Kaifa, er båndet bredere enn oppløsningen. Der tar det opp små feil i den målte effekten.
-- I våre målinger på to målere ga båndet mindre energi i feil time enn å sette verdien lik avlesningen. Et bredere bånd ga litt mindre, men 10 Wh dekker oppløsningen og holder verdien nærmere telleren.
+## Automation examples
 
-## Serieport
+Make a new automation, choose "Edit in YAML" in the menu (⋮), and paste one of these. The examples use an Aidon 6525 meter: replace the entity IDs with yours, which you find under Settings → Devices & services → Entities.
 
-Integrasjonen låser serieporten så lenge den er koblet til. På Linux og macOS er det en rådgivende lås (`flock`): andre programmer som også låser porten, får ikke åpnet den samtidig, men programmer som ikke låser porten, blir ikke stoppet. På Windows kan en serieport bare åpnes av ett program om gangen.
-
-Bare ett program bør lese fra porten. Når to programmer leser fra samme serieport, får hvert av dem bare deler av datastrømmen. Står leseren på en annen maskin, kan for eksempel [ser2net](https://github.com/cminyard/ser2net) gjøre porten tilgjengelig over nettverket, og integrasjonen kobles til over TCP/IP. Med tilkoblingstypen nettverk (TCP/IP) må ser2net bruke rå TCP (`accepter: tcp,PORT`).
-
-Integrasjonen åpner serieporter med [serialx](https://github.com/puddly/serialx). Feltet for serieport godtar også en URL: `rfc2217://VERT:PORT` for en port som er delt med RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` i ser2net), og `socket://VERT:PORT` eller `tcp://VERT:PORT` for rå TCP. Med RFC 2217 settes baud, databiter, paritet og stoppbiter i Home Assistant; med rå TCP settes de i ser2net. URL-typen må passe med oppsettet i ser2net: `rfc2217://` mot rå TCP gir «Kunne ikke koble til», og `socket://` eller `tcp://` mot RFC 2217 gir «Fikk ingen data fra måleren som kunne leses».
-
-URL-typene i pyserial som serialx ikke har, som `hwgrep://` og `spy://`, støttes ikke lenger. **Ved oppgradering:** en oppføring som er satt opp med en slik URL, kobler ikke til lenger. Velg «Rekonfigurer» for oppføringen og oppgi enhetsnavnet, på Linux det under `/dev/serial/by-id/`.
-
-Når Home Assistant starter eller oppføringen lastes, åpnes porten eller forbindelsen til verten først. Går ikke det, for eksempel fordi adapteren ikke er satt inn, står oppføringen som ikke klar med grunnen, og Home Assistant prøver igjen med økende mellomrom, opptil 10 minutter mellom hvert forsøk. Starter Home Assistant før en ser2net-maskin eller ESP-bro er oppe, for eksempel etter et strømbrudd, kan det derfor gå opptil 10 minutter fra den er oppe til det kommer data. Velg «Last inn på nytt» på oppføringen for å prøve med en gang. Når Home Assistant ser at en USB-adapter settes inn, lastes en oppføring som venter på porten, etter noen sekunder og uten å vente på neste forsøk. Det gjelder når porten er lagret som lenken under `/dev/serial/by-id/` eller som enheten adapteren får, for eksempel `/dev/ttyUSB0`. En URL-type eller innstilling som ikke kan virke, vises som en feil og prøves ikke igjen. Mister integrasjonen forbindelsen senere, prøver den selv å koble til igjen, med økende mellomrom opp til ett minutt, også om porten da er låst av et annet program. Når du legger til en serieport, velger du den i lista, som også har ESPHome-enheter med serieproxy, eller skriver den inn. Ingen port åpnes før du sender skjemaet. En port som skrives inn som `/dev/ttyUSB0`, lagres som lenken under `/dev/serial/by-id/` når adapteren har en slik lenke, fordi nummeret kan endre seg når adapteren kobles til på nytt. En ren `socket://VERT:PORT` uten noe mer lagres som en nettverkstilkobling (TCP/IP).
-
-## Serieenhet på en annen maskin
-
-Er enheten koblet til en Linux-maskin, kan [ser2net](https://github.com/cminyard/ser2net) gjøre den tilgjengelig over TCP/IP. Denne ser2net-konfigurasjonen i YAML (`/etc/ser2net.yaml`) gjør en M-Bus-serieenhet med 2400 baud, 8 databiter, partall paritet og 1 stoppbit (8E1) tilgjengelig på TCP-port 3001. Med `kickolduser` erstatter en ny tilkobling den gamle:
+**Warn about high power.** Notify when import power has been over 8 kW for five minutes:
 
 ```yaml
-connection: &han
-  accepter: tcp,3001
-  enable: on
-  options:
-    kickolduser: true
-  connector: serialdev,/dev/ttyUSB0,2400e81,local
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.aidon_active_power_import
+    above: 8000
+    for: "00:05:00"
+actions:
+  - action: notify.persistent_notification
+    data:
+      message: "Power use is {{ states('sensor.aidon_active_power_import') }} W"
 ```
 
-Velg så nettverkstilkobling i oppsettet, og skriv inn vertsnavn og port.
+**Energy used so far this hour.** Useful when your grid tariff depends on your highest hours, as in Norway.
 
-# Muligheter i Home Assistant
+1. Settings → Devices & services → Helpers → "Create helper" → "Utility Meter".
+2. Name: "Energy this hour". Input sensor: the live import energy sensor (without live sensors, the hourly one). Meter reset cycle: "Hourly".
+3. Find the entity ID of the helper. It gets the device name in front of its own, such as `sensor.aidon_6525_energy_this_hour`.
+4. Warn before a limit:
 
-![image](https://user-images.githubusercontent.com/12134766/150297088-535246b1-bd95-406c-8f52-6007a6220e6d.png)
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.aidon_6525_energy_this_hour
+    above: 4.5  # just under a step of the grid tariff at 5 kWh
+actions:
+  - action: notify.persistent_notification
+    data:
+      message: "{{ states('sensor.aidon_6525_energy_this_hour') }} kWh used this hour"
+```
 
-Energisensorene for import og eksport (eksport er aktuelt hvis du produserer strøm) kan kobles til [Home Assistant Energy](https://www.home-assistant.io/blog/2021/08/04/home-energy-management/). Bruk de løpende sensorene for å få forbruket i riktig time (se [Koble til energipanelet](#koble-til-energipanelet)):
+The warning comes only when that much has already been used this hour, so set the limit well below the step. To get it on your phone, use `notify.mobile_app_<your phone>` instead.
 
-![image](https://user-images.githubusercontent.com/12134766/150021268-28f01386-0583-4f76-9b78-b35882d2019e.png)
+## Options
 
-Sensorene for spenning og forbruk kan man f.eks selv sette opp i Home Assistant som sensor ("speedometer") eller historikk (graf).
+Select "Configure" on the entry. Most meters need none of these.
 
-![image](https://user-images.githubusercontent.com/12134766/150298075-d21617c5-7e17-44b3-8fc7-196af9f22f08.png)
+| Option | What it is for |
+|---|---|
+| Current transformer ratio (scale factor) | Only for meters connected through a current transformer that send the values without the ratio applied. Enter the ratio on the transformer, such as 40 for 200/5 A |
+| Interval for the live energy (seconds) | How often the live energy sensors are updated, 10–300 seconds, default 60 |
+| Decimals of the energy on the display (Kamstrup) | Only for Kamstrup meters with the Norwegian data format. Choose what the display of the meter shows |
+
+If you change the scale factor or the decimals later, the energy statistics get a jump. Correct it under Settings → Tools → Statistics.
+
+## Troubleshooting
+
+- **"No readable data came from the meter"**: check that the reader sits in the port and that the port is open. For MQTT, check the topic and that the reader sends raw data, not JSON.
+- **"Data came, but could not be read"**: for a serial port, usually the wrong baud rate or parity: choose them under "Advanced". For network, set them in the network device, such as ser2net. For MQTT, check that the reader sends raw data.
+- **"Serial port not found", or Home Assistant has no access to it**: see [The USB adapter in Linux](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#the-usb-adapter-in-linux), also for Docker and virtual machines.
+- **Energy 10 times too high, or values far too low**: see the decimals and the current transformer ratio under Options above.
+- **Sensors unavailable**: no data has come for a while. The integration connects again by itself; if the sensors do not come back, check the reader, and see [Troubleshooting in the wiki](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshooting#sensors-become-unavailable).
+
+All the messages of the setup, and what to do, are on the [troubleshooting page](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshooting) of the wiki.
+
+When you [open an issue](https://github.com/toreamun/amshan-homeassistant/issues), attach the diagnostics: menu (⋮) of the entry → "Download diagnostics". They hide the meter ID.
+
+A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshooting#log-and-diagnostics) is different: it contains your meter ID and your energy use. Do not post it publicly unless you are fine with sharing that.
+
+## Known limitations
+
+- **Reads only.** The integration cannot change anything in the meter.
+- **Not all meters.** Encrypted data, DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
+- **Kaifa MA304H3E and MA304T3** always send 0 for the voltage of phase L2 (MA304T3 also for the current), as they are made for the IT earthing system (230 V without neutral). These sensors are disabled when the meter is added. If you have them from an older version, you are asked once under Settings → System → Repairs.
+- **One program per serial port.** Two programs reading the same serial port each get parts of the data. Use ser2net to share it.
+- **Sensors for what the meter sends.** A meter that does not send a value, such as power per phase, gets no sensor for it.
+
+## Remove a meter, or the integration
+
+1. Remove the sensors of the meter from the energy dashboard, and from automations and helpers that use them.
+2. Under Settings → Devices & services → AMS HAN meter, open the menu (⋮) of the entry for the meter and select "Delete".
+3. To remove the integration, delete every entry. Home Assistant then offers to uninstall it. If you installed it without the Marketplace, delete the folder `custom_components/amshan` and restart Home Assistant.
+
+## More
+
+<details>
+<summary>How the live energy is calculated</summary>
+
+The live sensors show the last hourly reading plus the power measured since. When the next reading comes, the value is adjusted so that it lies between the reading and 10 Wh above it. The reading itself can be up to 10 Wh below what the meter has really counted, as Aidon sends it in steps of 10 Wh. If the value were set equal to the reading, every small difference would move into the next hour. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour when the data came evenly. While Home Assistant runs, the value never goes down, except when a later reading has confirmed that the meter was replaced or reset.
+
+The attributes `last_reading` and `last_reading_time` show the last reading used. After installation the value is unknown until the first hourly reading. Every 15 minutes, and when it stops, Home Assistant saves what it needs to continue. After a power cut the value can be a little lower than the last one shown, and the energy dashboard then shows negative use in one period, which is made up for afterwards.
+
+</details>
+
+<details>
+<summary>Serial ports, also over the network</summary>
+
+Only one program should read from the port. The integration locks the port while it is connected. Use a name under `/dev/serial/by-id/` on Linux, as it stays the same when the adapter is plugged in again; a port entered as `/dev/ttyUSB0` is stored with its `/dev/serial/by-id/` name when the adapter has one.
+
+The serial port field also takes a URL:
+
+| You enter | Used for | Baud rate and parity are set in |
+|---|---|---|
+| `rfc2217://HOST:PORT` | A port shared with RFC 2217 (`accepter: telnet(rfc2217),tcp,PORT` in ser2net) | Home Assistant |
+| `socket://HOST:PORT` or `tcp://HOST:PORT` | Raw TCP (`accepter: tcp,PORT`), like "Network (TCP)" | The network device, such as ser2net |
+
+The URL type must match the setup of ser2net: `rfc2217://` to raw TCP gives "Could not connect", and `socket://` or `tcp://` to RFC 2217 gives "No readable data came from the meter". `hwgrep://` and `spy://` are not supported; for an entry from an older version that uses them, select "Reconfigure" and give the device name.
+
+If the port or host cannot be opened when Home Assistant starts, Home Assistant tries again, up to 10 minutes apart; select "Reload" on the entry to try at once. A USB adapter that is plugged in is picked up after a few seconds. See [Remote M-Bus device](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) for ser2net and ESPHome.
+
+</details>
+
+- [Wiki](https://github.com/toreamun/amshan-homeassistant/wiki): readers, configuration and troubleshooting
+- [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters)
+- [Releases](https://github.com/toreamun/amshan-homeassistant/releases)
+- The meter data is decoded by the [amshan](https://github.com/toreamun/amshan) library.
+
+<!-- ha-marketplace:exclude-start -->
+[![GitHub Release](https://img.shields.io/github/release/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/releases)
+[![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=for-the-badge)](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
+[![Buy me a coffee](https://img.shields.io/badge/If%20you%20like%20it-Buy%20me%20a%20coffee-orange.svg?style=for-the-badge)](https://www.buymeacoffee.com/toreamun)
+<!-- ha-marketplace:exclude-end -->
