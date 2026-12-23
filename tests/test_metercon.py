@@ -23,6 +23,7 @@ from custom_components.amshan.metercon import (
     get_connection_factory,
     is_network_connection,
     redact_serial_port,
+    redact_serial_port_secrets,
 )
 
 from . import KAIFA_LONG, SERIAL_CONFIG, read_fixture_bytes, tcp_data
@@ -261,6 +262,58 @@ async def test_serial_connection_passes_an_invalid_port_name_on() -> None:
 def test_serial_port_without_secrets(port: str, shown: str) -> None:
     """A key or password in a serial port URL is hidden, the rest is kept."""
     assert redact_serial_port(port) == shown
+
+
+@pytest.mark.parametrize(
+    ("port", "text", "shown"),
+    [
+        pytest.param(
+            "rfc2217://user:SECRET@192.0.2.10:2217",
+            "Failed: rfc2217://user:SECRET@192.0.2.10:2217, SECRET refused",
+            "Failed: rfc2217://REDACTED@192.0.2.10:2217, REDACTED refused",
+            id="url-and-password",
+        ),
+        pytest.param(
+            "rfc2217://user:SE%40CRET@192.0.2.10:2217",
+            "Password SE@CRET or SE%40CRET refused",
+            "Password REDACTED or REDACTED refused",
+            id="decoded-and-as-typed",
+        ),
+        pytest.param(
+            " rfc2217://user:SE@CRET@192.0.2.10:2217",
+            "Cannot open user:SE@CRET@192.0.2.10",
+            "Cannot open REDACTED@192.0.2.10",
+            id="at-in-password",
+        ),
+        pytest.param(
+            "esphome://192.0.2.10/?port_name=han&key=K3Y%2B%3D&password=PW",
+            "Key K3Y+= and PW refused for esphome://192.0.2.10/?port_name=han",
+            "Key REDACTED and REDACTED refused for esphome://192.0.2.10/?port_name=han",
+            id="key-and-password",
+        ),
+        # Nothing to take out of the text
+        pytest.param(
+            "socket://192.0.2.10:3001",
+            "Cannot open socket://192.0.2.10:3001",
+            "Cannot open socket://192.0.2.10:3001",
+            id="no-secrets",
+        ),
+        pytest.param(
+            "esphome://192.0.2.10/?port_name=han&key=",
+            "Cannot open han",
+            "Cannot open han",
+            id="empty-key",
+        ),
+    ],
+)
+def test_secrets_of_a_serial_port_are_taken_out_of_a_text(
+    port: str, text: str, shown: str
+) -> None:
+    """The user name, password and keys of a port URL are taken out of a text.
+
+    In the form they have in the URL and decoded, as an error can have either.
+    """
+    assert redact_serial_port_secrets(text, port) == shown
 
 
 async def test_stop_bits_log_has_no_secrets(caplog: pytest.LogCaptureFixture) -> None:

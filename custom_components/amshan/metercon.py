@@ -4,7 +4,7 @@ import logging
 import os
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import unquote_plus, urlparse
 
 from han import (
     common as han_type,
@@ -86,6 +86,33 @@ def redact_serial_port(port: str) -> str:
     key of esphome://, but not a user name and password before the host.
     """
     return _URL_USER_INFO.sub(r"\1REDACTED@", serialx.redact_uri(port))
+
+
+def redact_serial_port_secrets(text: str, port: str) -> str:
+    """Return the text with the secrets of the serial port URL taken out, for logging.
+
+    The user name and password, and the parameters serialx hides, such as key=,
+    are taken out wherever they are in the text, as typed in the URL and decoded,
+    so the rest of the text is kept.
+    """
+    for secret in sorted(_serial_port_secrets(port), key=len, reverse=True):
+        text = text.replace(secret, "REDACTED")
+    return text
+
+
+def _serial_port_secrets(port: str) -> set[str]:
+    """Return the secrets of a serial port URL, as typed and decoded."""
+    secrets: list[str] = []
+    if match := _URL_USER_INFO.match(port):
+        user_info = match.group(0)[len(match.group(1)) : -1]
+        secrets += [user_info, *user_info.split(":", 1)]
+    query = port.partition("#")[0].partition("?")[2]
+    for pair in query.split("&") if query else []:
+        # A parameter serialx hides, without telling which they are
+        if serialx.redact_uri(f"x:?{pair}") != f"x:?{pair}":
+            secrets.append(pair.partition("=")[2])
+    decoded = [unquote_plus(secret) for secret in secrets]
+    return {secret for secret in [*secrets, *decoded] if secret}
 
 
 def _stop_bits(config: Mapping[str, Any]) -> float:

@@ -32,7 +32,12 @@ from .const import (
     ConnectionType,
 )
 from .meter_mqtt import mqtt_topics
-from .metercon import get_connection_factory, is_network_connection, redact_serial_port
+from .metercon import (
+    get_connection_factory,
+    is_network_connection,
+    redact_serial_port,
+    redact_serial_port_secrets,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -97,6 +102,36 @@ def has_secrets(config: Mapping[str, Any]) -> bool:
         return False
     port = str(config.get(CONF_SERIAL_PORT))
     return redact_serial_port(port) != port
+
+
+def _without_secrets(ex: Exception, config: Mapping[str, Any]) -> Exception:
+    """Return the error with the secrets of the serial port URL out of its text.
+
+    The library logs the text of an error when it connects again. The error is
+    made again of the same type, with the secrets taken out of its arguments, so
+    that the log tells the same as before. An error that cannot be made again
+    without them becomes a ConnectionError with the rest of its text.
+    """
+    port = str(config.get(CONF_SERIAL_PORT))
+
+    def redact(value: object) -> object:
+        return (
+            redact_serial_port_secrets(value, port) if isinstance(value, str) else value
+        )
+
+    without = ConnectionError(redact(str(ex)))
+    try:
+        made = type(ex)(*(redact(arg) for arg in ex.args))
+        if isinstance(ex, OSError) and ex.filename is not None:
+            # The fourth argument is the error number of Windows
+            names = [redact(ex.filename)]
+            if ex.filename2 is not None:
+                names += [None, redact(ex.filename2)]
+            made = type(ex)(*made.args, *names)
+    except Exception:  # noqa: BLE001 - an error type that takes other arguments
+        return without
+    # Not an error that puts the secrets in its text again
+    return made if redact(str(made)) == str(made) else without
 
 
 def _is_unknown_serial_url_type(port: str) -> bool:
@@ -383,7 +418,14 @@ async def async_setup_meter_connection(
         return connection
 
     async def connect() -> meter_connection.MeterTransportProtocol:
-        return take(await open_connection())
+        try:
+            connection = await open_connection()
+        except Exception as ex:
+            if not has_secrets(config):
+                raise
+            # Not chained to the error with the secrets
+            raise _without_secrets(ex, config) from None
+        return take(connection)
 
     try:
         opened = await async_open(open_connection, config)
