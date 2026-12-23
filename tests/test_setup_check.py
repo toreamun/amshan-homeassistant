@@ -572,10 +572,6 @@ _SHOWN = "socket://REDACTED@192.0.2.10:3001"
         ),
     ],
 )
-@pytest.mark.xfail(
-    reason="amshan 2.4.0 logs the text of the error when it connects again",
-    strict=True,
-)
 async def test_secrets_are_not_logged_when_connecting_again(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
