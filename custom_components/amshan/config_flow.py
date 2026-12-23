@@ -106,6 +106,9 @@ SECTION_ADVANCED = "advanced"
 BAUD_RATES = ["2400", "115200"]
 # Of the baud rate and the parity: found by trying, and stored as what was found
 AUTOMATIC = "auto"
+# The baud rate field takes a value of its own, and shows the value, not the text
+# of the option. Option keys must be in lower case, so it has no text of its own.
+AUTOMATIC_BAUD_RATE = "Auto"
 
 
 def _dropdown(
@@ -147,9 +150,10 @@ MQTT_SCHEMA = probatio.Schema(
 
 # Byte size and stop bits are text, as a dropdown has text options. _stored_form
 # stores them as numbers, as before. The parity is in lower case, as the options
-# of a dropdown are keys of its texts, and stored in upper case, as before.
+# of its dropdown are keys of its texts, and stored in upper case, as before. The
+# automatic baud rate is Auto in the form and stored as auto, as before.
 _SERIAL_DEFAULTS: dict[str, Any] = {
-    CONF_SERIAL_BAUDRATE: AUTOMATIC,
+    CONF_SERIAL_BAUDRATE: AUTOMATIC_BAUD_RATE,
     CONF_SERIAL_PARITY: AUTOMATIC,
     CONF_SERIAL_BYTESIZE: "8",
     CONF_SERIAL_STOPBITS: "1",
@@ -173,7 +177,7 @@ SERIAL_SCHEMA = probatio.Schema(
             probatio.Schema(
                 {
                     _with_default(CONF_SERIAL_BAUDRATE): _dropdown(
-                        [AUTOMATIC, *BAUD_RATES], "baudrate", custom_value=True
+                        [AUTOMATIC_BAUD_RATE, *BAUD_RATES], custom_value=True
                     ),
                     _with_default(CONF_SERIAL_PARITY): _dropdown(
                         [AUTOMATIC, "e", "n", "o"], "parity"
@@ -218,6 +222,8 @@ def _stored_form(
             # A baud rate that is not a number is left for the validation
             with contextlib.suppress(ValueError):
                 config[CONF_SERIAL_BAUDRATE] = int(config[CONF_SERIAL_BAUDRATE])
+            if str(config[CONF_SERIAL_BAUDRATE]).lower() == AUTOMATIC:
+                config[CONF_SERIAL_BAUDRATE] = AUTOMATIC
             config[CONF_SERIAL_BYTESIZE] = int(config[CONF_SERIAL_BYTESIZE])
             config[CONF_SERIAL_STOPBITS] = float(config[CONF_SERIAL_STOPBITS])
             if config[CONF_SERIAL_PARITY] != AUTOMATIC:
@@ -257,6 +263,8 @@ def _form_input(
     if is_raw_tcp_serial(config):
         # Stored without being tried, and wrong for another port
         advanced[CONF_SERIAL_BAUDRATE] = advanced[CONF_SERIAL_PARITY] = AUTOMATIC
+    if advanced[CONF_SERIAL_BAUDRATE] == AUTOMATIC:
+        advanced[CONF_SERIAL_BAUDRATE] = AUTOMATIC_BAUD_RATE
     return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
 
 

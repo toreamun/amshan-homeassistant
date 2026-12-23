@@ -1949,7 +1949,7 @@ def test_settings_of_raw_tcp_are_automatic_when_changed() -> None:
 
     advanced = _form_input(ConnectionType.SERIAL, stored)["advanced"]
 
-    assert (advanced["baudrate"], advanced["parity"]) == ("auto", "auto")
+    assert (advanced["baudrate"], advanced["parity"]) == ("Auto", "auto")
 
 
 @pytest.mark.usefixtures("first_settings_work")

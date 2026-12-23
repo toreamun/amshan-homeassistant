@@ -492,7 +492,7 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
     assert isinstance(advanced, section)
     assert advanced.options == {"collapsed": True}
     baudrate = advanced.schema.schema["baudrate"]
-    assert baudrate.config["options"] == ["auto", "2400", "115200"]
+    assert baudrate.config["options"] == ["Auto", "2400", "115200"]
     assert baudrate.config["custom_value"] is True
     assert result["data_schema"]({"port": "/dev/ttyUSB0", "advanced": {}}) == {
         "port": "/dev/ttyUSB0",
@@ -502,9 +502,6 @@ async def test_serial_form_has_a_port_selector_and_the_advanced_settings(
         result["data_schema"]({})
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The field shows the value auto, not the text of the option"
-)
 @pytest.mark.parametrize("entered", ["Auto", "auto", "AUTO"])
 def test_automatic_baud_rate_is_shown_as_auto(entered: str) -> None:
     """The field of a baud rate of one's own shows the value, not the option text.

@@ -148,16 +148,23 @@ def test_serial_form_has_texts_for_the_section_and_the_parity(language: str) -> 
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("field", ["baudrate", "parity"])
-def test_each_option_of_the_form_has_a_text(language: str, field: str) -> None:
-    """The options of the field in the form are the keys of their texts."""
+def test_each_parity_of_the_form_has_a_text(language: str) -> None:
+    """The options of the parity in the form are the keys of their texts.
+
+    The baud rate has none: its field shows the value, not the text, and its
+    options are shown as they are.
+    """
     section = config_flow.SERIAL_SCHEMA.schema[
         next(k for k in config_flow.SERIAL_SCHEMA.schema if k == "advanced")
     ]
-    selector = next(v for k, v in section.schema.schema.items() if k == field)
+    fields = {str(k): v for k, v in section.schema.schema.items()}
 
-    texts = translations(language)["selector"][field]["options"]
-    assert sorted(selector.config["options"]) == sorted(texts)
+    texts = translations(language)["selector"]
+    assert sorted(fields["parity"].config["options"]) == sorted(
+        texts["parity"]["options"]
+    )
+    assert "translation_key" not in fields["baudrate"].config
+    assert "baudrate" not in texts
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

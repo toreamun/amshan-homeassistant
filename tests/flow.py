@@ -46,7 +46,7 @@ MENU_OPTIONS = ["serial_connection", "network_connection", "hass_mqtt_connection
 # The form gives the baud rate, byte size and stop bits as text, and the parity
 # in lower case
 ADVANCED_DEFAULTS = {
-    "baudrate": "auto",
+    "baudrate": "Auto",
     "parity": "auto",
     "bytesize": "8",
     "stopbits": "1",

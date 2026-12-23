@@ -289,13 +289,6 @@
         }
     },
     "selector": {
-        "baudrate": {
-            "options": {
-                "auto": "Auto",
-                "2400": "2400",
-                "115200": "115200"
-            }
-        },
         "parity": {
             "options": {
                 "auto": "Auto",
