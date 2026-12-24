@@ -28,13 +28,13 @@ With the integration you can:
 
    | Reader | Connection | Effort |
    |---|---|---|
-   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT | Low: ready-made. Set it up once with your Wi-Fi and MQTT server. The Tibber app then no longer gets the data |
+   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT | Low: ready-made, but first set it up for your own MQTT server: reset it, connect to its own Wi-Fi and fill in a form (steps in the wiki). The Tibber app then no longer gets the data |
    | [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) P1 readers | MQTT | Low: ready-made, also as a kit |
    | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serial port | Low: a network cable with one end cut off, pins 1 and 2 to the adapter on the machine with Home Assistant |
    | M-Bus adapter on another machine, through [ser2net or ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Network | Medium: a small computer with the adapter, or instead an ESP32 with an M-Bus to TTL board, near the meter, that you set up yourself |
 
    You can also make your own reader: anything that passes on the raw messages of the meter, over a serial port, TCP or MQTT, works. Readers that only send processed data, such as values in JSON, cannot be used.
-3. **Home Assistant 2026.11 or newer.** If your reader uses MQTT, set up the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) first.
+3. **Home Assistant 2026.11 or newer.** If your reader uses MQTT, you need an MQTT server, such as the Mosquitto broker app, and the MQTT integration set up first: see [Setting up a broker](https://www.home-assistant.io/integrations/mqtt/#setting-up-a-broker) in the Home Assistant documentation.
 
 Encrypted data and a few other meters cannot be read yet: see Known limitations further down. **Have a DSMR P1 meter** (the Netherlands, Belgium, Luxembourg, Sweden)? You can also use the built-in [DSMR](https://www.home-assistant.io/integrations/dsmr/) integration.
 
