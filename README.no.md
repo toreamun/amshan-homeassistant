@@ -28,13 +28,13 @@ Med integrasjonen kan du:
 
    | Leser | Tilkobling | Innsats |
    |---|---|---|
-   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser. Sett den opp én gang med Wi-Fi og MQTT-server. Tibber-appen får da ikke lenger dataene |
+   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser, men sett den først opp for din egen MQTT-server: nullstill den, koble til dens eget Wi-Fi og fyll ut et skjema (stegene står i wikien). Tibber-appen får da ikke lenger dataene |
    | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT | Lav: ferdig leser, også som byggesett |
    | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Lav: en nettverkskabel med den ene enden klippet av, pinne 1 og 2 til adapteren på maskinen med Home Assistant |
    | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Middels: en liten datamaskin med adapteren, eller i stedet en ESP32 med et M-Bus-til-TTL-kort, ved måleren, som du setter opp selv |
 
    Du kan også lage leseren selv: alt som sender råmeldingene fra måleren videre, over serieport, TCP eller MQTT, virker. Lesere som bare sender bearbeidede data, som verdier i JSON, kan ikke brukes.
-3. **Home Assistant 2026.11 eller nyere.** Bruker leseren MQTT, må [MQTT-integrasjonen](https://www.home-assistant.io/integrations/mqtt/) være satt opp først.
+3. **Home Assistant 2026.11 eller nyere.** Bruker leseren MQTT, trenger du en MQTT-server, for eksempel appen Mosquitto broker, og MQTT-integrasjonen må være satt opp først: se [Setting up a broker](https://www.home-assistant.io/integrations/mqtt/#setting-up-a-broker) i dokumentasjonen til Home Assistant (engelsk).
 
 Krypterte data og noen få andre målere kan ikke leses ennå: se Kjente begrensninger lenger ned. **Har du en DSMR P1-måler** (Nederland, Belgia, Luxembourg, Sverige)? Da kan du også bruke den innebygde [DSMR](https://www.home-assistant.io/integrations/dsmr/)-integrasjonen.
 
