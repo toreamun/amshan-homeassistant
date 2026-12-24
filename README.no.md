@@ -202,6 +202,12 @@ En [feilsøkingslogg](https://github.com/toreamun/amshan-homeassistant/wiki/Trou
 2. Under Innstillinger → Enheter og tjenester → AMS HAN meter åpner du menyen (⋮) til oppføringen for måleren og velger «Slett».
 3. For å fjerne integrasjonen sletter du alle oppføringene. Home Assistant tilbyr da å avinstallere den. Er den installert uten Marketplace, sletter du mappa `custom_components/amshan` og starter Home Assistant på nytt.
 
+> **AMS HAN meter er ikke en del av Home Assistant-prosjektet.** Den er laget utenfor prosjektet, og er ikke godkjent eller støttet av det. Den leveres som den er, uten garanti.
+
+## Liker du den?
+
+En ⭐ på [GitHub](https://github.com/toreamun/amshan-homeassistant) gjør det lettere for andre å finne integrasjonen. Vil du støtte arbeidet, kan du [spandere en kaffe](https://www.buymeacoffee.com/toreamun).
+
 ## Mer
 
 <details>
@@ -235,8 +241,4 @@ Kan ikke porten eller verten åpnes når Home Assistant starter, prøver Home As
 - [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk)
 - [Utgivelser](https://github.com/toreamun/amshan-homeassistant/releases)
 - Målerdataene dekodes av biblioteket [amshan](https://github.com/toreamun/amshan).
-
-<!-- ha-marketplace:exclude-start -->
-[![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=flat)](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-orange?style=flat)](https://www.buymeacoffee.com/toreamun)
-<!-- ha-marketplace:exclude-end -->
+- Lisens: [MIT](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
