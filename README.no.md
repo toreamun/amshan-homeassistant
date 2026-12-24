@@ -23,7 +23,7 @@ Med integrasjonen kan du:
 
 ## Dette trenger du
 
-1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den.
+1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble til eget utstyr ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine.
 2. **En leser i porten** som sender rådataene fra måleren videre, uendret:
 
    | Leser | Tilkobling |

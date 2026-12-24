@@ -23,7 +23,7 @@ With the integration you can:
 
 ## What you need
 
-1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it.
+1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must let you connect your own equipment ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website.
 2. **A reader in the port** that passes on the raw data of the meter, unchanged:
 
    | Reader | Connection |
