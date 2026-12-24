@@ -1,10 +1,6 @@
-<img src="custom_components/amshan/brand/icon.png" width="128" alt="logo">
+![AMS HAN meter: see your electricity use as it happens.](docs/images/banner.svg)
 
 **[Norsk](README.no.md)**
-
-# ⚡ AMS HAN meter for Home Assistant
-
-**See your electricity use as it happens.**
 
 <!-- ha-marketplace:exclude-start -->
 [![GitHub stars](https://img.shields.io/github/stars/toreamun/amshan-homeassistant?style=flat&label=stars)](https://github.com/toreamun/amshan-homeassistant/stargazers)
