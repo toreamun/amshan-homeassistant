@@ -202,6 +202,12 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 2. Under Settings → Devices & services → AMS HAN meter, open the menu (⋮) of the entry for the meter and select "Delete".
 3. To remove the integration, delete every entry. Home Assistant then offers to uninstall it. If you installed it without the Marketplace, delete the folder `custom_components/amshan` and restart Home Assistant.
 
+> **AMS HAN meter is not part of the Home Assistant project.** It is a community integration, not made, endorsed or supported by the Home Assistant project, and it comes as is, without warranty.
+
+## Like it?
+
+A ⭐ on [GitHub](https://github.com/toreamun/amshan-homeassistant) helps others find the integration. If you want to support the work, you can [buy me a coffee](https://www.buymeacoffee.com/toreamun).
+
 ## More
 
 <details>
@@ -235,8 +241,4 @@ If the port or host cannot be opened when Home Assistant starts, Home Assistant 
 - [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters)
 - [Releases](https://github.com/toreamun/amshan-homeassistant/releases)
 - The meter data is decoded by the [amshan](https://github.com/toreamun/amshan) library.
-
-<!-- ha-marketplace:exclude-start -->
-[![License](https://img.shields.io/github/license/toreamun/amshan-homeassistant?style=flat)](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-orange?style=flat)](https://www.buymeacoffee.com/toreamun)
-<!-- ha-marketplace:exclude-end -->
+- License: [MIT](https://github.com/toreamun/amshan-homeassistant/blob/master/LICENSE)
