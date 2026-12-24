@@ -21,6 +21,8 @@ Med integrasjonen kan du:
 - se hvor mye strøm du bruker akkurat nå, og hvordan belastningen fordeler seg på fasene;
 - få varsel før en time blir dyr, når nettleien avhenger av timene med høyest forbruk.
 
+![Effekten i et hjem gjennom et døgn, fra historikken i Home Assistant.](docs/images/power-nb.png)
+
 ## Dette trenger du
 
 1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble utstyr til måleren for å lese den av lokalt ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev av 29. september 2016, side 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
@@ -44,13 +46,16 @@ Krypterte data og noen få andre målere kan ikke leses ennå: se Kjente begrens
 
 ![Enhetssiden for en måler i Home Assistant, med effekt, strøm, spenning og energi.](docs/images/device-nb.png)
 
+Hvilke sensorer du får, og hvor ofte de oppdateres, avhenger av måleren og landet. Typisk:
+
 | Sensorer | Måleenhet | Oppdateres |
 |---|---|---|
-| Effekt import og eksport, totalt og per fase | W | Med noen sekunders mellomrom |
-| Strøm og spenning per fase | A, V | Med noen sekunders mellomrom |
-| Energi import og eksport, løpende (estimert) | kWh | Omtrent hvert minutt |
-| Energi import og eksport, timesavlesning: telleren i måleren | kWh | Én gang i timen, noen sekunder over hel time; i hver melding for svenske målere og P1 |
-| Reaktiv effekt og reaktiv energi | var, kvarh | Som effekt og energi |
+| Effekt import og eksport | W | Med noen sekunders mellomrom; norske målere hvert 2,5. eller 10. sekund |
+| Effekt per fase | W | Bare fra målere som sender det, som P1-målere |
+| Strøm og spenning per fase | A, V | Norske målere hvert 10. sekund; én fase på en enfasemåler |
+| Energi import og eksport, løpende (estimert) | kWh | Én gang i minuttet, kan endres under Alternativer. Lages ikke når måleren sender telleren i hver melding |
+| Energi import og eksport, timesavlesning: telleren i måleren | kWh | Norske målere én gang i timen, noen sekunder over hel time; svenske målere og P1 i hver melding |
+| Reaktiv effekt og energi | var, kvarh | Fra målere som sender det, som effekt og energi |
 | Måler-ID, produsent, type og listeversjon | | Diagnostikk, deaktivert som standard |
 
 Hvor ofte avhenger av måleren: integrasjonen får dataene når måleren sender dem, og spør ikke etter dem. Reaktiv effekt per fase er også deaktivert som standard. «(Q1+Q4)» og lignende i sensornavnene er målerens egne betegnelser. Du trenger ikke bry deg om dem.
@@ -108,7 +113,11 @@ Med `socket://`, `tcp://` og «Nettverk (TCP)» brukes ikke feltene under «Avan
 
 ![Forslagene til energisensorer i Home Assistant, med den løpende importsensoren valgt som forbruk fra nettet.](docs/images/energy-nb.png)
 
-**Hvorfor løpende?** En norsk måler sender telleren noen sekunder over hel time. Med timesavlesningen havner det du brukte mellom 17 og 18, i timen 18–19, og får prisen for den timen. Den løpende sensoren legger sammen effekten etter hvert som den måles, så nesten alt forbruket havner i timen det ble brukt. Det er et estimat: se Kjente begrensninger.
+Energipanelet viser da forbruket time for time:
+
+![Energipanelet i Home Assistant med forbruket hver time gjennom et døgn, fra den løpende sensoren.](docs/images/energy-hours-nb.png)
+
+**Hvorfor løpende?** En norsk måler sender telleren noen sekunder over hel time. Med timesavlesningen havner det du brukte mellom 17 og 18, i timen 18–19, og får prisen for den timen. Den løpende sensoren legger sammen effekten etter hvert som den måles, så nesten alt forbruket havner i timen det ble brukt. Det er et estimat: se Kjente begrensninger. Du trenger ingen integralhjelper: den løpende sensoren legger sammen effekten selv, og rettes etter telleren i måleren hver time.
 
 Entitets-ID-ene, der `<produsent>` er produsenten av måleren, for eksempel `aidon`, `kaifa` eller `kamstrup`:
 

@@ -21,6 +21,8 @@ With the integration you can:
 - see how much power you use right now, and how the load is spread over the phases;
 - get a warning before an hour gets expensive, when your grid tariff depends on your highest hours.
 
+![The power used in a home through a day, from the history of Home Assistant.](docs/images/power-en.png)
+
 ## What you need
 
 1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
@@ -44,13 +46,16 @@ One device per meter, with sensors for the values the meter sends:
 
 ![The device page of a meter in Home Assistant, with power, current, voltage and energy.](docs/images/device-en.png)
 
+Which sensors you get, and how often they update, depend on the meter and the country. Typical:
+
 | Sensors | Unit | Updated |
 |---|---|---|
-| Power import and export, total and per phase | W | Every few seconds |
-| Current and voltage per phase | A, V | Every few seconds |
-| Energy import and export, live (estimated) | kWh | About once a minute |
-| Energy import and export, hourly: the counter of the meter | kWh | Once an hour, a few seconds past the hour; with every message for Swedish and P1 meters |
-| Reactive power and reactive energy | var, kvarh | Like power and energy |
+| Power import and export | W | Every few seconds; Norwegian meters every 2.5 or 10 seconds |
+| Power per phase | W | Only meters that send it, such as P1 meters |
+| Current and voltage per phase | A, V | Norwegian meters every 10 seconds; one phase on a single-phase meter |
+| Energy import and export, live (estimated) | kWh | Once a minute, can be changed under Options. Not made when the meter sends its counter with every message |
+| Energy import and export, hourly: the counter of the meter | kWh | Norwegian meters once an hour, a few seconds past the hour; Swedish and P1 meters with every message |
+| Reactive power and energy | var, kvarh | From meters that send it, like power and energy |
 | Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
 
 How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase is disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
@@ -108,7 +113,11 @@ With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not us
 
 ![The energy suggestions of Home Assistant, with the live import energy sensor chosen as grid consumption.](docs/images/energy-en.png)
 
-**Why live?** A Norwegian meter sends the counter a few seconds past the hour. With the hourly sensor, what you used between 17 and 18 shows up in the hour 18–19, and is priced with that hour. The live sensor adds up the power as it is measured, so nearly all your use lands in the hour it was used. It is an estimate: see Known limitations.
+The energy dashboard then shows your use hour by hour:
+
+![The energy dashboard of Home Assistant with the use of each hour through a day, from the live sensor.](docs/images/energy-hours-en.png)
+
+**Why live?** A Norwegian meter sends the counter a few seconds past the hour. With the hourly sensor, what you used between 17 and 18 shows up in the hour 18–19, and is priced with that hour. The live sensor adds up the power as it is measured, so nearly all your use lands in the hour it was used. It is an estimate: see Known limitations. You do not need an Integral helper: the live sensor adds up the power itself, and is set right by the counter of the meter every hour.
 
 The entity IDs, where `<manufacturer>` is the manufacturer of the meter, such as `aidon`, `kaifa` or `kamstrup`:
 
