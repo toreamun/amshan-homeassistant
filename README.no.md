@@ -23,7 +23,7 @@ Med integrasjonen kan du:
 
 ## Dette trenger du
 
-1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble til eget utstyr ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev fra 2016](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
+1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble utstyr til måleren for å lese den av lokalt ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev av 29. september 2016, side 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
 2. **En leser i porten** som sender rådataene fra måleren videre, uendret:
 
    | Leser | Tilkobling | Innsats |
@@ -31,9 +31,9 @@ Med integrasjonen kan du:
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser. Sett den opp én gang med Wi-Fi og MQTT-server. Tibber-appen får da ikke lenger dataene |
    | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT | Lav: ferdig leser, også som byggesett |
    | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Lav: en nettverkskabel med den ene enden klippet av, pinne 1 og 2 til adapteren på maskinen med Home Assistant |
-   | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Middels: i tillegg en liten datamaskin, eller en ESP32 med et M-Bus-til-TTL-kort, ved måleren, som du setter opp selv |
+   | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Middels: en liten datamaskin med adapteren, eller i stedet en ESP32 med et M-Bus-til-TTL-kort, ved måleren, som du setter opp selv |
 
-   Du kan også lage leseren selv: alt som sender dataene fra måleren videre uendret, over serieport, TCP eller MQTT, virker. Lesere som bare sender ferdige verdier som JSON, kan ikke brukes.
+   Du kan også lage leseren selv: alt som sender råmeldingene fra måleren videre, over serieport, TCP eller MQTT, virker. Lesere som bare sender bearbeidede data, som verdier i JSON, kan ikke brukes.
 3. **Home Assistant 2026.11 eller nyere.** Bruker leseren MQTT, må [MQTT-integrasjonen](https://www.home-assistant.io/integrations/mqtt/) være satt opp først.
 
 Krypterte data og noen få andre målere kan ikke leses ennå: se Kjente begrensninger lenger ned. **Har du en DSMR P1-måler** (Nederland, Belgia, Luxembourg, Sverige)? Da kan du også bruke den innebygde [DSMR](https://www.home-assistant.io/integrations/dsmr/)-integrasjonen.
@@ -203,7 +203,7 @@ En [feilsøkingslogg](https://github.com/toreamun/amshan-homeassistant/wiki/Trou
 2. Under Innstillinger → Enheter og tjenester → AMS HAN meter åpner du menyen (⋮) til oppføringen for måleren og velger «Slett».
 3. For å fjerne integrasjonen sletter du alle oppføringene. Home Assistant tilbyr da å avinstallere den. Er den installert uten Marketplace, sletter du mappa `custom_components/amshan` og starter Home Assistant på nytt.
 
-> **AMS HAN meter er ikke en del av Home Assistant-prosjektet.** Den er laget utenfor prosjektet, og er ikke godkjent eller støttet av det. Den leveres som den er, uten garanti.
+> **AMS HAN meter er ikke en del av Home Assistant-prosjektet.** Den er laget utenfor prosjektet, som verken står bak eller støtter den. Den leveres som den er, uten garanti.
 
 ## Liker du den?
 
