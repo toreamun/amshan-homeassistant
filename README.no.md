@@ -21,7 +21,7 @@ Med integrasjonen kan du:
 - se hvor mye strøm du bruker akkurat nå, og hvordan belastningen fordeler seg på fasene;
 - få varsel før en time blir dyr, når nettleien avhenger av timene med høyest forbruk.
 
-![Effekten i et hjem gjennom et døgn, fra historikken i Home Assistant.](docs/images/power-nb.png)
+![En historikkgraf i Home Assistant med effekten i et hjem gjennom et døgn.](docs/images/power-nb.png)
 
 ## Dette trenger du
 
@@ -46,16 +46,16 @@ Krypterte data og noen få andre målere kan ikke leses ennå: se Kjente begrens
 
 ![Enhetssiden for en måler i Home Assistant, med effekt, strøm, spenning og energi.](docs/images/device-nb.png)
 
-Hvilke sensorer du får, og hvor ofte de oppdateres, avhenger av måleren og landet. Typisk:
+Hvilke sensorer du får, og hvor ofte de oppdateres, avhenger av måleren og landet. De vanligste:
 
 | Sensorer | Måleenhet | Oppdateres |
 |---|---|---|
-| Effekt import og eksport | W | Med noen sekunders mellomrom; norske målere hvert 2,5. eller 10. sekund |
-| Effekt per fase | W | Bare fra målere som sender det, som P1-målere |
-| Strøm og spenning per fase | A, V | Norske målere hvert 10. sekund; én fase på en enfasemåler |
-| Energi import og eksport, løpende (estimert) | kWh | Én gang i minuttet, kan endres under Alternativer. Lages ikke når måleren sender telleren i hver melding |
+| Effekt import og eksport, totalt | W | Med noen sekunders mellomrom. Norske målere: import hvert 2,5. eller 10. sekund, eksport hvert 10. sekund |
+| Effekt per fase | W | Bare fra målere som sender det, som noen P1-målere |
+| Strøm og spenning per fase | A, V | Norske målere hvert 10. sekund, for fasene måleren sender |
+| Energi import og eksport, løpende (estimert) | kWh | Én gang i minuttet som standard, kan endres under Alternativer. Deaktivert som standard når måleren sender telleren i hver melding |
 | Energi import og eksport, timesavlesning: telleren i måleren | kWh | Norske målere én gang i timen, noen sekunder over hel time; svenske målere og P1 i hver melding |
-| Reaktiv effekt og energi | var, kvarh | Fra målere som sender det, som effekt og energi |
+| Reaktiv effekt og energi | var, kvarh | Fra målere som sender det. Norske målere: effekt hvert 10. sekund, energi én gang i timen |
 | Måler-ID, produsent, type og listeversjon | | Diagnostikk, deaktivert som standard |
 
 Hvor ofte avhenger av måleren: integrasjonen får dataene når måleren sender dem, og spør ikke etter dem. Reaktiv effekt per fase er også deaktivert som standard. «(Q1+Q4)» og lignende i sensornavnene er målerens egne betegnelser. Du trenger ikke bry deg om dem.
@@ -115,9 +115,9 @@ Med `socket://`, `tcp://` og «Nettverk (TCP)» brukes ikke feltene under «Avan
 
 Energipanelet viser da forbruket time for time:
 
-![Energipanelet i Home Assistant med forbruket hver time gjennom et døgn, fra den løpende sensoren.](docs/images/energy-hours-nb.png)
+![Energipanelet i Home Assistant, med søyler for energien brukt hver time gjennom et døgn, fra den løpende sensoren.](docs/images/energy-hours-nb.png)
 
-**Hvorfor løpende?** En norsk måler sender telleren noen sekunder over hel time. Med timesavlesningen havner det du brukte mellom 17 og 18, i timen 18–19, og får prisen for den timen. Den løpende sensoren legger sammen effekten etter hvert som den måles, så nesten alt forbruket havner i timen det ble brukt. Det er et estimat: se Kjente begrensninger. Du trenger ingen integralhjelper: den løpende sensoren legger sammen effekten selv, og rettes etter telleren i måleren hver time.
+**Hvorfor løpende?** En norsk måler sender telleren noen sekunder over hel time. Med timesavlesningen havner det du brukte mellom 17 og 18, i timen 18–19, og får prisen for den timen. Den løpende sensoren legger sammen effekten etter hvert som den måles, så nesten alt forbruket havner i timen det ble brukt. Det er et estimat: se Kjente begrensninger. Du trenger ingen integralhjelper: den løpende sensoren regner ut energien fra effekten over tid, og justerer den når neste avlesning fra måleren kommer.
 
 Entitets-ID-ene, der `<produsent>` er produsenten av måleren, for eksempel `aidon`, `kaifa` eller `kamstrup`:
 

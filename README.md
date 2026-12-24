@@ -21,7 +21,7 @@ With the integration you can:
 - see how much power you use right now, and how the load is spread over the phases;
 - get a warning before an hour gets expensive, when your grid tariff depends on your highest hours.
 
-![The power used in a home through a day, from the history of Home Assistant.](docs/images/power-en.png)
+![A history graph in Home Assistant with the power used in a home through one day.](docs/images/power-en.png)
 
 ## What you need
 
@@ -46,16 +46,16 @@ One device per meter, with sensors for the values the meter sends:
 
 ![The device page of a meter in Home Assistant, with power, current, voltage and energy.](docs/images/device-en.png)
 
-Which sensors you get, and how often they update, depend on the meter and the country. Typical:
+Which sensors you get, and how often they update, depend on the meter and the country. The most common:
 
 | Sensors | Unit | Updated |
 |---|---|---|
-| Power import and export | W | Every few seconds; Norwegian meters every 2.5 or 10 seconds |
-| Power per phase | W | Only meters that send it, such as P1 meters |
-| Current and voltage per phase | A, V | Norwegian meters every 10 seconds; one phase on a single-phase meter |
-| Energy import and export, live (estimated) | kWh | Once a minute, can be changed under Options. Not made when the meter sends its counter with every message |
+| Power import and export, total | W | Every few seconds. Norwegian meters: import every 2.5 or 10 seconds, export every 10 seconds |
+| Power per phase | W | Only meters that send it, such as some P1 meters |
+| Current and voltage per phase | A, V | Norwegian meters every 10 seconds, for the phases the meter sends |
+| Energy import and export, live (estimated) | kWh | Once a minute by default, can be changed under Options. Disabled by default when the meter sends its counter with every message |
 | Energy import and export, hourly: the counter of the meter | kWh | Norwegian meters once an hour, a few seconds past the hour; Swedish and P1 meters with every message |
-| Reactive power and energy | var, kvarh | From meters that send it, like power and energy |
+| Reactive power and energy | var, kvarh | From meters that send it. Norwegian meters: power every 10 seconds, energy once an hour |
 | Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
 
 How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase is disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
@@ -115,9 +115,9 @@ With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not us
 
 The energy dashboard then shows your use hour by hour:
 
-![The energy dashboard of Home Assistant with the use of each hour through a day, from the live sensor.](docs/images/energy-hours-en.png)
+![The energy dashboard of Home Assistant, with bars for the energy used each hour through one day, from the live sensor.](docs/images/energy-hours-en.png)
 
-**Why live?** A Norwegian meter sends the counter a few seconds past the hour. With the hourly sensor, what you used between 17 and 18 shows up in the hour 18–19, and is priced with that hour. The live sensor adds up the power as it is measured, so nearly all your use lands in the hour it was used. It is an estimate: see Known limitations. You do not need an Integral helper: the live sensor adds up the power itself, and is set right by the counter of the meter every hour.
+**Why live?** A Norwegian meter sends the counter a few seconds past the hour. With the hourly sensor, what you used between 17 and 18 shows up in the hour 18–19, and is priced with that hour. The live sensor adds up the power as it is measured, so nearly all your use lands in the hour it was used. It is an estimate: see Known limitations. You do not need an Integral helper: the live sensor works out the energy from the power over time, and adjusts it when the next reading of the meter comes.
 
 The entity IDs, where `<manufacturer>` is the manufacturer of the meter, such as `aidon`, `kaifa` or `kamstrup`:
 
