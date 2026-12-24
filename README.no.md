@@ -1,8 +1,6 @@
-<img src="custom_components/amshan/brand/icon.png" width="128" alt="logo">
+![AMS HAN meter: see your electricity use as it happens.](docs/images/banner.svg)
 
 **[English](README.md)**
-
-# ⚡ AMS HAN meter for Home Assistant
 
 **Se strømforbruket ditt i sanntid.**
 
