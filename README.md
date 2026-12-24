@@ -5,8 +5,8 @@
 <!-- ha-marketplace:exclude-start -->
 [![GitHub stars](https://img.shields.io/github/stars/toreamun/amshan-homeassistant?style=flat&label=stars&labelColor=1A1557&color=5142DB)](https://github.com/toreamun/amshan-homeassistant/stargazers)
 [![Latest release](https://img.shields.io/github/v/release/toreamun/amshan-homeassistant?style=flat&labelColor=1A1557&color=5142DB)](https://github.com/toreamun/amshan-homeassistant/releases)
-[![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftoreamun%2Famshan-homeassistant%2Fmaster%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=41bdf5&labelColor=1A1557&style=flat)](https://www.home-assistant.io/)
-[![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-41bdf5?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
+[![Home Assistant](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftoreamun%2Famshan-homeassistant%2Fmaster%2Fhacs.json&query=%24.homeassistant&label=Home%20Assistant&suffix=%2B&color=5142DB&labelColor=1A1557&style=flat)](https://www.home-assistant.io/)
+[![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-5142DB?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
 A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds. Everything stays on your own network, without a cloud service.
