@@ -29,7 +29,6 @@ Med integrasjonen kan du:
    | Leser | Tilkobling |
    |---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT |
-   | [AmsToMqttBridge / amsleser.no](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#amstomqttbridge-and-amsleserno), satt til å sende rådata | MQTT |
    | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT |
    | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), også via ser2net eller ESPHome | Serieport eller nettverk |
 
@@ -193,6 +192,7 @@ En [feilsøkingslogg](https://github.com/toreamun/amshan-homeassistant/wiki/Trou
 - **Ikke alle målere.** Krypterte data, DLMS over HAN fra Iskraemeco, Landis+Gyr og Elgama, og noen Kamstrup-lister, for eksempel gamle nederlandske P1-målere (DSMR 2.2), kan ikke leses ennå. Noen OSS-brikker endrer dataene underveis, så de ikke kan leses ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
 - **Den løpende energien er et estimat** mellom timesavlesningene. I våre målinger på to norske målere havnet 0,2–1 % av energien i feil time.
 - **Kaifa MA304H3E og MA304T3** sender alltid 0 for spenningen på fase L2 (MA304T3 også for strømmen), siden de er laget for IT-nett (230 V uten nulleder). Sensorene er deaktivert når måleren legges til. Har du dem fra en eldre versjon, får du ett spørsmål under Innstillinger → System → Reparasjoner.
+- **AmsToMqttBridge og amsleser.no** sender ikke målermeldingene videre over MQTT fra fastvare 2.5.0. Eldre fastvare (2.3.0–2.4.11) med «HEX dump» kan virke, men er ikke testet.
 - **Ett program per serieport.** To programmer som leser samme serieport, får hver sin del av dataene. Bruk ser2net for å dele den.
 - **Sensorer for det måleren sender.** Sender ikke måleren en verdi, for eksempel effekt per fase, blir det ingen sensor for den.
 

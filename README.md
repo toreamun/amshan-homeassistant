@@ -29,7 +29,6 @@ With the integration you can:
    | Reader | Connection |
    |---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT |
-   | [AmsToMqttBridge / amsleser.no](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#amstomqttbridge-and-amsleserno), set to send raw data | MQTT |
    | [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) P1 readers | MQTT |
    | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), also through ser2net or ESPHome | Serial port or network |
 
@@ -193,6 +192,7 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 - **Not all meters.** Encrypted data, DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
 - **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
 - **Kaifa MA304H3E and MA304T3** always send 0 for the voltage of phase L2 (MA304T3 also for the current), as they are made for the IT earthing system (230 V without neutral). These sensors are disabled when the meter is added. If you have them from an older version, you are asked once under Settings → System → Repairs.
+- **AmsToMqttBridge and amsleser.no** do not pass on the meter messages over MQTT from firmware 2.5.0. Older firmware (2.3.0–2.4.11) with "HEX dump" may work, but is not tested.
 - **One program per serial port.** Two programs reading the same serial port each get parts of the data. Use ser2net to share it.
 - **Sensors for what the meter sends.** A meter that does not send a value, such as power per phase, gets no sensor for it.
 
