@@ -30,7 +30,7 @@ Med integrasjonen kan du:
    |---|---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser. Sett den opp én gang med Wi-Fi og MQTT-server. Tibber-appen får da ikke lenger dataene |
    | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT | Lav: ferdig leser, også som byggesett |
-   | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Lav: en kabel med RJ45-plugg fra porten (pinne 1 og 2) til adapteren på maskinen med Home Assistant |
+   | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Lav: en nettverkskabel med den ene enden klippet av, pinne 1 og 2 til adapteren på maskinen med Home Assistant |
    | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Middels: i tillegg en liten datamaskin eller ESP-enhet ved måleren, som du setter opp selv |
 
    Lesere som bare sender ferdige verdier som JSON, kan ikke brukes.

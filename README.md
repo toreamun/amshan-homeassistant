@@ -30,7 +30,7 @@ With the integration you can:
    |---|---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT | Low: ready-made. Set it up once with your Wi-Fi and MQTT server. The Tibber app then no longer gets the data |
    | [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) P1 readers | MQTT | Low: ready-made, also as a kit |
-   | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serial port | Low: a cable with an RJ45 plug from the port (pins 1 and 2) to the adapter on the machine with Home Assistant |
+   | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serial port | Low: a network cable with one end cut off, pins 1 and 2 to the adapter on the machine with Home Assistant |
    | M-Bus adapter on another machine, through [ser2net or ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Network | Medium: also a small computer or ESP device near the meter, that you set up yourself |
 
    Readers that only send finished values as JSON cannot be used.
