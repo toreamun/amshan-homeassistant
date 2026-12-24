@@ -2,7 +2,7 @@
 
 **[English](README.md)**
 
-# AMS HAN meter for Home Assistant
+# ⚡ AMS HAN meter for Home Assistant
 
 **Se strømforbruket ditt i sanntid.**
 

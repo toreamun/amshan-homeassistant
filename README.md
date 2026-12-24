@@ -2,7 +2,7 @@
 
 **[Norsk](README.no.md)**
 
-# AMS HAN meter for Home Assistant
+# ⚡ AMS HAN meter for Home Assistant
 
 **See your electricity use as it happens.**
 
