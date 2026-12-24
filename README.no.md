@@ -23,14 +23,15 @@ Med integrasjonen kan du:
 
 ## Dette trenger du
 
-1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble til eget utstyr ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine.
+1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble til eget utstyr ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev fra 2016](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
 2. **En leser i porten** som sender rådataene fra måleren videre, uendret:
 
-   | Leser | Tilkobling |
-   |---|---|
-   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT |
-   | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT |
-   | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), også via ser2net eller ESPHome | Serieport eller nettverk |
+   | Leser | Tilkobling | Innsats |
+   |---|---|---|
+   | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser. Sett den opp én gang med Wi-Fi og MQTT-server. Tibber-appen får da ikke lenger dataene |
+   | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT | Lav: ferdig leser, også som byggesett |
+   | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Middels: en kabel fra porten til en adapter på maskinen med Home Assistant |
+   | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Høy: en liten datamaskin eller ESP-enhet ved måleren, som du setter opp selv |
 
    Lesere som bare sender ferdige verdier som JSON, kan ikke brukes.
 3. **Home Assistant 2026.11 eller nyere.** Bruker leseren MQTT, må [MQTT-integrasjonen](https://www.home-assistant.io/integrations/mqtt/) være satt opp først.
