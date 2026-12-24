@@ -9,7 +9,7 @@
 [![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-5142DB?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
-A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds. Everything stays on your own network, without a cloud service.
+A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds. Everything stays on your own network, without a cloud service. The integration came out in 2020. It builds on the [amshan](https://github.com/toreamun/amshan) library from 2019, the year Norwegian grid companies had to let customers read their meters locally.
 
 With the integration you can:
 

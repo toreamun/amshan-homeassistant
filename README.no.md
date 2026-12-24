@@ -11,7 +11,7 @@
 [![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-5142DB?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
-En leser i kundeporten på strømmåleren sender dataene fra måleren videre til Home Assistant: [HAN-porten](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) på norske målere, og HAN- eller P1-porten i andre land. Home Assistant får effekt, strøm, spenning og energi med noen sekunders mellomrom. Alt skjer lokalt hos deg, uten skytjeneste.
+En leser i kundeporten på strømmåleren sender dataene fra måleren videre til Home Assistant: [HAN-porten](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) på norske målere, og HAN- eller P1-porten i andre land. Home Assistant får effekt, strøm, spenning og energi med noen sekunders mellomrom. Alt skjer lokalt hos deg, uten skytjeneste. Integrasjonen kom i 2020. Den bygger på biblioteket [amshan](https://github.com/toreamun/amshan) fra 2019, året nettselskapene i Norge måtte la kundene lese av måleren lokalt.
 
 Med integrasjonen kan du:
 
