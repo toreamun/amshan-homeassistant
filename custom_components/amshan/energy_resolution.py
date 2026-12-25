@@ -8,6 +8,7 @@ Swedish meters are, and the registers are then in Wh.
 Nothing in a list tells the two apart, so the user is asked what the display shows.
 """
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 from han import obis_map
@@ -68,6 +69,11 @@ OPTIONS_ENERGY_RESOLUTION_SCHEMA = probatio.Schema(
     {probatio.Optional(CONF_OPTIONS_ENERGY_RESOLUTION): RESOLUTION_SELECTOR}
 )
 
+# The answer suggested where the question is asked: the one of the specification
+SUGGESTED_RESOLUTION: Mapping[str, str] = MappingProxyType(
+    {CONF_OPTIONS_ENERGY_RESOLUTION: str(RESOLUTION_STANDARD)}
+)
+
 
 def has_energy_resolution(meter_info: MeterInfo | None) -> bool:
     """Return whether the registers of the meter can have either resolution.
@@ -107,6 +113,15 @@ def register_factor(options: Mapping[str, Any], meter_info: MeterInfo) -> float:
     ):
         return RESOLUTION_WH / RESOLUTION_STANDARD
     return 1
+
+
+def resolution_from_form(user_input: Mapping[str, Any]) -> int:
+    """Return the resolution answered in a form.
+
+    The selector gives the number as text. It is stored as a number, so that the
+    texts of the answers do not change it.
+    """
+    return int(user_input[CONF_OPTIONS_ENERGY_RESOLUTION])
 
 
 def chosen_resolution(options: Mapping[str, Any]) -> str | None:

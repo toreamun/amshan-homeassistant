@@ -14,9 +14,10 @@ from .always_zero import (
 from .const import CONF_OPTIONS_ENERGY_RESOLUTION
 from .energy_resolution import (
     ENERGY_RESOLUTION_SCHEMA,
-    RESOLUTION_STANDARD,
+    SUGGESTED_RESOLUTION,
     TRANSLATION_KEY as ENERGY_RESOLUTION,
     energy_resolution,
+    resolution_from_form,
 )
 from .meter_info import stored_meter_info
 
@@ -112,7 +113,7 @@ class EnergyResolutionFlow(RepairsFlow):
             # Answered in the options while this was open: that answer is kept
             return self.async_abort(reason="already_answered")
         if user_input is not None:
-            resolution = int(user_input[CONF_OPTIONS_ENERGY_RESOLUTION])
+            resolution = resolution_from_form(user_input)
             self.hass.config_entries.async_update_entry(
                 entry,
                 options={**entry.options, CONF_OPTIONS_ENERGY_RESOLUTION: resolution},
@@ -127,7 +128,7 @@ class EnergyResolutionFlow(RepairsFlow):
             data_schema=self.add_suggested_values_to_schema(
                 ENERGY_RESOLUTION_SCHEMA,
                 # The question is only open while it is not answered
-                {CONF_OPTIONS_ENERGY_RESOLUTION: str(RESOLUTION_STANDARD)},
+                SUGGESTED_RESOLUTION,
             ),
             description_placeholders={
                 "meter": meter_info.name if meter_info else entry.title
