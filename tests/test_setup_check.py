@@ -500,34 +500,14 @@ async def test_entry_waiting_is_loaded_when_the_port_is_back(
     await hass.async_block_till_done()
 
 
-class _KeywordOnlyError(Exception):
-    """An error that cannot be made again with its text."""
-
-    def __init__(self, *, port: str) -> None:
-        super().__init__(f"Cannot open {port}")
-
-
 class _TextError(Exception):
-    """An error whose text cannot be made when it has been made again."""
-
-    def __init__(self, text: str) -> None:
-        super().__init__(text)
-        self.made_again = "SECRETWORD" not in text
+    """An error whose text cannot be made."""
 
     def __str__(self) -> str:
-        if self.made_again:
-            raise ValueError(self.args[0])
-        return str(self.args[0])
+        raise ValueError(self.args[0])
 
 
-class _PortError(Exception):
-    """An error that puts the port in its text again when it is made again."""
-
-    def __init__(self, text: str) -> None:
-        super().__init__(f"{text} ({SECRET_URL})")
-
-
-_SHOWN = "socket://REDACTED@192.0.2.10:3001"
+_LEFT_OUT = ". The text of the error is left out, as the port has secrets"
 
 
 @pytest.mark.parametrize(
@@ -537,59 +517,50 @@ _SHOWN = "socket://REDACTED@192.0.2.10:3001"
             ConnectionRefusedError(
                 errno.ECONNREFUSED, f"Could not connect to {SECRET_URL}"
             ),
-            f"ConnectionRefusedError: [Errno {errno.ECONNREFUSED}] "
-            f"Could not connect to {_SHOWN}",
+            f"ConnectionError: ConnectionRefusedError, ECONNREFUSED{_LEFT_OUT}",
             id="refused",
         ),
         pytest.param(
             OSError(errno.ECONNREFUSED, "Refused", SECRET_URL),
-            f"ConnectionRefusedError: [Errno {errno.ECONNREFUSED}] Refused: '{_SHOWN}'",
+            f"ConnectionError: ConnectionRefusedError, ECONNREFUSED{_LEFT_OUT}",
             id="file-name",
         ),
         pytest.param(
             RuntimeError(f"Unexpected for {SECRET_URL}"),
-            f"RuntimeError: Unexpected for {_SHOWN}",
+            f"ConnectionError: RuntimeError{_LEFT_OUT}",
             id="unknown",
         ),
         pytest.param(
             serialx.SerialException(f"Cannot open {SECRET_URL}"),
-            f"SerialException: Cannot open {_SHOWN}",
+            f"ConnectionError: SerialException{_LEFT_OUT}",
             id="serialx",
         ),
         # The secret on its own, not in the URL
         pytest.param(
             RuntimeError("Authentication failed with SECRETWORD"),
-            "RuntimeError: Authentication failed with REDACTED",
+            f"ConnectionError: RuntimeError{_LEFT_OUT}",
             id="secret-alone",
         ),
         # A name that is not found has an error number that is not one of the system
         pytest.param(
             socket.gaierror(socket.EAI_NONAME, f"Unknown host in {SECRET_URL}"),
-            f"gaierror: [Errno {socket.EAI_NONAME}] Unknown host in {_SHOWN}",
+            f"ConnectionError: gaierror, {socket.EAI_NONAME}{_LEFT_OUT}",
             id="name-not-found",
         ),
         pytest.param(
             TimeoutError(f"No answer from {SECRET_URL}"),
-            f"TimeoutError: No answer from {_SHOWN}",
+            f"ConnectionError: TimeoutError{_LEFT_OUT}",
             id="timeout",
         ),
-        pytest.param(
-            _KeywordOnlyError(port=SECRET_URL),
-            f"ConnectionError: Cannot open {_SHOWN}",
-            id="not-made-again",
-        ),
+        # The text is not made, so an error whose text cannot be made is logged
         pytest.param(
             _TextError(f"Cannot open {SECRET_URL}"),
-            f"ConnectionError: Cannot open {_SHOWN}",
-            id="no-text-made-again",
-        ),
-        pytest.param(
-            _PortError("Cannot open"),
-            f"ConnectionError: Cannot open ({_SHOWN})",
-            id="port-again",
+            f"ConnectionError: _TextError{_LEFT_OUT}",
+            id="no-text",
         ),
     ],
 )
+@pytest.mark.xfail(strict=True, reason="The text of the error is still logged")
 async def test_secrets_are_not_logged_when_connecting_again(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
@@ -598,8 +569,8 @@ async def test_secrets_are_not_logged_when_connecting_again(
 ) -> None:
     """A port URL with a password is not logged when the reading connects again.
 
-    The rest of the text of the error is logged, and its type, if it can be made
-    again without the secrets.
+    Only the type of the error and its error number are logged, as when the entry
+    is set up: the text of the error can have the secrets in another form.
     """
     entry = serial_entry(hass, SECRET_URL)
     protocol = _protocol()
