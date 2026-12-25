@@ -267,14 +267,15 @@ def _form_input(
 
 
 def _without_unused_settings(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Return the config with the baud rate and parity of raw TCP as automatic.
+    """Return the config without the line settings of a raw TCP port.
 
-    A tcp:// or socket:// port does not use them, as the device at the other end
-    has them. The stored ones were not tried, and would be wrong for another port.
+    A tcp:// or socket:// port uses none of them, as the device at the other end
+    has them. The stored ones were not tried, and would be wrong for another port,
+    so the form has its defaults, and they are no change.
     """
     if not is_raw_tcp_serial(config):
         return dict(config)
-    return {**config, CONF_SERIAL_BAUDRATE: AUTOMATIC, CONF_SERIAL_PARITY: AUTOMATIC}
+    return {key: value for key, value in config.items() if key not in _SERIAL_DEFAULTS}
 
 
 def _plain_socket_url_address(port: str) -> tuple[str, int] | None:

@@ -1164,7 +1164,6 @@ async def test_unchanged_raw_tcp_port_loads_the_entry_again(
     assert entry.data[CONF_CONNECTION_CONFIG] == stored
 
 
-@pytest.mark.xfail(strict=True, reason="The meter is read again")
 @pytest.mark.parametrize(
     "change",
     [
@@ -2033,12 +2032,29 @@ async def test_settings_that_are_found_are_stored(hass: HomeAssistant) -> None:
 
 
 def test_settings_of_raw_tcp_are_automatic_when_changed() -> None:
-    """They were stored without being tried, and would be wrong for another port."""
-    stored = {**SERIAL_CONFIG, "port": "socket://192.0.2.10:3001"}
+    """They were stored without being tried, and would be wrong for another port.
+
+    The port uses none of them, so the form has the defaults of all.
+    """
+    stored = {
+        **SERIAL_CONFIG,
+        "port": "socket://192.0.2.10:3001",
+        CONF_SERIAL_STOPBITS: 2.0,
+        CONF_SERIAL_BYTESIZE: 7,
+        CONF_SERIAL_XONXOFF: True,
+    }
 
     advanced = _form_input(ConnectionType.SERIAL, stored)["advanced"]
 
-    assert (advanced["baudrate"], advanced["parity"]) == ("Auto", "auto")
+    assert advanced == {
+        CONF_SERIAL_BAUDRATE: "Auto",
+        "parity": "auto",
+        CONF_SERIAL_BYTESIZE: "8",
+        CONF_SERIAL_STOPBITS: "1",
+        CONF_SERIAL_XONXOFF: False,
+        CONF_SERIAL_RTSCTS: False,
+        CONF_SERIAL_DSRDTR: False,
+    }
 
 
 @pytest.mark.usefixtures("first_settings_work")
