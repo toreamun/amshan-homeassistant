@@ -10,7 +10,3 @@ logger:
   default: info
   logs:
     custom_components.amshan: debug
-
-debugpy:
-  start: true
-  wait: true

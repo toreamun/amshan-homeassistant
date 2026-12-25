@@ -10,11 +10,9 @@ if [[ ! -d "${PWD}/config" ]]; then
     hass --config "${PWD}/config" --script ensure_config
 fi
 
-# Set the path to custom_components
-## This let's us have the structure we want <root>/custom_components/amshan
-## while at the same time have Home Assistant configuration inside <root>/config
-## without resulting to symlinks.
-export PYTHONPATH="${PYTHONPATH}:${PWD}/custom_components"
+# Home Assistant imports the integration as custom_components.amshan, so the
+# root of the repository must be on the path. The configuration stays in config/.
+export PYTHONPATH="${PWD}${PYTHONPATH:+:${PYTHONPATH}}"
 
 # Start Home Assistant
 hass --config "${PWD}/config" --debug
