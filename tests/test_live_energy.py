@@ -1363,6 +1363,128 @@ def test_a_wrong_high_register_does_not_take_the_place_of_the_one_it_confirms() 
     assert estimator.register == 102.0
 
 
+def test_a_register_valid_when_it_comes_is_not_moved_to_the_hour() -> None:
+    """A register that comes often, just after the hour, is anchored when it came.
+
+    The next sample crosses the hour, but the register was not taken at the hour,
+    so its anchor stays where it was taken.
+    """
+    estimator = LiveEnergyEstimator()
+    feed(estimator, H - 30, H - 2, 3600.0, {H - 20: 100.0, H - 10: 100.01})
+    assert estimator.add_register(H + 1, 100.02)
+    assert estimator.register_time == H + 1
+    shown = estimator.value(H + 1)
+    assert shown is not None
+    estimator.add_power(H + 2, 3600.0)
+    # 1 s of 3600 W since the register came, not 2 s since the hour
+    assert estimator.value(H + 2) == pytest.approx(shown + 0.001)
+
+
+def test_a_register_before_a_gap_over_the_hour_counts_from_after_the_gap() -> None:
+    """A register taken at the hour before the next sample, which comes after a gap.
+
+    Nothing is integrated over the gap, so the anchor is moved to the integral of
+    the sample after it, and the power held before the hour is not counted.
+    """
+    estimator = LiveEnergyEstimator()
+    estimator.add_power(H - 5, 3600.0)
+    assert estimator.add_register(H + 1, 100.0)
+    estimator.add_power(H + 60, 3600.0)
+    estimator.add_power(H + 62, 3600.0)
+    # From the sample after the gap: 2 s of 3600 W
+    assert estimator.value(H + 62) == pytest.approx(100.002)
+
+
+def test_a_register_after_a_gap_within_the_hour_counts_from_after_the_gap() -> None:
+    """A register at the hour after a gap since the hour counts from the gap.
+
+    The energy from the hour to the first sample after the gap is not known, so it
+    is left out.
+    """
+    estimator = LiveEnergyEstimator()
+    estimator.add_power(H + 10, 3600.0)
+    estimator.add_power(H + 60, 3600.0)
+    assert estimator.add_register(H + 70, 100.0)
+    estimator.add_power(H + 80, 3600.0)
+    # From the sample after the gap: 20 s of 3600 W
+    assert estimator.value(H + 80) == pytest.approx(100.02)
+
+
+def high_power_registers(estimator: LiveEnergyEstimator) -> dict[float, bool]:
+    """Feed 10 kW for two hours, with a register at each hour.
+
+    The first two follow the power. The third rises 25 kWh, more than twice the 10 kWh
+    the power gives in an hour, with the margin.
+    """
+    return feed(
+        estimator,
+        H - 10,
+        H + 7220,
+        10_000.0,
+        {H + 10: 100.0, H + 3610: 110.0, H + 7210: 135.0},
+    )
+
+
+def test_a_rise_more_than_the_power_since_the_last_register_waits() -> None:
+    """The rise is checked against the energy since the last register only."""
+    estimator = LiveEnergyEstimator()
+    used = high_power_registers(estimator)
+    assert used == {H + 10: True, H + 3610: True, H + 7210: False}
+    assert estimator.register == 110.0
+
+
+def test_a_register_that_waits_is_used_and_the_next_waits_in_its_place() -> None:
+    """The register after the one that waits rises 25 kWh again, as the power does not.
+
+    The one that waited is used, and the later one waits in its place, as the rise
+    between them is checked against the energy between them.
+    """
+    estimator = LiveEnergyEstimator()
+    high_power_registers(estimator)
+    used = feed(estimator, H + 7222, H + 10820, 10_000.0, {H + 10810: 160.0})
+    assert used[H + 10810]
+    assert estimator.register == 135.0
+
+
+def test_a_register_that_rises_as_the_power_from_the_one_that_waits_is_used() -> None:
+    """The register after the one that waits rises 20 kWh from it, and 45 from the last.
+
+    The rise from the one that waits is what the power gives with the margin, so it
+    confirms that one and is used, though the rise from the last one used is more
+    than the power since then.
+    """
+    estimator = LiveEnergyEstimator()
+    high_power_registers(estimator)
+    used = feed(estimator, H + 7222, H + 10820, 10_000.0, {H + 10810: 155.0})
+    assert used[H + 10810]
+    assert estimator.register == 155.0
+
+
+def test_a_small_drop_of_a_counter_is_no_reset() -> None:
+    """A register 0.8 kWh down is no reset, though it is 16 % below the last.
+
+    Both limits must hold, so it is left out, as is the next, which would confirm
+    it as a reset.
+    """
+    estimator = LiveEnergyEstimator()
+    registers = {H + 10: 5.0, H + 3610: 4.2, H + 7210: 4.3}
+    used = feed(estimator, H, H + 7220, 0.0, registers)
+    assert used == {H + 10: True, H + 3610: False, H + 7210: False}
+    assert estimator.register == 5.0
+
+
+def test_a_drop_of_a_small_share_of_a_counter_is_no_reset() -> None:
+    """A register 2 kWh down is no reset, though more than 1 kWh, as it is 0.2 %.
+
+    It is left out, as is the next, which would confirm it as a reset.
+    """
+    estimator = LiveEnergyEstimator()
+    registers = {H + 10: 1000.0, H + 3610: 998.0, H + 7210: 998.1}
+    used = feed(estimator, H, H + 7220, 0.0, registers)
+    assert used == {H + 10: True, H + 3610: False, H + 7210: False}
+    assert estimator.register == 1000.0
+
+
 @pytest.mark.parametrize(
     ("seconds", "samples", "warnings"),
     [
