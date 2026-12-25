@@ -32,12 +32,7 @@ from .const import (
     ConnectionType,
 )
 from .meter_mqtt import mqtt_topics
-from .metercon import (
-    get_connection_factory,
-    is_network_connection,
-    redact_serial_port,
-    redact_serial_port_secrets,
-)
+from .metercon import get_connection_factory, is_network_connection, redact_serial_port
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
@@ -104,35 +99,26 @@ def has_secrets(config: Mapping[str, Any]) -> bool:
     return redact_serial_port(port) != port
 
 
-def _without_secrets(ex: Exception, config: Mapping[str, Any]) -> Exception:
-    """Return the error with the secrets of the serial port URL out of its text.
+# Logged for a port with secrets in place of the text of an error
+_TEXT_LEFT_OUT = "The text of the error is left out, as the port has secrets"
 
-    The library logs the text of an error when it connects again. The error is
-    made again of the same type, with the secrets taken out of its arguments, so
-    that the log tells the same as before. An error that cannot be made again
-    without them becomes a ConnectionError with the rest of its text.
+
+def _error_kind(ex: BaseException) -> str:
+    """Return the type of the error, and its error number if it has one."""
+    kind = type(ex).__name__
+    if isinstance(ex, OSError) and ex.errno is not None:
+        kind += f", {errno.errorcode.get(ex.errno, ex.errno)}"
+    return kind
+
+
+def _without_text(ex: Exception) -> ConnectionError:
+    """Return an error with only the type and error number of ex, for the library.
+
+    The library logs the text of an error when it connects again. For a port with
+    secrets that text is left out, as when the entry is set up: it can have the
+    secrets in a form that is not found to be taken out.
     """
-    port = str(config.get(CONF_SERIAL_PORT))
-
-    def redact(value: object) -> object:
-        return (
-            redact_serial_port_secrets(value, port) if isinstance(value, str) else value
-        )
-
-    without = ConnectionError(redact(str(ex)))
-    try:
-        made = type(ex)(*(redact(arg) for arg in ex.args))
-        if isinstance(ex, OSError) and ex.filename is not None:
-            # The fourth argument is the error number of Windows
-            names = [redact(ex.filename)]
-            if ex.filename2 is not None:
-                names += [None, redact(ex.filename2)]
-            made = type(ex)(*made.args, *names)
-        # Not an error that puts the secrets in its text again
-        text = str(made)
-    except Exception:  # noqa: BLE001 - an error type that takes other arguments
-        return without
-    return made if redact(text) == text else without
+    return ConnectionError(f"{_error_kind(ex)}. {_TEXT_LEFT_OUT}")
 
 
 def _is_unknown_serial_url_type(port: str) -> bool:
@@ -218,15 +204,12 @@ def log_connection_error(
             ex, ConfigEntryNotReady
         )
     if has_secrets(config):
-        kind = type(ex).__name__
-        if isinstance(ex, OSError) and ex.errno is not None:
-            kind += f", {errno.errorcode.get(ex.errno, ex.errno)}"
         logger.log(
             logging.DEBUG if explained else logging.ERROR,
-            "Error (%s) when connecting to HAN-port %s. The text of the error is "
-            "left out, as the port has secrets",
-            kind,
+            "Error (%s) when connecting to HAN-port %s. %s",
+            _error_kind(ex),
             name,
+            _TEXT_LEFT_OUT,
         )
     elif explained:
         logger.debug("Error when connecting to HAN-port %s: %r", name, ex)
@@ -425,7 +408,7 @@ async def async_setup_meter_connection(
             if not has_secrets(config):
                 raise
             # Not chained to the error with the secrets
-            raise _without_secrets(ex, config) from None
+            raise _without_text(ex) from None
         return take(connection)
 
     try:

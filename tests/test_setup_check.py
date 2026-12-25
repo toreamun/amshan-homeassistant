@@ -560,7 +560,6 @@ _LEFT_OUT = ". The text of the error is left out, as the port has secrets"
         ),
     ],
 )
-@pytest.mark.xfail(strict=True, reason="The text of the error is still logged")
 async def test_secrets_are_not_logged_when_connecting_again(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
