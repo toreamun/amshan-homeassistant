@@ -443,6 +443,14 @@ async def test_error_the_text_refers_to_the_log_for_is_logged(
             ConfigEntryState.SETUP_RETRY,
             id="serialx",
         ),
+        # An error number that is not a number is no error number, and can be text
+        pytest.param(
+            SECRET_URL,
+            OSError("SECRETWORD", "failed"),
+            ConfigEntryState.SETUP_RETRY,
+            id="text-as-error-number",
+            marks=pytest.mark.xfail(strict=True, reason="Logged as the error number"),
+        ),
         # Home Assistant logs an error that ends the setup with its traceback
         pytest.param(
             "amshannotaurl://amshan:SECRETWORD@192.0.2.10:3001",
@@ -552,6 +560,13 @@ _LEFT_OUT = ". The text of the error is left out, as the port has secrets"
             f"ConnectionError: TimeoutError{_LEFT_OUT}",
             id="timeout",
         ),
+        # An error number that is not a number is no error number, and can be text
+        pytest.param(
+            OSError("SECRETWORD", "failed"),
+            f"ConnectionError: OSError{_LEFT_OUT}",
+            id="text-as-error-number",
+            marks=pytest.mark.xfail(strict=True, reason="Logged as the error number"),
+        ),
         # The text is not made, so an error whose text cannot be made is logged
         pytest.param(
             _TextError(f"Cannot open {SECRET_URL}"),
@@ -560,18 +575,24 @@ _LEFT_OUT = ". The text of the error is left out, as the port has secrets"
         ),
     ],
 )
+@pytest.mark.parametrize(
+    "port",
+    [SECRET_URL, "esphome://192.0.2.10/?port_name=han&key=SECRETKEY"],
+    ids=["password", "key"],
+)
 async def test_secrets_are_not_logged_when_connecting_again(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
+    port: str,
     error: Exception,
     logged: str,
 ) -> None:
-    """A port URL with a password is not logged when the reading connects again.
+    """A port URL with a password or key is not logged when the reading connects again.
 
     Only the type of the error and its error number are logged, as when the entry
     is set up: the text of the error can have the secrets in another form.
     """
-    entry = serial_entry(hass, SECRET_URL)
+    entry = serial_entry(hass, port)
     protocol = _protocol()
 
     with patch(SERIAL_OPEN, return_value=(MagicMock(), protocol)):
@@ -587,6 +608,7 @@ async def test_secrets_are_not_logged_when_connecting_again(
 
         assert f"Error connecting: {logged}" in caplog.text
         assert "SECRETWORD" not in caplog.text
+        assert "SECRETKEY" not in caplog.text
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
