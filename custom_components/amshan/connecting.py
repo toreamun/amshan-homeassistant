@@ -104,9 +104,13 @@ _TEXT_LEFT_OUT = "The text of the error is left out, as the port has secrets"
 
 
 def _error_kind(ex: BaseException) -> str:
-    """Return the type of the error, and its error number if it has one."""
+    """Return the type of the error, and its error number if it has one.
+
+    An OSError made with other arguments than a number first has them as errno,
+    so only a number is taken, as anything else can be a secret.
+    """
     kind = type(ex).__name__
-    if isinstance(ex, OSError) and ex.errno is not None:
+    if isinstance(ex, OSError) and isinstance(ex.errno, int):
         kind += f", {errno.errorcode.get(ex.errno, ex.errno)}"
     return kind
 
