@@ -69,9 +69,10 @@ from .energy_resolution import (
     COUNTRIES_TO_ASK,
     ENERGY_RESOLUTION_SCHEMA,
     OPTIONS_ENERGY_RESOLUTION_SCHEMA,
-    RESOLUTION_STANDARD,
+    SUGGESTED_RESOLUTION,
     chosen_resolution,
     has_energy_resolution,
+    resolution_from_form,
 )
 from .markdown import markdown_code, markdown_text
 from .meter_info import MeterInfo, stored_meter_info
@@ -970,7 +971,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
                 ENERGY_RESOLUTION_SCHEMA,
-                {CONF_OPTIONS_ENERGY_RESOLUTION: str(RESOLUTION_STANDARD)},
+                SUGGESTED_RESOLUTION,
             ),
             description_placeholders={"meter": meter_info.name},
         )
@@ -980,7 +981,7 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Store what the display shows, and make the entry."""
         if user_input is not None:
-            self._energy_resolution = int(user_input[CONF_OPTIONS_ENERGY_RESOLUTION])
+            self._energy_resolution = resolution_from_form(user_input)
         return await self.async_step_finish()
 
     async def async_step_energy_resolution_sweden(
@@ -1949,11 +1950,10 @@ class AmsHanOptionsFlowHandler(config_entries.OptionsFlowWithReload):
                         "invalid_live_energy_interval"
                     )
             if CONF_OPTIONS_ENERGY_RESOLUTION in user_input:
-                # The selector gives the number as text. It is stored as a number,
-                # so that the texts of the answers do not change it.
+                # As text, to be shown again if another field is refused
                 suggested_energy_resolution = user_input[CONF_OPTIONS_ENERGY_RESOLUTION]
-                user_input[CONF_OPTIONS_ENERGY_RESOLUTION] = int(
-                    suggested_energy_resolution
+                user_input[CONF_OPTIONS_ENERGY_RESOLUTION] = resolution_from_form(
+                    user_input
                 )
             if not errors:
                 return self.async_create_entry(data={**options, **user_input})
