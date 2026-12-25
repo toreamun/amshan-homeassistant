@@ -152,7 +152,8 @@ MQTT_SCHEMA = probatio.Schema(
 # Byte size and stop bits are text, as a dropdown has text options. _stored_form
 # stores them as numbers, as before. The parity is in lower case, as the options
 # of its dropdown are keys of its texts, and stored in upper case, as before. The
-# automatic baud rate is Auto in the form and stored as auto, as before.
+# automatic baud rate is Auto in the form and auto when the meter is read, and the
+# entry stores the baud rate and parity that were found.
 _SERIAL_DEFAULTS: dict[str, Any] = {
     CONF_SERIAL_BAUDRATE: AUTOMATIC_BAUD_RATE,
     CONF_SERIAL_PARITY: AUTOMATIC,
@@ -201,11 +202,12 @@ SERIAL_SCHEMA = probatio.Schema(
 def _stored_form(
     connection_type: ConnectionType, user_input: dict[str, Any]
 ) -> _Connection:
-    """Return the connection type and config to store, from the form input.
+    """Return the connection type and config to read and store, from the form input.
 
     A serial port that is a plain socket:// URL is a network connection. The
     serial settings of the section are stored next to the port, as numbers, and
-    the topics as text separated by commas, as before.
+    the topics as text separated by commas, as before. An automatic baud rate or
+    parity is auto, and the reading gives the one to store.
     """
     config = dict(user_input)  # create a copy to be able to make changes
     if connection_type == ConnectionType.SERIAL:

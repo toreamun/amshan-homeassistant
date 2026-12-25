@@ -270,7 +270,11 @@ class LiveEnergyEstimator:
         )
 
     def add_register(self, t: float, kwh: float) -> bool:
-        """Add the register received at t. Return whether it was used."""
+        """Add the register received at t.
+
+        Return whether a register was used: this one, or one that waited and that
+        this one confirms.
+        """
         if not math.isfinite(kwh):
             return False
 

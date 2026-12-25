@@ -25,6 +25,9 @@ The rest is around it:
   reading_counts and broken_messages have noted: how many messages came, and the
   last ones that could not be decoded.
 - always_zero and repairs: ask about sensors of values that the meter does not measure.
+- energy_resolution: asks what the display of a Kamstrup meter shows when it is set
+  up, as its list does not tell the resolution of the energy registers. In Sweden
+  repairs asks entries set up before that have no answer.
 - markdown: text for the frontend, which shows progress, aborts and repairs as
   markdown.
 - meter_info: what the meter tells of itself, stored in the entry, and whether a
