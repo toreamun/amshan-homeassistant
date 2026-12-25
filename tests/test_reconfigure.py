@@ -1127,6 +1127,38 @@ async def test_connection_taken_while_the_meter_is_read_is_an_error(
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
 
 
+@pytest.mark.parametrize(
+    "port", ["tcp://192.0.2.10:3001", "socket://192.0.2.10:3001/?timeout=5"]
+)
+@pytest.mark.xfail(strict=True, reason="The meter is read again")
+async def test_unchanged_raw_tcp_port_loads_the_entry_again(
+    hass: HomeAssistant, mock_meter_connection: MagicMock, port: str
+) -> None:
+    """A port over raw TCP, as the form shows it, is the connection of the entry.
+
+    The form shows its baud rate and parity as Auto, as they are not used, and the
+    stored ones are kept.
+    """
+    stored = {**SERIAL_CONFIG, CONF_SERIAL_PORT: port}
+    entry = await _async_set_up(hass, _entry(data=_data("serial", stored)))
+    tried = MagicMock()
+
+    _assert_reconfigured(
+        await _async_reconfigure(
+            hass,
+            entry,
+            _form_input(ConnectionType.SERIAL, stored),
+            step="serial_connection",
+            on_connect=tried,
+        ),
+        "connection_unchanged",
+    )
+
+    tried.assert_not_called()
+    assert mock_meter_connection.connect_loop.await_count == 2
+    assert entry.data[CONF_CONNECTION_CONFIG] == stored
+
+
 async def test_socket_url_of_a_connection_in_use_is_refused(
     hass: HomeAssistant,
 ) -> None:
