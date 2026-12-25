@@ -22,7 +22,12 @@ from custom_components.amshan.const import (
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_SERIAL_BAUDRATE,
+    CONF_SERIAL_BYTESIZE,
+    CONF_SERIAL_DSRDTR,
     CONF_SERIAL_PORT,
+    CONF_SERIAL_RTSCTS,
+    CONF_SERIAL_STOPBITS,
+    CONF_SERIAL_XONXOFF,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
     DOMAIN,
@@ -1156,6 +1161,38 @@ async def test_unchanged_raw_tcp_port_loads_the_entry_again(
 
     tried.assert_not_called()
     assert mock_meter_connection.connect_loop.await_count == 2
+    assert entry.data[CONF_CONNECTION_CONFIG] == stored
+
+
+@pytest.mark.xfail(strict=True, reason="The meter is read again")
+@pytest.mark.parametrize(
+    "change",
+    [
+        {CONF_SERIAL_STOPBITS: "2"},
+        {CONF_SERIAL_BYTESIZE: "7"},
+        {CONF_SERIAL_XONXOFF: True},
+        {CONF_SERIAL_RTSCTS: True},
+        {CONF_SERIAL_DSRDTR: True},
+    ],
+)
+async def test_line_settings_of_a_raw_tcp_port_are_no_change(
+    hass: HomeAssistant, mock_meter_connection: MagicMock, change: dict[str, Any]
+) -> None:
+    """A tcp:// port uses none of the line settings, as the other end has them."""
+    stored = {**SERIAL_CONFIG, CONF_SERIAL_PORT: "tcp://192.0.2.10:3001"}
+    entry = await _async_set_up(hass, _entry(data=_data("serial", stored)))
+    form = _form_input(ConnectionType.SERIAL, stored)
+    form["advanced"] = {**form["advanced"], **change}
+    tried = MagicMock()
+
+    _assert_reconfigured(
+        await _async_reconfigure(
+            hass, entry, form, step="serial_connection", on_connect=tried
+        ),
+        "connection_unchanged",
+    )
+
+    tried.assert_not_called()
     assert entry.data[CONF_CONNECTION_CONFIG] == stored
 
 
