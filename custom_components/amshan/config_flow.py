@@ -253,6 +253,7 @@ def _form_input(
     if connection_type == ConnectionType.NETWORK:
         return dict(config)
 
+    config = _without_unused_settings(config)
     advanced = {
         key: config.get(key, default) for key, default in _SERIAL_DEFAULTS.items()
     }
@@ -260,12 +261,20 @@ def _form_input(
         # Stop bits are stored as 1.0, and are 1 in the dropdown
         advanced[key] = str(advanced[key]).removesuffix(".0")
     advanced[CONF_SERIAL_PARITY] = advanced[CONF_SERIAL_PARITY].lower()
-    if is_raw_tcp_serial(config):
-        # Stored without being tried, and wrong for another port
-        advanced[CONF_SERIAL_BAUDRATE] = advanced[CONF_SERIAL_PARITY] = AUTOMATIC
     if advanced[CONF_SERIAL_BAUDRATE] == AUTOMATIC:
         advanced[CONF_SERIAL_BAUDRATE] = AUTOMATIC_BAUD_RATE
     return {CONF_SERIAL_PORT: config[CONF_SERIAL_PORT], SECTION_ADVANCED: advanced}
+
+
+def _without_unused_settings(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the config with the baud rate and parity of raw TCP as automatic.
+
+    A tcp:// or socket:// port does not use them, as the device at the other end
+    has them. The stored ones were not tried, and would be wrong for another port.
+    """
+    if not is_raw_tcp_serial(config):
+        return dict(config)
+    return {**config, CONF_SERIAL_BAUDRATE: AUTOMATIC, CONF_SERIAL_PARITY: AUTOMATIC}
 
 
 def _plain_socket_url_address(port: str) -> tuple[str, int] | None:
@@ -735,9 +744,15 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """
         if self._is_reconfigure():
             self._raise_if_closed()
-            entry = self._get_reconfigure_entry()
-            if _entry_connection(entry) == (connection_type, config):
-                return self._update_entry(connection_type, config)
+            stored = _entry_connection(self._get_reconfigure_entry())
+            # Settings that are not used are no change, and the stored ones are kept
+            if (
+                stored
+                and stored.type == connection_type
+                and _without_unused_settings(stored.config)
+                == _without_unused_settings(config)
+            ):
+                return self._update_entry(*stored)
 
         # A connection of an entry without a unique id is that entry's alone,
         # whatever meter would be read. It is not tried, as a try could take

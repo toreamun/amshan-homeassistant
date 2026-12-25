@@ -1130,7 +1130,6 @@ async def test_connection_taken_while_the_meter_is_read_is_an_error(
 @pytest.mark.parametrize(
     "port", ["tcp://192.0.2.10:3001", "socket://192.0.2.10:3001/?timeout=5"]
 )
-@pytest.mark.xfail(strict=True, reason="The meter is read again")
 async def test_unchanged_raw_tcp_port_loads_the_entry_again(
     hass: HomeAssistant, mock_meter_connection: MagicMock, port: str
 ) -> None:
