@@ -449,7 +449,6 @@ async def test_error_the_text_refers_to_the_log_for_is_logged(
             OSError("SECRETWORD", "failed"),
             ConfigEntryState.SETUP_RETRY,
             id="text-as-error-number",
-            marks=pytest.mark.xfail(strict=True, reason="Logged as the error number"),
         ),
         # Home Assistant logs an error that ends the setup with its traceback
         pytest.param(
@@ -565,7 +564,6 @@ _LEFT_OUT = ". The text of the error is left out, as the port has secrets"
             OSError("SECRETWORD", "failed"),
             f"ConnectionError: OSError{_LEFT_OUT}",
             id="text-as-error-number",
-            marks=pytest.mark.xfail(strict=True, reason="Logged as the error number"),
         ),
         # The text is not made, so an error whose text cannot be made is logged
         pytest.param(
