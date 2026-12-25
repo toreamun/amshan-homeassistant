@@ -1,6 +1,6 @@
 {
   "name": "AMSHAN",
-  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "image": "mcr.microsoft.com/devcontainers/python:3.14",
   "postCreateCommand": "scripts/setup",
   "forwardPorts": [
     8123
@@ -17,8 +17,7 @@
         "charliermarsh.ruff",
         "github.vscode-pull-request-github",
         "ms-python.python",
-        "ms-python.vscode-pylance",
-        "ryanluker.vscode-coverage-gutters"
+        "ms-python.vscode-pylance"
       ],
       "settings": {
         "files.eol": "\n",
