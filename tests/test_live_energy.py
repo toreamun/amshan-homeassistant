@@ -576,7 +576,6 @@ async def test_live_energy_sensor_checks_against_the_restored_register(
     }
 
 
-@pytest.mark.xfail(strict=True, reason="The entity is not added")
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_live_energy_sensor_starts_again_from_stored_data_that_is_no_dict(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory

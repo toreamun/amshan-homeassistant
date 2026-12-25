@@ -675,6 +675,19 @@ class HourlyExtraStoredData(SensorExtraStoredData):
         return data
 
 
+async def _async_last_stored(
+    entity: restore_state.RestoreEntity,
+) -> dict[str, Any] | None:
+    """Return the extra data the entity stored, if any.
+
+    Home Assistant stores a dict, but reads whatever JSON the file has, and data
+    that is no dict is taken as none.
+    """
+    extra = await entity.async_get_last_extra_data()
+    restored: object = None if extra is None else extra.as_dict()
+    return restored if isinstance(restored, dict) else None
+
+
 class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
     """Representation of a AmsHan sensor each hour."""
 
@@ -757,14 +770,8 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
 
     async def _async_last_hourly_data(self) -> HourlyExtraStoredData | None:
         """Return the stored value, unit and time, if any."""
-        extra = await self.async_get_last_extra_data()
-        if extra is None:
-            return None
-        restored: object = extra.as_dict()
-        # Home Assistant stores a dict, but reads whatever JSON the file has
-        if not isinstance(restored, dict):
-            return None
-        return HourlyExtraStoredData.from_dict(restored)
+        restored = await _async_last_stored(self)
+        return None if restored is None else HourlyExtraStoredData.from_dict(restored)
 
     @callback
     @override
@@ -1076,8 +1083,7 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
         self._write(dt_util.utcnow().timestamp())
 
     async def _async_restore(self) -> None:
-        extra = await self.async_get_last_extra_data()
-        stored = extra.as_dict() if extra is not None else {}
+        stored = await _async_last_stored(self) or {}
         shown = _finite(stored.get("shown"))
         if shown is None:
             return
