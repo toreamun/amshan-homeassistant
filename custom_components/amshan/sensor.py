@@ -106,7 +106,7 @@ class AmsHanSensorEntityDescription(SensorEntityDescription):
     """A class that describes sensor entities."""
 
     scale: float | None = None
-    """Scaling, if any, to be done one the measured value to be in correct unit."""
+    """Scaling, if any, to be done on the measured value to be in correct unit."""
 
     decimals: int | None = None
     """Specify a number to round the measure source value to that number of decimals."""
@@ -769,7 +769,7 @@ class AmsHanHourlyEntity(AmsHanEntity, RestoreSensor):
         )
 
     async def _async_last_hourly_data(self) -> HourlyExtraStoredData | None:
-        """Return the stored value, unit and time, if any."""
+        """Return the stored value, unit, time and factor, if any."""
         restored = await _async_last_stored(self)
         return None if restored is None else HourlyExtraStoredData.from_dict(restored)
 
