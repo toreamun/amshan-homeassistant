@@ -576,6 +576,23 @@ async def test_live_energy_sensor_checks_against_the_restored_register(
     }
 
 
+@pytest.mark.xfail(strict=True, reason="The entity is not added")
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_live_energy_sensor_starts_again_from_stored_data_that_is_no_dict(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Home Assistant stores a dict, but reads whatever JSON the file has."""
+    freezer.move_to(START)
+    # Far from the register, so that a value restored from it would show
+    stored: Any = [99999.0]
+    mock_restore_cache_with_extra_data(hass, [(State(LIVE_IMPORT, "99999.0"), stored)])
+    enable_live_import(hass)
+    entry = await async_setup_tcp_entry(hass)
+    await async_receive(hass, entry, AIDON_HOURLY)
+    register = float(hass.states.get(REGISTER_IMPORT).state)
+    assert float(hass.states.get(LIVE_IMPORT).state) == pytest.approx(register)
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_live_energy_sensor_uses_the_list_it_was_made_from(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
