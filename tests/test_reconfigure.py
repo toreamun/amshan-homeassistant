@@ -21,6 +21,7 @@ from custom_components.amshan.const import (
     CONF_CONNECTION_TYPE,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
+    CONF_SERIAL_BAUDRATE,
     CONF_SERIAL_PORT,
     CONF_TCP_HOST,
     CONF_TCP_PORT,
@@ -1156,6 +1157,26 @@ async def test_unchanged_raw_tcp_port_loads_the_entry_again(
     tried.assert_not_called()
     assert mock_meter_connection.connect_loop.await_count == 2
     assert entry.data[CONF_CONNECTION_CONFIG] == stored
+
+
+@pytest.mark.usefixtures("first_settings_work")
+async def test_another_baud_rate_of_an_rfc2217_port_is_a_change(
+    hass: HomeAssistant,
+) -> None:
+    """An rfc2217:// port sets the baud rate at the other end, so it is read again."""
+    stored = {**SERIAL_CONFIG, CONF_SERIAL_PORT: "rfc2217://192.0.2.10:3001"}
+    entry = await _async_set_up(hass, _entry(data=_data("serial", stored)))
+    form = _form_input(ConnectionType.SERIAL, stored)
+    form["advanced"] = {**form["advanced"], CONF_SERIAL_BAUDRATE: "9600"}
+    tried = MagicMock()
+
+    _assert_reconfigured(
+        await _async_reconfigure(
+            hass, entry, form, step="serial_connection", on_connect=tried
+        )
+    )
+
+    tried.assert_called()
 
 
 async def test_socket_url_of_a_connection_in_use_is_refused(
