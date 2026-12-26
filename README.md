@@ -19,9 +19,11 @@ With the integration you can:
 
 ![A history graph in Home Assistant with the power used in a home through one day.](docs/images/power-en.png)
 
+> 🇩🇰 **New: Danish Kamstrup meters and encrypted data.** The integration now reads Kamstrup meters that send the Danish list (DLMS push 1), with power factor and energy per phase, and meters that encrypt their data as DLMS general-glo-ciphering, with the keys from the grid company. Setup, options and sensor names are also in Danish. This has been tested with data from such meters, but we have no reports yet from users with their own meters. **Tell us how it works for you**, also when it works: [open an issue](https://github.com/toreamun/amshan-homeassistant/issues/new) with the meter model, the grid company, the reader and how it is connected, and whether the data is encrypted. Never post your keys or the meter ID, and check logs before you share them. Corrections to the Danish translation are welcome too.
+
 ## What you need
 
-1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
+1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work, and so do Danish Kamstrup meters that send the list DLMS push 1. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
 2. **A reader in the port** that passes on the raw data of the meter, unchanged:
 
    | Reader | Connection | Effort |
@@ -50,8 +52,10 @@ Which sensors you get, and how often they update, depend on the meter and the co
 | Power per phase | W | Only meters that send it, such as some P1 meters |
 | Current and voltage per phase | A, V | Norwegian meters every 10 seconds, for the phases the meter sends |
 | Energy import and export, live (estimated) | kWh | Once a minute by default, can be changed under Options. Disabled by default when the meter sends its counter with every message |
-| Energy import and export, hourly: the counter of the meter | kWh | Norwegian meters once an hour, a few seconds past the hour; Swedish and P1 meters with every message |
+| Energy import and export, hourly: the counter of the meter | kWh | Norwegian meters once an hour, a few seconds past the hour; Swedish meters, Danish Kamstrup meters and P1 meters with every message |
 | Reactive power and energy | var, kvarh | From meters that send it. Norwegian meters: power every 10 seconds, energy once an hour |
+| Power factor, total and per phase | | From meters that send it, such as Danish Kamstrup meters and some P1 meters. Per phase disabled by default |
+| Energy import and export per phase | kWh | From meters that send it, such as Danish Kamstrup meters, with every message. Disabled by default |
 | Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
 
 How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase is disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
@@ -76,7 +80,7 @@ Setup opens when the integration is installed. Later, add a meter under Settings
 - **"Network (TCP)"**: the host and port of a device that shares the HAN port, such as ser2net or ESPHome.
 - **"MQTT"**: the topic the reader publishes to. Enter one topic in each field.
 
-Setup waits for a message from the meter to find its manufacturer, type and meter ID. This usually takes a few seconds, and can take a couple of minutes. If the meter encrypts its data, you are then asked for its keys, which you get from your grid company. Kamstrup meters with the Norwegian data format are asked how many decimals the display shows. **No data?** See Troubleshooting further down.
+Setup waits for a message from the meter to find its manufacturer, type and meter ID. This usually takes a few seconds, and can take a couple of minutes. If the meter encrypts its data, you are then asked for its keys, which you get from your grid company. Kamstrup meters that send the Norwegian list or the Danish list (DLMS push 1) do not tell the resolution of the energy, so you are asked how many decimals the display shows; the text for Denmark is shown when the country of Home Assistant is Denmark. Danish Kamstrup meters do not send a meter ID: setup then takes some seconds longer, and "Reconfigure" asks you to confirm the meter. **No data?** See Troubleshooting further down.
 
 Got a new port, address or reader for the same meter, or new keys from the grid company? Select "Reconfigure" in the menu (⋮) of the entry for the meter; sensors and history are kept. A meter with keys is then read again, and setup asks for new keys if the stored ones no longer work. For a second meter, add the integration once more.
 
@@ -94,7 +98,7 @@ Got a new port, address or reader for the same meter, or new keys from the grid 
 | MQTT | MQTT topics | The topics the reader publishes to |
 | All, a meter that encrypts its data | Encryption key (GUEK) | 32 hex digits, from the grid company. Stored in Home Assistant, and not shown in the log or the diagnostics |
 | All, a meter that also authenticates its data | Authentication key (GAK) | 32 hex digits, if the grid company gave it. With it every message is checked by its tag; without it the messages are read without that check, and a wrong encryption key can only be suspected |
-| All, Kamstrup with the Norwegian data format | Decimals of the energy on the display | What the display of the meter shows: two decimals (the standard) or three. Can be changed later under Options |
+| All, Kamstrup with the Norwegian list or the Danish list (DLMS push 1) | Decimals of the energy on the display | What the display of the meter shows: two decimals (the standard) or three. Can be changed later under Options |
 
 With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not used: the network device sets them.
 
@@ -102,7 +106,7 @@ With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not us
 
 ## Energy dashboard
 
-**Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish and P1 meters do, the integration disables the live sensors, and the hourly one is just as good.
+**Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish meters, Danish Kamstrup meters and P1 meters do, the integration disables the live sensors, and the hourly one is just as good.
 
 1. Go to Settings → Energy. Home Assistant lists the energy sensors of the meter that are not in the dashboard yet.
 2. On "Cumulative active import energy (live, estimated)", choose "Grid consumption" and select "Add". Without live sensors, add "Cumulative hourly active import energy" instead.
@@ -176,7 +180,7 @@ Select "Configure" on the entry. Most meters need none of these.
 |---|---|
 | Current transformer ratio (scale factor) | Only for meters connected through a current transformer that send the values without the ratio applied. Enter the ratio on the transformer, such as 40 for 200/5 A |
 | Interval for the live energy (seconds) | How often the live energy sensors are updated, 10–300 seconds, default 60 |
-| Decimals of the energy on the display (Kamstrup) | Only for Kamstrup meters with the Norwegian data format. Choose what the display of the meter shows |
+| Decimals of the energy on the display (Kamstrup) | Only for Kamstrup meters with the Norwegian list or the Danish list (DLMS push 1). Choose what the display of the meter shows |
 
 If you change the scale factor or the decimals later, the energy statistics get a jump. Correct it under Settings → Tools → Statistics.
 
@@ -201,6 +205,7 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 
 - **Reads only.** The integration cannot change anything in the meter.
 - **Not all meters.** DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Danish Kamstrup meters through a current transformer.** The Danish list does not tell the type of meter, so the current of such meters is shown ten times too high.
 - **Encryption.** Encrypted data is read when it is sent as DLMS general-glo-ciphering with AES-GCM-128 (security suites 0 and 1), as Kamstrup meters in Denmark send it. Other protection, such as AES-GCM-256 or compressed messages, is not read yet: setup tells you so.
 - **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
 - **Kaifa MA304H3E and MA304T3** always send 0 for the voltage of phase L2 (MA304T3 also for the current), as they are made for the IT earthing system (230 V without neutral). These sensors are disabled when the meter is added. If you have them from an older version, you are asked once under Settings → System → Repairs.

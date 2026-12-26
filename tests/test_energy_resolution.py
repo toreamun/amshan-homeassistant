@@ -407,7 +407,32 @@ async def test_kamstrup_meter_in_sweden_is_told_to_look(hass: HomeAssistant) -> 
     assert suggested_value(result, RESOLUTION) == "10"
 
 
-@pytest.mark.parametrize("country", ["NO", "SE"])
+async def test_kamstrup_meter_in_denmark_is_not_told_of_norway(
+    hass: HomeAssistant,
+) -> None:
+    """The text in Denmark does not refer to the Norwegian specification.
+
+    Danish meters send the same list version, and the grid companies give the
+    resolution differently.
+    """
+    hass.config.country = "DK"
+
+    result = await async_network_flow(hass, KAMSTRUP_LONG)
+
+    assert result["step_id"] == "energy_resolution_denmark"
+    assert suggested_value(result, RESOLUTION) == "10"
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_question_in_denmark_does_not_name_a_specification(language: str) -> None:
+    """The Danish question tells to look at the display, not what Kamstrup says."""
+    steps = translations(language)["config"]["step"]
+
+    assert "Kamstrup" in steps["energy_resolution"]["description"]
+    assert "Kamstrup" not in steps["energy_resolution_denmark"]["description"]
+
+
+@pytest.mark.parametrize("country", ["NO", "SE", "DK"])
 @pytest.mark.parametrize(("answer", "stored"), [("10", 10), ("1", 1)])
 async def test_answer_about_the_display_is_stored(
     hass: HomeAssistant, country: str, answer: str, stored: int
@@ -424,9 +449,12 @@ async def test_answer_about_the_display_is_stored(
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-@pytest.mark.parametrize("step", ["energy_resolution", "energy_resolution_sweden"])
+@pytest.mark.parametrize(
+    "step",
+    ["energy_resolution", "energy_resolution_sweden", "energy_resolution_denmark"],
+)
 def test_question_about_the_display_is_translated(language: str, step: str) -> None:
-    """Both steps explain the question, and both answers are named."""
+    """Each step explains the question, and both answers are named."""
     texts = translations(language)
     shown = texts["config"]["step"][step]
     assert shown["title"]

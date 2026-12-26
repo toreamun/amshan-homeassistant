@@ -145,6 +145,16 @@
           "energy_resolution": "Displayet viser energien i kWh. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics."
         }
       },
+      "energy_resolution_denmark": {
+        "title": "Desimalar for energien på displayet",
+        "description": "{meter} sender ikkje oppløysinga til energiregistera. Danske nettselskap oppgjev ho ulikt: den same lista vert send med registera i 10 Wh eller i Wh. Displayet viser vanlegvis energien med den oppløysinga dei vert sende i: to desimalar i kWh for 10 Wh, tre for Wh.\nSjå på displayet til målaren, og vel det som står der. Med feil val vert energien 10 gonger for høg eller for låg. Du kan endre det seinare under alternativa.",
+        "data": {
+          "energy_resolution": "Desimalar for energien på displayet"
+        },
+        "data_description": {
+          "energy_resolution": "Displayet viser energien i kWh. Vert det endra etter at energistatistikk finst, får statistikken eit sprang på om lag heile målarstanden, som må rettast under Konfigurasjon → Tools → Statistics."
+        }
+      },
       "security_keys": {
         "title": "Nøklar til kryptert målar",
         "description": "Målaren ({manufacturer_id}) krypterer meldingane sine. Skriv inn nøklane du har fått frå nettselskapet. Dei vert lagra i Home Assistant og vert ikkje viste i loggen eller diagnostikken.\nLesing av krypterte målarar er nytt: sei frå i ein issue om det verkar for deg.",
@@ -270,6 +280,18 @@
       "voltage_l3": {
         "name": "Spenning fase L3"
       },
+      "power_factor": {
+        "name": "Effektfaktor"
+      },
+      "power_factor_l1": {
+        "name": "Effektfaktor fase L1"
+      },
+      "power_factor_l2": {
+        "name": "Effektfaktor fase L2"
+      },
+      "power_factor_l3": {
+        "name": "Effektfaktor fase L3"
+      },
       "active_power_import_total": {
         "name": "Akkumulert aktiv importenergi (timeavlesing) (A+) (Q1+Q4)"
       },
@@ -281,6 +303,24 @@
       },
       "reactive_power_export_total": {
         "name": "Akkumulert reaktiv eksportenergi (timeavlesing) (R-) (Q3+Q4)"
+      },
+      "active_power_import_total_l1": {
+        "name": "Akkumulert aktiv importenergi (A+) (Q1+Q4) fase L1"
+      },
+      "active_power_import_total_l2": {
+        "name": "Akkumulert aktiv importenergi (A+) (Q1+Q4) fase L2"
+      },
+      "active_power_import_total_l3": {
+        "name": "Akkumulert aktiv importenergi (A+) (Q1+Q4) fase L3"
+      },
+      "active_power_export_total_l1": {
+        "name": "Akkumulert aktiv eksportenergi (A-) (Q2+Q3) fase L1"
+      },
+      "active_power_export_total_l2": {
+        "name": "Akkumulert aktiv eksportenergi (A-) (Q2+Q3) fase L2"
+      },
+      "active_power_export_total_l3": {
+        "name": "Akkumulert aktiv eksportenergi (A-) (Q2+Q3) fase L3"
       },
       "active_energy_import_estimated": {
         "name": "Akkumulert aktiv importenergi (løpande, estimert)",

@@ -37,6 +37,12 @@ ENERGY_REGISTERS = frozenset(
         obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
         obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL,
         obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL,
+        obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L1,
+        obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L2,
+        obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L3,
+        obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L1,
+        obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L2,
+        obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L3,
     }
 )
 
@@ -47,6 +53,10 @@ RESOLUTIONS = (RESOLUTION_STANDARD, RESOLUTION_WH)
 
 # Where many meters have three decimals: the user is told to look at the display
 COUNTRIES_TO_ASK = frozenset({"SE"})
+
+# Meters there may send "DLMS push 1" with the version of the Norwegian list, and the
+# grid companies give its resolution differently: the text does not refer to Norway
+DENMARK = "DK"
 
 TRANSLATION_KEY = "energy_resolution"
 
