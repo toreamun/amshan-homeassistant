@@ -11,7 +11,13 @@ import socket
 from typing import TYPE_CHECKING, Any, NamedTuple, override
 from urllib.parse import SplitResult, urlsplit
 
-from han import autodecoder, common as han_type, meter_connection, obis_map
+from han import (
+    autodecoder,
+    common as han_type,
+    meter_connection,
+    obis_map,
+    protection as han_protection,
+)
 import probatio
 
 from homeassistant import config_entries
@@ -41,13 +47,16 @@ from .connecting import (
     log_connection_error,
 )
 from .const import (
+    CONF_AUTHENTICATION_KEY,
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_ENCRYPTION_KEY,
     CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_OPTIONS_ENERGY_RESOLUTION,
     CONF_OPTIONS_LIVE_ENERGY_INTERVAL,
     CONF_OPTIONS_SCALE_FACTOR,
+    CONF_SECURITY_KEYS,
     CONF_SERIAL_BAUDRATE,
     CONF_SERIAL_BYTESIZE,
     CONF_SERIAL_DSRDTR,
@@ -83,6 +92,7 @@ from .metercon import (
     is_network_connection,
     is_raw_tcp_serial,
 )
+from .security_keys import keys_to_store, normalized_key_hex, security_keys_of
 from .serial_settings import LineSettings, async_find_settings, settings_to_try
 
 if TYPE_CHECKING:
@@ -481,6 +491,29 @@ class FormError(StrEnum):
     # Only when the connection of an entry is changed
     NO_METER_ID = "no_meter_id"
 
+    # Of an encrypted meter. With KEYS_REQUIRED, WRONG_KEYS and KEYS_NOT_VERIFIED the
+    # keys are asked for; the others are shown in the form of the connection, as no
+    # key would help. INVALID_KEY is on the field of the key.
+    KEYS_REQUIRED = "keys_required"
+    WRONG_KEYS = "wrong_keys"
+    KEYS_NOT_VERIFIED = "keys_not_verified"
+    ENCRYPTED_LIST_NOT_KNOWN = "encrypted_list_not_known"
+    UNSUPPORTED_PROTECTION = "unsupported_protection"
+    INVALID_KEY = "invalid_key"
+
+
+# The errors of a reading that ask for the keys of the meter
+_ERRORS_ASKING_FOR_KEYS = frozenset(
+    {FormError.KEYS_REQUIRED, FormError.WRONG_KEYS, FormError.KEYS_NOT_VERIFIED}
+)
+
+# Errors of an encrypted meter after which no message would be decoded, so that the
+# reading stops at once. Messages that were decrypted, but not decoded, may be of a
+# list that is not known while another list of the meter is.
+_ERRORS_ENDING_READING = frozenset(
+    {FormError.KEYS_REQUIRED, FormError.WRONG_KEYS, FormError.UNSUPPORTED_PROTECTION}
+)
+
 
 class AbortReason(StrEnum):
     """Reasons for ending the flow, as keys of their texts in the translations.
@@ -521,6 +554,17 @@ _FORM_STEPS = {
     ConnectionType.NETWORK: "network_connection",
     ConnectionType.MQTT: "hass_mqtt_connection",
 }
+
+
+def _security_keys_schema(*, authenticated: bool) -> probatio.Schema:
+    """Return the form of the keys, with the authentication key if it is used."""
+    password = selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    )
+    fields: dict[Any, Any] = {probatio.Required(CONF_ENCRYPTION_KEY): password}
+    if authenticated:
+        fields[probatio.Optional(CONF_AUTHENTICATION_KEY)] = password
+    return probatio.Schema(fields)
 
 
 class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -565,6 +609,11 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._is_p1 = False
         # The answer about the display of a meter whose list does not tell it
         self._energy_resolution: int | None = None
+
+        # The keys of an encrypted meter as stored, entered or those of the entry
+        # whose connection is changed, and how the meter protects its messages
+        self._stored_keys: dict[str, str] | None = None
+        self._protection: han_protection.ProtectionInfo | None = None
 
         # The flow is closed, by async_remove
         self._removed = False
@@ -677,6 +726,10 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._error_placeholders = None
             self._form_step = _FORM_STEPS[form_type]
             self._entered = user_input
+
+            # Keys entered are for the meter read before, which this may not be
+            self._stored_keys = None
+            self._protection = None
             if result := await self._async_check_input(form_type, user_input):
                 return result
 
@@ -748,10 +801,14 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """
         if self._is_reconfigure():
             self._raise_if_closed()
-            stored = _entry_connection(self._get_reconfigure_entry())
-            # Settings that are not used are no change, and the stored ones are kept
+            entry = self._get_reconfigure_entry()
+            stored = _entry_connection(entry)
+
+            # Settings that are not used are no change, and the stored ones are kept.
+            # The meter of an entry with keys is read, as the keys may be new.
             if (
                 stored
+                and CONF_SECURITY_KEYS not in entry.data
                 and stored.type == connection_type
                 and _without_unused_settings(stored.config)
                 == _without_unused_settings(config)
@@ -777,6 +834,8 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._is_reconfigure():
             self._raise_if_closed()
             entry = self._get_reconfigure_entry()
+            if self._stored_keys is None:
+                self._stored_keys = entry.data.get(CONF_SECURITY_KEYS)
             await self._async_begin_reading(entry, connection_type)
             if refusal := self._refuse_not_loadable(entry):
                 self._end_reading()
@@ -838,9 +897,55 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._meter_info is None and not self._errors:
             _LOGGER.error("Reading the meter gave neither a meter nor an error")
             self._errors[ERROR_BASE] = FormError.UNKNOWN
+        if self._errors.get(ERROR_BASE) in _ERRORS_ASKING_FOR_KEYS:
+            return self.async_show_progress_done(next_step_id="security_keys")
         if self._errors or self._meter_info is None:
             return self.async_show_progress_done(next_step_id=self._form_step)
         return self.async_show_progress_done(next_step_id="finish")
+
+    async def async_step_security_keys(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the keys of an encrypted meter, and read it again with them.
+
+        The authentication key is asked for when the meter authenticates its
+        messages, and may be left out: the messages are then not checked.
+        """
+        # Shown only after a reading that saw protected messages
+        assert self._protection is not None  # noqa: S101
+        authenticated = bool(self._protection.authenticated)
+        if user_input is not None:
+            encryption_key = normalized_key_hex(user_input[CONF_ENCRYPTION_KEY])
+            entered = user_input.get(CONF_AUTHENTICATION_KEY) or ""
+            authentication_key = (
+                normalized_key_hex(entered) if entered.strip() else None
+            )
+            self._errors = {}
+            if encryption_key is None:
+                self._errors[CONF_ENCRYPTION_KEY] = FormError.INVALID_KEY
+            if entered.strip() and authentication_key is None:
+                self._errors[CONF_AUTHENTICATION_KEY] = FormError.INVALID_KEY
+            if encryption_key is not None and not self._errors:
+                self._stored_keys = keys_to_store(encryption_key, authentication_key)
+                return await self._async_start_reading(
+                    self._connection_type, self._config
+                )
+
+        errors = (
+            {}
+            if self._errors.get(ERROR_BASE) == FormError.KEYS_REQUIRED
+            else self._errors
+        )
+        return self.async_show_form(
+            step_id="security_keys",
+            data_schema=_security_keys_schema(authenticated=authenticated),
+            errors=errors,
+            description_placeholders={
+                "manufacturer_id": markdown_text(
+                    self._protection.manufacturer_id or "?"
+                )
+            },
+        )
 
     @callback
     @override
@@ -863,10 +968,17 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._removed:
             return None
         try:
-            read_result = await MeterReader(self._phase_changed).async_read(
+            keys = (
+                None
+                if self._stored_keys is None
+                else security_keys_of({CONF_SECURITY_KEYS: self._stored_keys})
+            )
+            read_result = await MeterReader(self._phase_changed, keys).async_read(
                 self.hass, self._connection_type, self._config
             )
             self._is_p1 = read_result.is_p1
+            if read_result.protection is not None:
+                self._protection = read_result.protection
             if read_result.error:
                 self._errors[ERROR_BASE] = read_result.error
             meter_info = read_result.meter_info
@@ -949,6 +1061,11 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_CONNECTION_TYPE: connection_type.value,
                     CONF_CONNECTION_CONFIG: config,
                     CONF_METER_INFO: meter_info.as_dict(),
+                    **(
+                        {}
+                        if self._stored_keys is None
+                        else {CONF_SECURITY_KEYS: self._stored_keys}
+                    ),
                 }
             ),
             options=(
@@ -1097,6 +1214,9 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             CONF_CONNECTION_TYPE: connection_type.value,
             CONF_CONNECTION_CONFIG: config,
         }
+        if meter_info and self._stored_keys is not None:
+            # The keys the meter was read with, entered now or those stored
+            data[CONF_SECURITY_KEYS] = self._stored_keys
         stored = meter = _entry_meter_info(entry)
         if meter_info:
             # A short list leaves out what a long list told before
@@ -1610,6 +1730,10 @@ class ReadResult(NamedTuple):
     found_settings: dict[str, Any]
     """The baud rate and parity to store: those found by trying, or the only ones."""
 
+    protection: han_protection.ProtectionInfo | None = None
+    """How the meter protects its messages, when a message was protected and not
+    decoded."""
+
 
 class MeterReader:
     """Read the meter once, to learn which it is. A reader is for one reading.
@@ -1617,12 +1741,20 @@ class MeterReader:
     Not a reader of the library, which takes the messages out of the bytes.
     """
 
-    def __init__(self, on_phase: Callable[[Phase], None] | None = None) -> None:
+    def __init__(
+        self,
+        on_phase: Callable[[Phase], None] | None = None,
+        security_keys: han_protection.SecurityKeys | None = None,
+    ) -> None:
         """Initialize MeterReader class.
 
         on_phase is told of each phase after the first, which first_phase gives.
+        security_keys are those of an encrypted meter.
         """
         self._on_phase = on_phase
+        self._security_keys = security_keys
+        self._protection: han_protection.ProtectionInfo | None = None
+        self._protection_error: FormError | None = None
         self._error: FormError | None = None
         self._is_p1 = False
         self._found_settings: dict[str, Any] = {}
@@ -1643,7 +1775,13 @@ class MeterReader:
             meter_info = await self._async_read_mqtt(hass, config)
         else:
             meter_info = await self._async_read_device(config)
-        return ReadResult(meter_info, self._error, self._is_p1, self._found_settings)
+        return ReadResult(
+            meter_info,
+            self._error,
+            self._is_p1,
+            self._found_settings,
+            self._protection,
+        )
 
     def _phase(self, phase: Phase) -> None:
         if self._on_phase is not None:
@@ -1657,7 +1795,7 @@ class MeterReader:
         None, not a TimeoutError, so that a TimeoutError raised while decoding is
         an unexpected error, and not taken as no data.
         """
-        decoder = autodecoder.AutoDecoder()
+        decoder = autodecoder.AutoDecoder(security_keys=self._security_keys)
 
         # A short list can give the manufacturer without the meter id, which comes in
         # a longer list some seconds later. After the first such list, lists are read
@@ -1670,7 +1808,13 @@ class MeterReader:
         waited_again = False
         loop = asyncio.get_running_loop()
         searched = 0
-        while True:
+
+        # Without keys, or with keys that do not fit, no message would be decoded, so
+        # the reading stops. A meter that sent a list that is decoded is read on.
+        while (
+            without_meter_id is not None
+            or self._protection_error not in _ERRORS_ENDING_READING
+        ):
             if without_meter_id is None:
                 if searched == MAX_FRAME_SEARCH_COUNT:
                     break
@@ -1696,6 +1840,7 @@ class MeterReader:
 
             measure_data = decoder.decode_message(message)
             if not measure_data:
+                self._note_protection(message.payload)
                 continue
 
             if (
@@ -1716,6 +1861,41 @@ class MeterReader:
 
         return without_meter_id
 
+    def _note_protection(self, payload: bytes | None) -> None:
+        """Note why the first protected message that was not decoded was not.
+
+        A message that is not protected, or not well-formed, is passed over.
+        """
+        try:
+            described = han_protection.describe_protection(payload or b"")
+        except han_protection.MalformedProtectionError:
+            return
+        if described is not None and self._protection_error is None:
+            self._protection = described
+            self._protection_error = self._why_not_decoded(payload or b"", described)
+
+    def _why_not_decoded(
+        self, payload: bytes, described: han_protection.ProtectionInfo
+    ) -> FormError:
+        """Return why a protected message was not decoded.
+
+        Decrypted without its tag checked, the content of a wrong key is noise, and
+        so not to be told from a list that no decoder knows.
+        """
+        if not described.supported:
+            return FormError.UNSUPPORTED_PROTECTION
+        if self._security_keys is None:
+            return FormError.KEYS_REQUIRED
+        try:
+            unprotected = han_protection.unprotect(payload, self._security_keys)
+        except han_protection.AuthenticationError:
+            return FormError.WRONG_KEYS
+        except han_protection.ProtectionError:
+            return FormError.UNSUPPORTED_PROTECTION
+        if unprotected.verified:
+            return FormError.ENCRYPTED_LIST_NOT_KNOWN
+        return FormError.KEYS_NOT_VERIFIED
+
     async def _async_meter_info_or_error(
         self, measure_queue: asyncio.Queue[han_type.MeterMessageBase], source: str
     ) -> MeterInfo | None:
@@ -1731,7 +1911,7 @@ class MeterReader:
             self._error = FormError.UNKNOWN
             return None
         if meter_info is None:
-            self._error = FormError.TIMEOUT_READ_MESSAGES
+            self._error = self._protection_error or FormError.TIMEOUT_READ_MESSAGES
         return meter_info
 
     async def _async_try_get_message(

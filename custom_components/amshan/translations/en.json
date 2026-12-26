@@ -32,7 +32,13 @@
       "invalid_subscribe_topic": "Invalid MQTT topic. + and # must be a whole level of the topic, and # must be last",
       "no_meter_id": "No meter ID was found in the data from the meter, so it cannot be checked that it is the meter of “{title}”. Try again",
       "connection_in_use": "“{title}” already uses this connection. That entry was set up without a meter ID, so the connection cannot be shared with another entry",
-      "meter_needs_own_connection": "“{title}” already uses this connection. A meter without a meter ID, or an entry that was set up without one, needs a connection of its own"
+      "meter_needs_own_connection": "“{title}” already uses this connection. A meter without a meter ID, or an entry that was set up without one, needs a connection of its own",
+      "keys_required": "The meter encrypts its messages. Enter its keys.",
+      "wrong_keys": "The messages could not be decrypted with these keys. Check them against what the grid company sent.",
+      "keys_not_verified": "The messages were decrypted, but could not be read. The key is probably wrong, but the messages were not checked by their tag, so it cannot be told for certain. With the authentication key, if the grid company gave one, they are checked.",
+      "encrypted_list_not_known": "The messages were decrypted with the keys, but the list they hold is not one the integration knows. Tell us in an issue, with the type of meter and the country.",
+      "unsupported_protection": "The meter protects its messages in a way the integration does not read.",
+      "invalid_key": "A key is 32 hex digits (0–9 and a–f)."
     },
     "step": {
       "read_meter": {
@@ -137,6 +143,18 @@
         },
         "data_description": {
           "energy_resolution": "The display shows the energy in kWh. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
+        }
+      },
+      "security_keys": {
+        "title": "Keys of the encrypted meter",
+        "description": "The meter ({manufacturer_id}) encrypts its messages. Enter the keys you got from your grid company. They are stored in Home Assistant and are not shown in the log or the diagnostics.\nReading encrypted meters is new: tell us in an issue if it works for you.",
+        "data": {
+          "encryption_key": "Encryption key (GUEK)",
+          "authentication_key": "Authentication key (GAK)"
+        },
+        "data_description": {
+          "encryption_key": "32 hex digits. Spaces are left out.",
+          "authentication_key": "32 hex digits. The meter authenticates its messages: with this key they are checked, without it they are read unchecked."
         }
       }
     },

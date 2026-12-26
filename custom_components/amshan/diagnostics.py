@@ -6,7 +6,13 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_UNIQUE_ID
 
-from .const import CONF_CONNECTION_CONFIG, CONF_METER_INFO, CONF_SERIAL_PORT
+from .const import (
+    CONF_AUTHENTICATION_KEY,
+    CONF_CONNECTION_CONFIG,
+    CONF_ENCRYPTION_KEY,
+    CONF_METER_INFO,
+    CONF_SERIAL_PORT,
+)
 from .metercon import redact_serial_port
 
 if TYPE_CHECKING:
@@ -16,7 +22,13 @@ if TYPE_CHECKING:
 
 # The unique id ends with the meter serial number (MeterInfo.unique_id), which is
 # also the meter id of the stored meter info
-TO_REDACT = {CONF_UNIQUE_ID, "meter_id"}
+TO_REDACT = {
+    CONF_UNIQUE_ID,
+    "meter_id",
+    # The keys of an encrypted meter
+    CONF_ENCRYPTION_KEY,
+    CONF_AUTHENTICATION_KEY,
+}
 
 
 async def async_get_config_entry_diagnostics(

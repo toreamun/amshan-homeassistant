@@ -32,7 +32,13 @@
       "invalid_subscribe_topic": "Ugyldig MQTT-emne. + og # må utgjøre et helt nivå i emnet, og # må stå sist",
       "no_meter_id": "Fant ingen måler-ID i dataene fra måleren, så det kan ikke sjekkes at det er måleren til «{title}». Prøv igjen",
       "connection_in_use": "«{title}» bruker allerede denne tilkoblingen. Den oppføringen ble satt opp uten måler-ID, så tilkoblingen kan ikke deles med en annen oppføring",
-      "meter_needs_own_connection": "«{title}» bruker allerede denne tilkoblingen. En måler uten måler-ID, eller en oppføring som ble satt opp uten, må ha en tilkobling for seg selv"
+      "meter_needs_own_connection": "«{title}» bruker allerede denne tilkoblingen. En måler uten måler-ID, eller en oppføring som ble satt opp uten, må ha en tilkobling for seg selv",
+      "keys_required": "Måleren krypterer meldingene sine. Skriv inn nøklene.",
+      "wrong_keys": "Meldingene kunne ikke dekrypteres med disse nøklene. Sjekk dem mot det nettselskapet sendte.",
+      "keys_not_verified": "Meldingene ble dekryptert, men kunne ikke leses. Nøkkelen er trolig feil, men meldingene ble ikke sjekket mot taggen sin, så det kan ikke sies sikkert. Med autentiseringsnøkkelen, hvis nettselskapet ga en, blir de sjekket.",
+      "encrypted_list_not_known": "Meldingene ble dekryptert med nøklene, men lista i dem er ikke en integrasjonen kjenner. Si fra i en issue, med målertype og land.",
+      "unsupported_protection": "Måleren beskytter meldingene sine på en måte integrasjonen ikke leser.",
+      "invalid_key": "En nøkkel er 32 heksadesimale sifre (0–9 og a–f)."
     },
     "step": {
       "read_meter": {
@@ -137,6 +143,18 @@
         },
         "data_description": {
           "energy_resolution": "Displayet viser energien i kWh. Endres det etter at energistatistikk finnes, får statistikken et sprang på omtrent hele målerstanden, som må rettes under Innstillinger → Verktøy → Statistikk."
+        }
+      },
+      "security_keys": {
+        "title": "Nøkler til kryptert måler",
+        "description": "Måleren ({manufacturer_id}) krypterer meldingene sine. Skriv inn nøklene du har fått fra nettselskapet. De lagres i Home Assistant og vises ikke i loggen eller diagnostikken.\nLesing av krypterte målere er nytt: si fra i en issue om det virker for deg.",
+        "data": {
+          "encryption_key": "Krypteringsnøkkel (GUEK)",
+          "authentication_key": "Autentiseringsnøkkel (GAK)"
+        },
+        "data_description": {
+          "encryption_key": "32 heksadesimale sifre. Mellomrom tas bort.",
+          "authentication_key": "32 heksadesimale sifre. Måleren autentiserer meldingene sine: med denne nøkkelen sjekkes de, uten den leses de usjekket."
         }
       }
     },

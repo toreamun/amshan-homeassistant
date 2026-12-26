@@ -32,7 +32,13 @@
             "invalid_subscribe_topic": "Ogiltigt MQTT-ämne. + och # måste utgöra en hel nivå i ämnet, och # måste stå sist",
             "no_meter_id": "Inget mätar-ID hittades i data från mätaren, så det går inte att kontrollera att det är mätaren för ”{title}”. Försök igen",
             "connection_in_use": "”{title}” använder redan den här anslutningen. Den posten konfigurerades utan mätar-ID, så anslutningen kan inte delas med en annan post",
-            "meter_needs_own_connection": "”{title}” använder redan den här anslutningen. En mätare utan mätar-ID, eller en post som konfigurerades utan, måste ha en egen anslutning"
+            "meter_needs_own_connection": "”{title}” använder redan den här anslutningen. En mätare utan mätar-ID, eller en post som konfigurerades utan, måste ha en egen anslutning",
+            "keys_required": "Mätaren krypterar sina meddelanden. Ange nycklarna.",
+            "wrong_keys": "Meddelandena kunde inte dekrypteras med de här nycklarna. Kontrollera dem mot det elnätsföretaget skickade.",
+            "keys_not_verified": "Meddelandena dekrypterades men kunde inte läsas. Nyckeln är troligen fel, men meddelandena kontrollerades inte mot sin tagg, så det går inte att säga säkert. Med autentiseringsnyckeln, om elnätsföretaget gav en, kontrolleras de.",
+            "encrypted_list_not_known": "Meddelandena dekrypterades med nycklarna, men listan i dem är inte en som integrationen känner till. Berätta i en issue, med mätartyp och land.",
+            "unsupported_protection": "Mätaren skyddar sina meddelanden på ett sätt som integrationen inte läser.",
+            "invalid_key": "En nyckel är 32 hexadecimala siffror (0–9 och a–f)."
         },
         "step": {
             "read_meter": {
@@ -137,6 +143,18 @@
                 },
                 "data_description": {
                     "energy_resolution": "Displayen visar energin i kWh. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
+                }
+            },
+            "security_keys": {
+                "title": "Nycklar till krypterad mätare",
+                "description": "Mätaren ({manufacturer_id}) krypterar sina meddelanden. Ange nycklarna du har fått från elnätsföretaget. De sparas i Home Assistant och visas inte i loggen eller diagnostiken.\nAtt läsa krypterade mätare är nytt: berätta i en issue om det fungerar för dig.",
+                "data": {
+                    "encryption_key": "Krypteringsnyckel (GUEK)",
+                    "authentication_key": "Autentiseringsnyckel (GAK)"
+                },
+                "data_description": {
+                    "encryption_key": "32 hexadecimala siffror. Mellanslag tas bort.",
+                    "authentication_key": "32 hexadecimala siffror. Mätaren autentiserar sina meddelanden: med den här nyckeln kontrolleras de, utan den läses de okontrollerade."
                 }
             }
         },
