@@ -20,6 +20,7 @@ from . import (
     KAIFA_LONG,
     KAIFA_SHORT,
     KAMSTRUP_WH_HOURLY,
+    LANGUAGES,
     async_receive_message,
     read_hdlc_fixture,
     tcp_data,
@@ -482,7 +483,7 @@ async def test_message_with_a_wrong_authentication_key_is_not_shown(
     assert hass.states.get(IMPORT_TOTAL) is None
 
 
-@pytest.mark.parametrize("language", ["en", "nb", "nn", "sv"])
+@pytest.mark.parametrize("language", LANGUAGES)
 def test_keys_not_verified_does_not_say_the_meter_does_not_authenticate(
     language: str,
 ) -> None:
@@ -494,6 +495,7 @@ def test_keys_not_verified_does_not_say_the_meter_does_not_authenticate(
         "nb": "autentiserer ikke",
         "nn": "autentiserer ikkje",
         "sv": "autentiserar inte",
+        "da": "autentificerer ikke",
     }[language] not in text
 
 

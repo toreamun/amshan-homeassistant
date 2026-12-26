@@ -181,6 +181,7 @@ async def test_existing_entity_with_a_compat_name_gets_the_device_name_first(
         ("nb", "Strøm fase L1"),
         ("nn", "Straum fase L1"),
         ("sv", "Fasström L1"),
+        ("da", "Strøm fase L1"),
         # No German translation, so English
         ("de", "Current phase L1"),
     ],

@@ -1,0 +1,398 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Denne måler er allerede sat op som »{title}« på {connection}.",
+      "connection_in_use": "»{title}« bruger allerede {connection}.\nDen konfigurationspost blev sat op uden måler-ID, så forbindelsen kan ikke deles med en anden konfigurationspost.",
+      "meter_needs_own_connection": "Der blev ikke fundet noget måler-ID i dataene fra måleren, og »{title}« bruger allerede {connection}.\nEn måler uden måler-ID skal have sin egen forbindelse.",
+      "reconfigure_successful": "Måleren blev aflæst, og forbindelsen er gemt.",
+      "connection_unchanged": "Forbindelsen er uændret, så måleren blev ikke aflæst igen.",
+      "wrong_meter": "Måleren på forbindelsen er {meter}, ikke den måler, som »{title}« er sat op til.\nTilføj i stedet den nye måler som en separat konfigurationspost.",
+      "restart_needed": "»{title}« kunne ikke stoppes, så forbindelsen kan stadig være i brug.\nGenstart Home Assistant, og prøv igen.",
+      "cannot_migrate": "»{title}« blev oprettet med en version af integrationen, der er for gammel til, at opsætningen kan ændres.\nSlet konfigurationsposten, og tilføj måleren igen."
+    },
+    "error": {
+      "cannot_connect": "Kunne ikke oprette forbindelse. Kontrollér adressen. Kontrollér også, at enheden er tændt, og at intet andet program er forbundet til den. Prøv derefter igen",
+      "timeout_connect": "Ingen forbindelse inden for 10 sekunder. Kontrollér, at enheden er tændt og kan nås, og prøv igen",
+      "timeout_read_messages": "Der kom ingen læsbare data fra måleren. Kontrollér, at læseren er tilsluttet HAN-porten, og at porten er åbnet. Netværk: kontrollér også enheden i den anden ende. MQTT: kontrollér emnerne, og at læseren sender rådata, ikke JSON",
+      "unreadable_data": "Der kom data, men de kunne ikke læses. Som regel er pariteten eller baudraten forkert. Seriel port: vælg baudrate og paritet under Avanceret, hvis Auto ikke fandt dem. Netværk: kontrollér dem i enheden, for eksempel ser2net, og at den sender rådata",
+      "serial_exception_general": "Kunne ikke åbne den serielle port. Se loggen for detaljer",
+      "serial_exception_errno_2": "Den serielle port blev ikke fundet. Kontrollér, at adapteren er tilsluttet, og vælg den på listen, eller kontrollér det navn, der blev indtastet",
+      "serial_permission_denied": "Home Assistant har ikke adgang til den serielle port. I en container skal enheden gøres tilgængelig i containeren. Kører Home Assistant direkte på Linux, skal den bruger, der kører Home Assistant, have adgang til porten, normalt ved at være med i den gruppe, der ejer den (ofte dialout)",
+      "serial_port_in_use": "Den serielle port bruges af et andet program eller af en anden konfigurationspost i denne integration. Tilføjer du en måler, der allerede er sat op, behøver du ikke gøre mere. Ellers skal du stoppe det andet program eller slette eller deaktivere den anden konfigurationspost",
+      "serial_unsupported_url": "Den serielle port er hverken angivet som et enhedsnavn eller som en URL af en understøttet type. Brug et enhedsnavn som /dev/serial/by-id/… eller en af disse URL'er: rfc2217://VÆRT:PORT, socket://VÆRT:PORT eller tcp://VÆRT:PORT. Vælg en seriel ESPHome-proxy på listen",
+      "serial_port_not_released": "Måleren blev aflæst, men den serielle port blev ikke frigivet i tide. Prøv igen om lidt",
+      "unknown": "Uventet fejl. Se loggen for detaljer",
+      "host_check": "Værten blev ikke fundet. Kontrollér navnet, eller brug IP-adressen",
+      "voluptuous_host": "Skal være et gyldigt værtsnavn eller en IP-adresse uden portnummer (portnummeret har sit eget felt)",
+      "voluptuous_port": "Skal være et helt tal fra 1 til 65535",
+      "voluptuous_baudrate": "Baudraten skal være et helt tal fra 50 til 4000000",
+      "voluptuous_serial_port": "Skal være et enhedsnavn som /dev/serial/by-id/… eller en URL som socket://VÆRT:PORT",
+      "voluptuous_mqtt_topics": "Skal være et eller flere MQTT-emner",
+      "mqtt_not_available": "Kontrollér, at MQTT-integrationen er sat op og aktiveret, og send formularen igen",
+      "invalid_subscribe_topic": "Ugyldigt MQTT-emne. + og # skal udgøre et helt niveau i emnet, og # skal stå sidst",
+      "no_meter_id": "Der blev ikke fundet noget måler-ID i dataene fra måleren, så det kan ikke bekræftes, at det er den måler, som »{title}« er sat op til. Prøv igen",
+      "connection_in_use": "»{title}« bruger allerede denne forbindelse. Den konfigurationspost blev sat op uden måler-ID, så forbindelsen kan ikke deles med en anden konfigurationspost",
+      "meter_needs_own_connection": "»{title}« bruger allerede denne forbindelse. En måler uden måler-ID eller en konfigurationspost, der blev sat op uden måler-ID, skal have sin egen forbindelse",
+      "keys_required": "Måleren krypterer sine meddelelser. Indtast dens nøgler.",
+      "wrong_keys": "Meddelelserne kunne ikke dekrypteres med disse nøgler. Sammenlign dem med de nøgler, netselskabet sendte.",
+      "keys_not_verified": "Meddelelserne blev dekrypteret, men kunne ikke læses. Nøglen er sandsynligvis forkert, men det kan ikke fastslås med sikkerhed, fordi meddelelsernes autentificeringskode (tag) ikke blev kontrolleret. Med autentificeringsnøglen, hvis netselskabet har givet en, bliver de kontrolleret.",
+      "encrypted_list_not_known": "Meddelelserne blev dekrypteret med nøglerne, men integrationen kender ikke den liste, de indeholder. Fortæl os det i et issue, og angiv målertype og land.",
+      "unsupported_protection": "Måleren beskytter sine meddelelser på en måde, som integrationen ikke kan læse.",
+      "invalid_key": "En nøgle skal bestå af 32 hexadecimale cifre (0–9 og a–f)."
+    },
+    "step": {
+      "read_meter": {
+        "title": "Aflæsning af elmåleren"
+      },
+      "network_connection": {
+        "title": "Opret forbindelse til netværksenhed",
+        "description": "Vært og port for en enhed eller et program, der sender målerdata over TCP, for eksempel ser2net eller en ESPHome-streamserver. Baudrate og paritet indstilles dér.\nOfte kan kun én klient være forbundet ad gangen. Hvis et andet program læser fra samme port, kan det forhindre Home Assistant i at få data.\nHar du en URL som `rfc2217://`, så vælg »USB-adapter eller seriel port« i menuen.",
+        "data": {
+          "host": "Vært",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Enhedens navn eller IP-adresse.",
+          "port": "Den TCP-port, der er sat op i enheden, for eksempel i konfigurationen af ser2net."
+        }
+      },
+      "serial_connection": {
+        "title": "Opret forbindelse til seriel port",
+        "data": {
+          "port": "Seriel port"
+        },
+        "data_description": {
+          "port": "Vælg adapteren på listen. Listen viser også ESPHome-enheder med en seriel proxy. Du kan også angive porten selv, for eksempel /dev/ttyUSB0, socket://VÆRT:PORT (rå TCP, for eksempel ser2net) eller rfc2217://VÆRT:PORT."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avanceret",
+            "description": "Normalt er der intet at ændre her: integrationen prøver sig frem til baudrate og paritet. Indstillingerne gælder for USB-adaptere, rfc2217:// og serielle ESPHome-proxyer. Ved socket:// og tcp:// indstilles de i den anden ende, for eksempel i ser2net.",
+            "data": {
+              "baudrate": "Baudrate",
+              "parity": "Paritet",
+              "bytesize": "Databit",
+              "stopbits": "Stopbit",
+              "xonxoff": "Software-flowkontrol (XON/XOFF)",
+              "rtscts": "Hardware-flowkontrol (RTS/CTS)",
+              "dsrdtr": "Hardware-flowkontrol (DSR/DTR)"
+            },
+            "data_description": {
+              "baudrate": "Auto prøver 2400 (M-Bus på HAN-porten), 115200 (P1 og læsere som OSS-brikken) og 9600. Du kan også indtaste en anden værdi.",
+              "parity": "Auto prøver lige (E), ingen (N) og ulige (O) paritet. Den indstilling, der virker, gemmes. P1 bruger ingen paritet (N)."
+            }
+          }
+        }
+      },
+      "hass_mqtt_connection": {
+        "title": "Abonnér på MQTT-emner",
+        "description": "Emner, som en læser, for eksempel Tibber Pulse, publicerer målerens rådata på, ikke JSON.\nMQTT-brokerens brugernavn og adgangskode indstilles i MQTT-integrationen.",
+        "data": {
+          "mqtt_topics": "MQTT-emner"
+        },
+        "data_description": {
+          "mqtt_topics": "Ét emne i hvert felt, for eksempel pulse/publish. Undgå emner med #, da de også matcher andre meddelelser. Brug det emne, læseren publicerer på, ikke det, den abonnerer på."
+        }
+      },
+      "user": {
+        "title": "Vælg, hvordan måleren er forbundet",
+        "menu_options": {
+          "serial_connection": "USB-adapter eller seriel port",
+          "network_connection": "Netværk (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "En M-Bus-adapter til USB, en seriel port, en seriel ESPHome-proxy eller en seriel port over netværket angivet med en URL, for eksempel rfc2217://",
+          "network_connection": "En TCP-server, der sender målerdata, for eksempel ser2net eller en ESPHome-streamserver",
+          "hass_mqtt_connection": "En læser, for eksempel Tibber Pulse, der sender dataene til en MQTT-broker"
+        }
+      },
+      "reconfigure": {
+        "title": "Vælg, hvordan måleren er forbundet",
+        "description": "»{title}« bruger nu {connection}.\nSensorerne og deres historik beholdes, når forbindelsen ændres.",
+        "menu_options": {
+          "serial_connection": "USB-adapter eller seriel port",
+          "network_connection": "Netværk (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "En M-Bus-adapter til USB, en seriel port, en seriel ESPHome-proxy eller en seriel port over netværket angivet med en URL, for eksempel rfc2217://",
+          "network_connection": "En TCP-server, der sender målerdata, for eksempel ser2net eller en ESPHome-streamserver",
+          "hass_mqtt_connection": "En læser, for eksempel Tibber Pulse, der sender dataene til en MQTT-broker"
+        }
+      },
+      "confirm_meter": {
+        "title": "Er det den samme måler?",
+        "description": "Fandt elmåleren {meter} på {connection}.\nProducent og type stemmer overens med det, der er kendt om »{title}«. Den konfigurationspost blev dog sat op uden måler-ID, så en anden måler af samme slags kan måske ikke skelnes fra den. Fortsæt kun, hvis det er den samme måler."
+      },
+      "energy_resolution": {
+        "title": "Decimaler for energien på displayet",
+        "description": "{meter} oplyser ikke opløsningen af sine energiregistre. Kamstrups norske specifikation angiver 10 Wh, og displayet viser så energien i kWh med to decimaler. Nogle målere er sat op med tre decimaler og sender registrene i Wh.\nSe på målerens display, og vælg det antal decimaler, det viser. Hvis du er i tvivl, så behold to decimaler. Du kan ændre valget senere under indstillingerne.",
+        "data": {
+          "energy_resolution": "Decimaler for energien på displayet"
+        },
+        "data_description": {
+          "energy_resolution": "Displayet viser energien i kWh. Hvis du ændrer antallet af decimaler, efter at der findes energistatistik, får statistikken et spring på omtrent hele målerstanden. Springet skal rettes under Indstillinger → Værktøjer → Statistikker."
+        }
+      },
+      "energy_resolution_sweden": {
+        "title": "Decimaler for energien på displayet",
+        "description": "{meter} oplyser ikke opløsningen af sine energiregistre. Mange målere i Sverige er sat op med tre decimaler på displayet og sender registrene i Wh. Andre viser to decimaler og sender dem i 10 Wh.\nSe på målerens display, og vælg det antal decimaler, det viser. Vælger du forkert, bliver energien 10 gange for stor eller en tiendedel af den rigtige. Du kan ændre valget senere under indstillingerne.",
+        "data": {
+          "energy_resolution": "Decimaler for energien på displayet"
+        },
+        "data_description": {
+          "energy_resolution": "Displayet viser energien i kWh. Hvis du ændrer antallet af decimaler, efter at der findes energistatistik, får statistikken et spring på omtrent hele målerstanden. Springet skal rettes under Indstillinger → Værktøjer → Statistikker."
+        }
+      },
+      "security_keys": {
+        "title": "Nøgler til krypteret måler",
+        "description": "Måleren ({manufacturer_id}) krypterer sine meddelelser. Indtast de nøgler, du har fået fra dit netselskab. De gemmes i Home Assistant og vises ikke i loggen eller diagnostikken.\nAflæsning af krypterede målere er nyt: fortæl os i et issue, om det virker for dig.",
+        "data": {
+          "encryption_key": "Krypteringsnøgle (GUEK)",
+          "authentication_key": "Autentificeringsnøgle (GAK)"
+        },
+        "data_description": {
+          "encryption_key": "32 hexadecimale cifre. Mellemrum fjernes.",
+          "authentication_key": "32 hexadecimale cifre. Måleren autentificerer sine meddelelser: med denne nøgle kontrolleres de, uden den læses de ukontrolleret."
+        }
+      }
+    },
+    "progress": {
+      "connect": "Opretter forbindelse til {connection}.",
+      "try_settings": "Prøver {settings} på {connection} ({number} af {total}).\nDet kan tage op til to minutter.",
+      "wait_for_data": "Venter på data fra elmåleren på {connection}.\nHvis der ikke kommer data, afsluttes aflæsningen efter lidt over et minut.",
+      "wait_for_meter_id": "Fik data fra elmåleren ({meter}).\nLeder efter måler-ID'et."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Indstillinger",
+        "description": "Målerens opsætning indlæses igen, når du gemmer ændrede indstillinger. Forbindelsen ændres ikke her.",
+        "data": {
+          "scale_factor": "Strømtransformerens omsætningsforhold (skaleringsfaktor)",
+          "live_energy_interval": "Interval for løbende energi (sekunder)",
+          "energy_resolution": "Decimaler for energien på displayet (Kamstrup)"
+        },
+        "data_description": {
+          "scale_factor": "Kun for målere, der er tilsluttet via strømtransformere, hvilket er almindeligt i større installationer. Nogle af disse målere sender værdierne uden at regne omsætningsforholdet med; indtast så forholdet, der står på strømtransformeren, som ét tal, for eksempel 40 (ikke 200/5). Det gælder strøm, effekt og energi. Hvis faktoren er 1, og værdierne er rigtige, skal den ikke ændres. Hvis du ændrer faktoren, efter at der findes energistatistik, kan statistikken få et spring, som skal rettes under Indstillinger → Værktøjer → Statistikker.",
+          "live_energy_interval": "Hvor ofte sensorerne for løbende energi skrives, mens der modtages effektdata, fra 10 til 300 sekunder. De skrives også lige før hver femminuttersperiode slutter, og når et timeregister bliver brugt, så intervallet har lille betydning for energistatistikken. Et kortere interval opdaterer den viste værdi oftere, men gemmer flere tilstande.",
+          "energy_resolution": "Kamstrup-målere med den norske liste oplyser ikke opløsningen af energiregistrene. To decimaler på displayet er standard, og registrene er så i 10 Wh. Med tre decimaler er de i Wh, som på mange målere i Sverige. Hvis du ændrer antallet af decimaler, efter at der findes energistatistik, får statistikken et spring på omtrent hele målerstanden. Springet skal rettes under Indstillinger → Værktøjer → Statistikker."
+        }
+      }
+    },
+    "error": {
+      "invalid_scale_factor": "Skal være et tal over 0",
+      "invalid_live_energy_interval": "Skal være et helt tal fra 10 til 300"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_id": {
+        "name": "Måler-ID"
+      },
+      "meter_manufacturer": {
+        "name": "Målerproducent"
+      },
+      "meter_manufacturer_id": {
+        "name": "Målerproducent-ID"
+      },
+      "meter_type": {
+        "name": "Målertype"
+      },
+      "list_ver_id": {
+        "name": "Versions-ID for OBIS-listen"
+      },
+      "active_power_import": {
+        "name": "Aktiv effekt import (Q1+Q4)"
+      },
+      "active_power_import_l1": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L1"
+      },
+      "active_power_import_l2": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L2"
+      },
+      "active_power_import_l3": {
+        "name": "Aktiv effekt import (Q1+Q4) fase L3"
+      },
+      "active_power_export": {
+        "name": "Aktiv effekt eksport (Q2+Q3)"
+      },
+      "active_power_export_l1": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L1"
+      },
+      "active_power_export_l2": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L2"
+      },
+      "active_power_export_l3": {
+        "name": "Aktiv effekt eksport (Q2+Q3) fase L3"
+      },
+      "reactive_power_import": {
+        "name": "Reaktiv effekt import (Q1+Q2)"
+      },
+      "reactive_power_import_l1": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L1"
+      },
+      "reactive_power_import_l2": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L2"
+      },
+      "reactive_power_import_l3": {
+        "name": "Reaktiv effekt import (Q1+Q2) fase L3"
+      },
+      "reactive_power_export": {
+        "name": "Reaktiv effekt eksport (Q3+Q4)"
+      },
+      "reactive_power_export_l1": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L1"
+      },
+      "reactive_power_export_l2": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L2"
+      },
+      "reactive_power_export_l3": {
+        "name": "Reaktiv effekt eksport (Q3+Q4) fase L3"
+      },
+      "current_l1": {
+        "name": "Strøm fase L1"
+      },
+      "current_l2": {
+        "name": "Strøm fase L2"
+      },
+      "current_l3": {
+        "name": "Strøm fase L3"
+      },
+      "voltage_l1": {
+        "name": "Spænding fase L1"
+      },
+      "voltage_l2": {
+        "name": "Spænding fase L2"
+      },
+      "voltage_l3": {
+        "name": "Spænding fase L3"
+      },
+      "active_power_import_total": {
+        "name": "Akkumuleret aktiv importenergi (timeaflæsning) (A+) (Q1+Q4)"
+      },
+      "active_power_export_total": {
+        "name": "Akkumuleret aktiv eksportenergi (timeaflæsning) (A-) (Q2+Q3)"
+      },
+      "reactive_power_import_total": {
+        "name": "Akkumuleret reaktiv importenergi (timeaflæsning) (R+) (Q1+Q2)"
+      },
+      "reactive_power_export_total": {
+        "name": "Akkumuleret reaktiv eksportenergi (timeaflæsning) (R-) (Q3+Q4)"
+      },
+      "active_energy_import_estimated": {
+        "name": "Akkumuleret aktiv importenergi (løbende, estimeret)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Seneste aflæsning"
+          },
+          "last_reading_time": {
+            "name": "Tidspunkt for seneste aflæsning"
+          }
+        }
+      },
+      "active_energy_export_estimated": {
+        "name": "Akkumuleret aktiv eksportenergi (løbende, estimeret)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Seneste aflæsning"
+          },
+          "last_reading_time": {
+            "name": "Tidspunkt for seneste aflæsning"
+          }
+        }
+      }
+    }
+  },
+  "selector": {
+    "parity": {
+      "options": {
+        "auto": "Auto",
+        "n": "Ingen (N)",
+        "e": "Lige (E)",
+        "o": "Ulige (O)"
+      }
+    },
+    "energy_resolution": {
+      "options": {
+        "10": "To decimaler (opløsning 10 Wh, standard)",
+        "1": "Tre decimaler (opløsning 1 Wh)"
+      }
+    }
+  },
+  "issues": {
+    "always_zero": {
+      "title": "Sensorer for {meter}, der altid viser 0",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Sensorer for {meter}, der altid viser 0",
+            "description": "{meter} måler ikke disse værdier og sender dem altid som 0: {sensors}\n\nMåleren er konstrueret sådan til brug i IT-net. Nullerne betyder ikke, at der er fejl på fasen. Vil du deaktivere sensorerne? Deres historik beholdes, men automatiseringer og dashboards, der bruger dem, skal ændres. Du kan aktivere dem igen senere.",
+            "menu_options": {
+              "disable": "Deaktivér sensorerne",
+              "keep": "Behold sensorerne"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Måleren er fjernet, så der er intet at ændre."
+        }
+      }
+    },
+    "energy_resolution": {
+      "title": "Hvor mange decimaler for energien viser displayet på {meter}?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Hvor mange decimaler for energien viser displayet på {meter}?",
+            "description": "Mange Kamstrup-målere i Sverige viser energien med tre decimaler og sender registrene i Wh. Medmindre andet er valgt, læser integrationen dem i 10 Wh, som Kamstrups norske specifikation angiver: energien bliver så 10 gange for stor.\nSe på målerens display, og vælg det antal decimaler, det viser. Hvis du ændrer antallet, efter at der findes energistatistik, får statistikken et spring på omtrent hele målerstanden. Springet skal rettes under Indstillinger → Værktøjer → Statistikker.",
+            "data": {
+              "energy_resolution": "Decimaler for energien på displayet"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Måleren er fjernet, så der er intet at ændre.",
+          "already_answered": "Spørgsmålet er besvaret under indstillingerne, så der er intet at ændre."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Kunne ikke oprette forbindelse til {port}. Kontrollér, at enheden er tændt og kan nås, og at intet andet program er forbundet til den. Home Assistant prøver igen"
+    },
+    "timeout_connect": {
+      "message": "Ingen forbindelse til {port} inden for 10 sekunder. Kontrollér, at enheden er tændt og kan nås. Home Assistant prøver igen"
+    },
+    "serial_exception_general": {
+      "message": "Kunne ikke åbne den serielle port {port}. Se loggen for detaljer"
+    },
+    "serial_exception_errno_2": {
+      "message": "Den serielle port {port} blev ikke fundet. Kontrollér, at adapteren er tilsluttet. Home Assistant prøver igen. Hvis porten har fået et nyt navn, så omkonfigurér konfigurationsposten"
+    },
+    "serial_permission_denied": {
+      "message": "Home Assistant har ikke adgang til den serielle port {port}. I en container skal enheden gøres tilgængelig i containeren. Home Assistant prøver igen"
+    },
+    "serial_port_in_use": {
+      "message": "Den serielle port {port} bruges af et andet program eller en anden konfigurationspost. Stop det andet program. Home Assistant prøver igen"
+    },
+    "serial_unsupported_url": {
+      "message": "Den serielle port {port} er hverken angivet som et enhedsnavn eller som en URL af en understøttet type. Omkonfigurér konfigurationsposten"
+    },
+    "unknown": {
+      "message": "Uventet fejl ved forbindelse til {port}. Se loggen for detaljer"
+    },
+    "config_version_too_old": {
+      "message": "Konfigurationsposten har konfigurationsversion {version}. Den blev oprettet før version 2022.2 af integrationen og kan ikke længere migreres. Slet konfigurationsposten, og tilføj måleren igen"
+    },
+    "mqtt_no_topic": {
+      "message": "Konfigurationsposten har intet MQTT-emne. Slet konfigurationsposten, og tilføj måleren igen"
+    },
+    "mqtt_not_available": {
+      "message": "MQTT er ikke tilgængelig. Kontrollér, at MQTT-integrationen er sat op og aktiveret. Home Assistant prøver igen"
+    }
+  }
+}

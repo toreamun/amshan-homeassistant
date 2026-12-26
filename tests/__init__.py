@@ -37,7 +37,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 
 # The languages of the translations
-LANGUAGES = ["en", "nb", "nn", "sv"]
+LANGUAGES = ["da", "en", "nb", "nn", "sv"]
 
 # The folder of the integration
 COMPONENT = Path(__file__).parents[1] / "custom_components/amshan"
