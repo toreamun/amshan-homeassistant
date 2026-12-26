@@ -507,6 +507,7 @@ def test_error_texts_tell_what_to_do(language: str) -> None:
         "nn": "vanlegvis",
         "en": "usually",
         "sv": "vanligtvis",
+        "da": "normalt",
     }
     assert usually[language] in errors["serial_permission_denied"]
 
