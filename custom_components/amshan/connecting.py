@@ -336,7 +336,7 @@ class _ConnectionManager(meter_connection.ConnectionManager):
     """A connection manager that begins with the connection the setup opened.
 
     close() hands a first connection that is not read to the library as its
-    own, which is not in the API of amshan 2.4.0: the tests that the connection
+    own, which is not in the API of amshan 2.5.0: the tests that the connection
     not yet read is closed, and waited for, tell if another version does not.
     """
 
