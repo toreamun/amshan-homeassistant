@@ -3,6 +3,7 @@
 The frames are the hourly Kamstrup list of the fixtures, encrypted with made-up keys.
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from han import hdlc
@@ -150,6 +151,44 @@ async def test_keys_with_spaces_and_upper_case_are_stored_as_lower_hex(
     assert result["data"][STORED_KEYS] == KEYS_INPUT
 
 
+def _octets(key: bytes) -> list[str]:
+    digits = key.hex().upper()
+    return [digits[i : i + 2] for i in range(0, len(digits), 2)]
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        # As some grid companies send the keys, and others tell to write them
+        lambda key: "0x" + key.hex().upper(),
+        lambda key: "0X" + key.hex(),
+        # Octets separated, as some tools show them
+        lambda key: ":".join(_octets(key)),
+        lambda key: "-".join(_octets(key)),
+        # Each octet with 0x, as in a list of octets
+        lambda key: ", ".join("0x" + octet for octet in _octets(key)),
+        # Copied with a non-breaking space, and a line break after
+        lambda key: "\u00a0".join(_octets(key)) + "\r\n",
+        lambda key: "  0x" + key.hex() + "\n",
+    ],
+    ids=["0x", "0X", "colons", "hyphens", "0x each", "nbsp", "around"],
+)
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_keys_written_with_0x_or_separated_octets_are_stored_as_lower_hex(
+    hass: HomeAssistant, write: Callable[[bytes], str]
+) -> None:
+    """As a key may be copied from a letter, or a page, that writes it so."""
+    result = await _async_flow_to_keys(hass)
+    entered = {
+        "encryption_key": write(ENCRYPTION_KEY),
+        "authentication_key": write(AUTHENTICATION_KEY),
+    }
+
+    result = await _async_send_keys(hass, result["flow_id"], entered)
+
+    assert result["data"][STORED_KEYS] == KEYS_INPUT
+
+
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_meter_that_only_encrypts_is_set_up_without_authentication_key(
     hass: HomeAssistant,
@@ -171,6 +210,12 @@ async def test_meter_that_only_encrypts_is_set_up_without_authentication_key(
     [
         ("encryption_key", "00" * 15),
         ("encryption_key", "zz" * 16),
+        ("encryption_key", "0x"),
+        ("encryption_key", "0x0x" + "00" * 16),
+        ("encryption_key", "0x0X" + "00" * 16),
+        ("encryption_key", "00" * 16 + "0x"),
+        ("encryption_key", "0x" + "00" * 17),
+        ("authentication_key", "-"),
         ("authentication_key", "00" * 17),
     ],
 )
