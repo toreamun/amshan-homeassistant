@@ -118,6 +118,10 @@ class AmsHanSensorEntityDescription(SensorEntityDescription):
     is_hour_sensor: bool = False
     """Is the sensor updated only each hour."""
 
+    numbers_only: bool = False
+    """Show only a number. han keeps a value with a unit it does not know as text,
+    which would be read in another scale."""
+
 
 SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
     sensor.key: sensor
@@ -353,6 +357,43 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             state_class=SensorStateClass.MEASUREMENT,
             decimals=1,
         ),
+        # A power factor from 0 to 1, as han reads it, which the device class takes
+        # without a unit. The ratio of a current transformer does not change it
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_POWER_FACTOR,
+            translation_key=obis_map.FIELD_POWER_FACTOR,
+            device_class=SensorDeviceClass.POWER_FACTOR,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=2,
+            numbers_only=True,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_POWER_FACTOR_L1,
+            translation_key=obis_map.FIELD_POWER_FACTOR_L1,
+            device_class=SensorDeviceClass.POWER_FACTOR,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=2,
+            numbers_only=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_POWER_FACTOR_L2,
+            translation_key=obis_map.FIELD_POWER_FACTOR_L2,
+            device_class=SensorDeviceClass.POWER_FACTOR,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=2,
+            numbers_only=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_POWER_FACTOR_L3,
+            translation_key=obis_map.FIELD_POWER_FACTOR_L3,
+            device_class=SensorDeviceClass.POWER_FACTOR,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=2,
+            numbers_only=True,
+            entity_registry_enabled_default=False,
+        ),
         # Energy is rounded to whole Wh and shown with two decimals, which users can
         # change. The other sensors are shown as Home Assistant shows their device
         # class, with fewer decimals than they keep
@@ -403,6 +444,80 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             suggested_display_precision=2,
             use_configured_scaling=True,
             is_hour_sensor=True,
+        ),
+        # The energy of each phase, sent with every list by the meters that have it.
+        # Not hourly sensors, which are made for every meter before the hourly list
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L1,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L1,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L2,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L2,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L3,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_L3,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L1,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L1,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L2,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L2,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L3,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_L3,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+            entity_registry_enabled_default=False,
         ),
     ]
 }
@@ -606,7 +721,7 @@ class AmsHanEntity(SensorEntity):
             return None
 
         if isinstance(measure, str):
-            return measure
+            return None if self.entity_description.numbers_only else measure
 
         if isinstance(measure, dt.datetime):
             return measure.isoformat()

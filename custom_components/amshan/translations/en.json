@@ -145,6 +145,16 @@
           "energy_resolution": "The display shows the energy in kWh. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
         }
       },
+      "energy_resolution_denmark": {
+        "title": "Decimals of the energy on the display",
+        "description": "{meter} does not send the resolution of its energy registers. Danish grid companies give it differently: the same list is sent with the registers in 10 Wh or in Wh. The display usually shows the energy with the resolution they are sent in: two decimals in kWh for 10 Wh, three for Wh.\nLook at the display of the meter, and choose what it shows. With the wrong choice, the energy is 10 times too high or too low. You can change it later in the options.",
+        "data": {
+          "energy_resolution": "Decimals of the energy on the display"
+        },
+        "data_description": {
+          "energy_resolution": "The display shows the energy in kWh. If it is changed after energy statistics exist, the statistics get a jump of about the whole meter reading, which must be fixed under Settings → Tools → Statistics."
+        }
+      },
       "security_keys": {
         "title": "Keys of the encrypted meter",
         "description": "The meter ({manufacturer_id}) encrypts its messages. Enter the keys you got from your grid company. They are stored in Home Assistant and are not shown in the log or the diagnostics.\nReading encrypted meters is new: tell us in an issue if it works for you.",
@@ -270,6 +280,18 @@
       "voltage_l3": {
         "name": "Phase L3 voltage"
       },
+      "power_factor": {
+        "name": "Power factor"
+      },
+      "power_factor_l1": {
+        "name": "Power factor phase L1"
+      },
+      "power_factor_l2": {
+        "name": "Power factor phase L2"
+      },
+      "power_factor_l3": {
+        "name": "Power factor phase L3"
+      },
       "active_power_import_total": {
         "name": "Cumulative hourly active import energy (A+) (Q1+Q4)"
       },
@@ -281,6 +303,24 @@
       },
       "reactive_power_export_total": {
         "name": "Cumulative hourly reactive export energy (R-) (Q3+Q4)"
+      },
+      "active_power_import_total_l1": {
+        "name": "Cumulative active import energy (A+) (Q1+Q4) phase L1"
+      },
+      "active_power_import_total_l2": {
+        "name": "Cumulative active import energy (A+) (Q1+Q4) phase L2"
+      },
+      "active_power_import_total_l3": {
+        "name": "Cumulative active import energy (A+) (Q1+Q4) phase L3"
+      },
+      "active_power_export_total_l1": {
+        "name": "Cumulative active export energy (A-) (Q2+Q3) phase L1"
+      },
+      "active_power_export_total_l2": {
+        "name": "Cumulative active export energy (A-) (Q2+Q3) phase L2"
+      },
+      "active_power_export_total_l3": {
+        "name": "Cumulative active export energy (A-) (Q2+Q3) phase L3"
       },
       "active_energy_import_estimated": {
         "name": "Cumulative active import energy (live, estimated)",

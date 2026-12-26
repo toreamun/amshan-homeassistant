@@ -299,11 +299,13 @@ async def test_keys_are_not_logged_in_the_setup(
 
 
 async def _async_set_up_with_flow(
-    hass: HomeAssistant, keys: dict[str, str] = KEYS_INPUT
+    hass: HomeAssistant,
+    keys: dict[str, str] = KEYS_INPUT,
+    frame: hdlc.HdlcFrame | None = None,
 ) -> ConfigEntry:
     """Set up the encrypted meter with the keys, as a user would."""
-    result = await _async_flow_to_keys(hass)
-    result = await _async_send_keys(hass, result["flow_id"], keys)
+    result = await _async_flow_to_keys(hass, frame)
+    result = await _async_send_keys(hass, result["flow_id"], keys, frame)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     entry: ConfigEntry = result["result"]
     await hass.async_block_till_done()
@@ -382,6 +384,35 @@ async def test_new_keys_are_asked_for_also_with_the_same_connection(
     assert result["errors"] == {"base": "wrong_keys"}
     new_keys = {**KEYS_INPUT, "encryption_key": new_key.hex()}
     result = await _async_send_keys(hass, result["flow_id"], new_keys, frame)
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["connection"] == address
+    assert entry.data[STORED_KEYS] == new_keys
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_new_keys_for_a_meter_without_meter_id_with_the_same_connection(
+    hass: HomeAssistant,
+) -> None:
+    """As a Danish meter, whose list has no meter id: the entry has no unique id."""
+    payload = read_hdlc_fixture("kamstrup_dlms_push_1.hex").payload
+    assert payload is not None
+    assert payload.startswith(LLC)
+    old = _frame(LLC + ciphered(payload[len(LLC) :]))
+    entry = await _async_set_up_with_flow(hass, frame=old)
+    assert entry.unique_id is None
+    address = dict(entry.data["connection"])
+    new_key = bytes(range(16, 32))
+    new = _frame(LLC + ciphered(payload[len(LLC) :], encryption_key=new_key))
+
+    result = await _async_reconfigure(hass, entry, new, address)
+    assert result["step_id"] == "security_keys"
+    new_keys = {**KEYS_INPUT, "encryption_key": new_key.hex()}
+    result = await _async_send_keys(hass, result["flow_id"], new_keys, new)
+    if result.get("step_id") == "confirm_meter":
+        result = await async_submit(hass, result["flow_id"], {})
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT

@@ -76,6 +76,7 @@ from .const import (
 from .counting_reader import CountingReader
 from .energy_resolution import (
     COUNTRIES_TO_ASK,
+    DENMARK,
     ENERGY_RESOLUTION_SCHEMA,
     OPTIONS_ENERGY_RESOLUTION_SCHEMA,
     SUGGESTED_RESOLUTION,
@@ -1078,14 +1079,16 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def _show_energy_resolution_form(self, meter_info: MeterInfo) -> ConfigFlowResult:
         """Ask what the display shows, as the list does not tell the resolution.
 
-        Where many meters have three decimals, the text tells the user to look.
-        The standard of the specification is suggested in both.
+        Where many meters have three decimals, the text tells the user to look, and
+        in Denmark it does not refer to the Norwegian specification. The standard of
+        the specification is suggested in each.
         """
-        step_id = (
-            "energy_resolution_sweden"
-            if self.hass.config.country in COUNTRIES_TO_ASK
-            else "energy_resolution"
-        )
+        if self.hass.config.country in COUNTRIES_TO_ASK:
+            step_id = "energy_resolution_sweden"
+        elif self.hass.config.country == DENMARK:
+            step_id = "energy_resolution_denmark"
+        else:
+            step_id = "energy_resolution"
         return self.async_show_form(
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
@@ -1104,6 +1107,12 @@ class AmsHanConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return await self.async_step_finish()
 
     async def async_step_energy_resolution_sweden(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Store what the display shows, and make the entry."""
+        return await self.async_step_energy_resolution(user_input)
+
+    async def async_step_energy_resolution_denmark(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Store what the display shows, and make the entry."""

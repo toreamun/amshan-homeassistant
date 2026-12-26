@@ -145,6 +145,16 @@
                     "energy_resolution": "Displayen visar energin i kWh. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
                 }
             },
+            "energy_resolution_denmark": {
+                "title": "Decimaler för energin på displayen",
+                "description": "{meter} skickar inte energiregistrens upplösning. Danska nätbolag anger den olika: samma lista skickas med registren i 10 Wh eller i Wh. Displayen visar vanligtvis energin med den upplösning de skickas i: två decimaler i kWh för 10 Wh, tre för Wh.\nTitta på mätarens display och välj det den visar. Med fel val blir energin 10 gånger för hög eller för låg. Du kan ändra det senare under alternativen.",
+                "data": {
+                    "energy_resolution": "Decimaler för energin på displayen"
+                },
+                "data_description": {
+                    "energy_resolution": "Displayen visar energin i kWh. Om det ändras när det redan finns energistatistik får statistiken ett hopp på ungefär hela mätarställningen, som måste rättas under Inställningar → Verktyg → Statistik."
+                }
+            },
             "security_keys": {
                 "title": "Nycklar till krypterad mätare",
                 "description": "Mätaren ({manufacturer_id}) krypterar sina meddelanden. Ange nycklarna du har fått från elnätsföretaget. De sparas i Home Assistant och visas inte i loggen eller diagnostiken.\nAtt läsa krypterade mätare är nytt: berätta i en issue om det fungerar för dig.",
@@ -270,6 +280,18 @@
             "voltage_l3": {
                 "name": "Fasspänning L3"
             },
+            "power_factor": {
+                "name": "Effektfaktor"
+            },
+            "power_factor_l1": {
+                "name": "Effektfaktor fas L1"
+            },
+            "power_factor_l2": {
+                "name": "Effektfaktor fas L2"
+            },
+            "power_factor_l3": {
+                "name": "Effektfaktor fas L3"
+            },
             "active_power_import_total": {
                 "name": "Mätarställning aktiv energi uttag (A+) (Q1+Q4)"
             },
@@ -281,6 +303,24 @@
             },
             "reactive_power_export_total": {
                 "name": "Mätarställning reaktiv energi inmatning (R-) (Q3+Q4)"
+            },
+            "active_power_import_total_l1": {
+                "name": "Mätarställning aktiv energi uttag (A+) (Q1+Q4) fas L1"
+            },
+            "active_power_import_total_l2": {
+                "name": "Mätarställning aktiv energi uttag (A+) (Q1+Q4) fas L2"
+            },
+            "active_power_import_total_l3": {
+                "name": "Mätarställning aktiv energi uttag (A+) (Q1+Q4) fas L3"
+            },
+            "active_power_export_total_l1": {
+                "name": "Mätarställning aktiv energi inmatning (A-) (Q2+Q3) fas L1"
+            },
+            "active_power_export_total_l2": {
+                "name": "Mätarställning aktiv energi inmatning (A-) (Q2+Q3) fas L2"
+            },
+            "active_power_export_total_l3": {
+                "name": "Mätarställning aktiv energi inmatning (A-) (Q2+Q3) fas L3"
             },
             "active_energy_import_estimated": {
                 "name": "Ackumulerad aktiv energi uttag (löpande, uppskattad)",
