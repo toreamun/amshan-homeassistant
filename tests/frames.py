@@ -163,3 +163,50 @@ def p1_records(*datas: bytes) -> list[bytes]:
 def p1_envelope(*telegrams: bytes) -> bytes:
     """Build a Tibber Pulse envelope of P1 telegrams, with field 3 = 1 as the Pulse."""
     return pulse_envelope(*p1_records(*telegrams), field_3=1)
+
+
+# Made-up keys and system title for encrypted frames
+ENCRYPTION_KEY = bytes.fromhex("000102030405060708090a0b0c0d0e0f")
+AUTHENTICATION_KEY = bytes.fromhex("d0d1d2d3d4d5d6d7d8d9dadbdcdddedf")
+SYSTEM_TITLE = b"KAM\x00\x00\x00\x00\x01"
+
+
+def ciphered(
+    apdu: bytes,
+    *,
+    security_control: int = 0x30,
+    encryption_key: bytes = ENCRYPTION_KEY,
+    authentication_key: bytes = AUTHENTICATION_KEY,
+    invocation_counter: int = 1,
+) -> bytes:
+    """Protect an APDU as a general-glo-ciphering APDU (tag 0xDB), without LLC.
+
+    Built with cryptography directly (Green Book Ed. 11, 9.2.7.2.4): the
+    initialization vector is the system title and the invocation counter. An
+    encrypted and authenticated APDU is AES-GCM with the first 12 octets of the tag,
+    over the security control octet and the authentication key; only encrypted is
+    GCM without tag, which is AES-CTR from counter 2. Other security control octets
+    are kept, with the APDU encrypted and authenticated, so that a test can give one
+    that is not read.
+    """
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: PLC0415
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: PLC0415
+
+    counter = invocation_counter.to_bytes(4, "big")
+    iv = SYSTEM_TITLE + counter
+    sc = bytes([security_control])
+    if security_control & 0x30 == 0x20:
+        cipher = Cipher(algorithms.AES(encryption_key), modes.CTR(iv + b"\0\0\0\2"))
+        encryptor = cipher.encryptor()
+        body = encryptor.update(apdu) + encryptor.finalize()
+    else:
+        sealed = AESGCM(encryption_key).encrypt(iv, apdu, sc + authentication_key)
+        body = sealed[:-16] + sealed[-16:-4]
+    content = sc + counter + body
+    length = len(content)
+    encoded_length = (
+        bytes([length]) if length < 0x80 else bytes([0x82]) + length.to_bytes(2, "big")
+    )
+    return (
+        b"\xdb" + bytes([len(SYSTEM_TITLE)]) + SYSTEM_TITLE + encoded_length + content
+    )

@@ -67,6 +67,7 @@ from .energy_resolution import (
 )
 from .live_energy import MAX_GAP, LiveEnergyEstimator
 from .meter_info import MeterInfo, stored_meter_info
+from .security_keys import security_keys_of
 from .watchdog import NoDataWatchdog
 
 if TYPE_CHECKING:
@@ -1190,7 +1191,9 @@ class MeterMeasureProcessor:
     ) -> None:
         """Initialize MeterMeasureProcessor class."""
         self._measure_queue = measure_queue
-        self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder()
+        self._decoder: autodecoder.AutoDecoder = autodecoder.AutoDecoder(
+            security_keys=security_keys_of(config_entry.data)
+        )
         self._config_entry = config_entry
         self._sensors = sensors
         self._counts = config_entry.runtime_data.integration.counts

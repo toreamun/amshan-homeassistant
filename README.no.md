@@ -11,7 +11,7 @@
 [![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-5142DB?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
-En leser i kundeporten på strømmåleren sender dataene fra måleren videre til Home Assistant: [HAN-porten](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) på norske målere, og HAN- eller P1-porten i andre land. Home Assistant får effekt, strøm, spenning og energi med noen sekunders mellomrom. Alt skjer lokalt hos deg, uten skytjeneste. Integrasjonen kom i 2020. Den bygger på biblioteket [amshan](https://github.com/toreamun/amshan) fra 2019, året nettselskapene i Norge måtte la kundene lese av måleren lokalt.
+En leser i kundeporten på strømmåleren sender dataene fra måleren videre til Home Assistant: [HAN-porten](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) på norske målere, og HAN- eller P1-porten i andre land. Home Assistant får effekt, strøm, spenning og energi med noen sekunders mellomrom, også fra målere som krypterer dataene. Alt skjer lokalt hos deg, uten skytjeneste. Integrasjonen kom i 2020. Den bygger på biblioteket [amshan](https://github.com/toreamun/amshan) fra 2019, året nettselskapene i Norge måtte la kundene lese av måleren lokalt.
 
 Med integrasjonen kan du:
 
@@ -36,7 +36,7 @@ Med integrasjonen kan du:
    Du kan også lage leseren selv: alt som sender råmeldingene fra måleren videre, over serieport, TCP eller MQTT, virker. Lesere som bare sender bearbeidede data, som verdier i JSON, kan ikke brukes.
 3. **Home Assistant 2026.11 eller nyere.** Bruker leseren MQTT, trenger du en MQTT-server, for eksempel appen Mosquitto broker, og MQTT-integrasjonen må være satt opp først: se [Setting up a broker](https://www.home-assistant.io/integrations/mqtt/#setting-up-a-broker) i dokumentasjonen til Home Assistant (engelsk).
 
-Krypterte data og noen få andre målere kan ikke leses ennå: se Kjente begrensninger lenger ned. **Har du en DSMR P1-måler** (Nederland, Belgia, Luxembourg, Sverige)? Da kan du også bruke den innebygde [DSMR](https://www.home-assistant.io/integrations/dsmr/)-integrasjonen.
+Noen få målere kan ikke leses ennå: se Kjente begrensninger lenger ned. **Har du en DSMR P1-måler** (Nederland, Belgia, Luxembourg, Sverige)? Da kan du også bruke den innebygde [DSMR](https://www.home-assistant.io/integrations/dsmr/)-integrasjonen.
 
 ## Dette får du
 
@@ -78,9 +78,9 @@ Oppsettet åpnes når integrasjonen er installert. Senere legger du til en måle
 - **«Nettverk (TCP)»**: vert og port til en enhet som deler HAN-porten, som ser2net eller ESPHome.
 - **«MQTT»**: emnet leseren publiserer til. Skriv ett emne i hvert felt.
 
-Oppsettet venter på en melding fra måleren for å finne produsent, type og måler-ID. Det tar som regel noen sekunder, og kan ta et par minutter. Har du en Kamstrup-måler med det norske dataformatet, blir du så spurt hvor mange desimaler displayet viser. **Ingen data?** Se Feilsøking lenger ned.
+Oppsettet venter på en melding fra måleren for å finne produsent, type og måler-ID. Det tar som regel noen sekunder, og kan ta et par minutter. Krypterer måleren dataene, blir du så spurt om nøklene, som du får fra nettselskapet. Har du en Kamstrup-måler med det norske dataformatet, blir du spurt hvor mange desimaler displayet viser. **Ingen data?** Se Feilsøking lenger ned.
 
-Har du fått ny port, adresse eller leser til samme måler? Velg «Rekonfigurer» i menyen (⋮) til oppføringen for måleren. Sensorene og historikken beholdes. Har du flere målere, legger du til integrasjonen én gang per måler.
+Har du fått ny port, adresse eller leser til samme måler, eller nye nøkler fra nettselskapet? Velg «Rekonfigurer» i menyen (⋮) til oppføringen for måleren. Sensorene og historikken beholdes. En måler med nøkler blir da lest på nytt, og oppsettet spør om nye nøkler hvis de lagrede ikke virker lenger. Har du flere målere, legger du til integrasjonen én gang per måler.
 
 <details>
 <summary>Alle feltene i oppsettet</summary>
@@ -94,6 +94,8 @@ Har du fått ny port, adresse eller leser til samme måler? Velg «Rekonfigurer�
 | Serieport, «Avansert» | Flytkontroll (XON/XOFF, RTS/CTS, DSR/DTR) | Av som standard |
 | Nettverk (TCP) | Vert, port | Vertsnavnet eller IP-adressen til nettverksenheten, og TCP-porten som er satt opp i den, for eksempel i ser2net |
 | MQTT | MQTT-emner | Emnene leseren publiserer til |
+| Alle, en måler som krypterer dataene | Krypteringsnøkkel (GUEK) | 32 heksadesimale sifre, fra nettselskapet. Lagres i Home Assistant, og vises ikke i loggen eller diagnostikken |
+| Alle, en måler som også autentiserer dataene | Autentiseringsnøkkel (GAK) | 32 heksadesimale sifre, hvis nettselskapet ga den. Med den blir hver melding kontrollert mot taggen sin; uten den leses meldingene uten den kontrollen, og en feil krypteringsnøkkel kan bare mistenkes |
 | Alle, Kamstrup med det norske dataformatet | Desimaler for energien på displayet | Det displayet på måleren viser: to desimaler (standard) eller tre. Kan endres senere under Alternativer |
 
 Med `socket://`, `tcp://` og «Nettverk (TCP)» brukes ikke feltene under «Avansert»: dem stiller du inn i nettverksenheten.
@@ -184,6 +186,9 @@ Endrer du skaleringsfaktoren eller desimalene senere, får energistatistikken et
 
 - **«Fikk ingen data fra måleren som kunne leses»**: sjekk at leseren sitter i porten, og at porten er åpnet. For MQTT: sjekk emnet, og at leseren sender rådata, ikke JSON.
 - **«Det kom data, men de kunne ikke leses»**: for serieport som regel feil baudrate eller paritet; velg dem under «Avansert». For nettverk stiller du dem inn i nettverksenheten, for eksempel ser2net. For MQTT: sjekk at leseren sender rådata.
+- **«Meldingene kunne ikke dekrypteres med disse nøklene»**: sjekk nøklene mot det nettselskapet sendte: GUEK er krypteringsnøkkelen, GAK autentiseringsnøkkelen. Har du bare fått krypteringsnøkkelen (GUEK), lar du autentiseringsnøkkelen stå tom.
+- **«Meldingene ble dekryptert, men kunne ikke leses»**: krypteringsnøkkelen er trolig feil. Sjekk den, og skriv også inn autentiseringsnøkkelen hvis nettselskapet ga en: da blir meldingene kontrollert, og oppsettet sier fra hvis de ikke stemmer med nøklene.
+- **«…lista i dem er ikke en integrasjonen kjenner»**: nøklene er riktige, men måleren sender en liste integrasjonen ikke leser ennå. [Opprett en issue](https://github.com/toreamun/amshan-homeassistant/issues/new) med målertype og land.
 - **«Fant ikke serieporten», eller Home Assistant har ikke tilgang til den**: se [The USB adapter in Linux](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#the-usb-adapter-in-linux) (engelsk), også for Docker og virtuelle maskiner.
 - **Energien er 10 ganger for høy, eller verdiene altfor lave**: se desimalene og forholdet for strømtransformator under Alternativer over.
 - **Sensorene er utilgjengelige**: det har ikke kommet data på en stund. Integrasjonen kobler til igjen av seg selv. Kommer ikke sensorene tilbake, sjekk leseren, og se [feilsøkingssiden i wikien](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshooting#sensors-become-unavailable) (engelsk).
@@ -197,7 +202,8 @@ En [feilsøkingslogg](https://github.com/toreamun/amshan-homeassistant/wiki/Trou
 ## Kjente begrensninger
 
 - **Bare lesing.** Integrasjonen kan ikke endre noe i måleren.
-- **Ikke alle målere.** Krypterte data, DLMS over HAN fra Iskraemeco, Landis+Gyr og Elgama, og noen Kamstrup-lister, for eksempel gamle nederlandske P1-målere (DSMR 2.2), kan ikke leses ennå. Noen OSS-brikker endrer dataene underveis, så de ikke kan leses ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Ikke alle målere.** DLMS over HAN fra Iskraemeco, Landis+Gyr og Elgama, og noen Kamstrup-lister, for eksempel gamle nederlandske P1-målere (DSMR 2.2), kan ikke leses ennå. Noen OSS-brikker endrer dataene underveis, så de ikke kan leses ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Kryptering.** Krypterte data leses når de sendes som DLMS general-glo-ciphering med AES-GCM-128 (sikkerhetssuite 0 og 1), slik Kamstrup-målere i Danmark sender dem. Annen beskyttelse, for eksempel AES-GCM-256 eller komprimerte meldinger, kan ikke leses ennå: oppsettet sier fra om det.
 - **Den løpende energien er et estimat** mellom timesavlesningene. I våre målinger på to norske målere havnet 0,2–1 % av energien i feil time.
 - **Kaifa MA304H3E og MA304T3** sender alltid 0 for spenningen på fase L2 (MA304T3 også for strømmen), siden de er laget for IT-nett (230 V uten nulleder). Sensorene er deaktivert når måleren legges til. Har du dem fra en eldre versjon, får du ett spørsmål under Innstillinger → System → Reparasjoner.
 - **AmsToMqttBridge og amsleser.no** sender ikke målermeldingene videre over MQTT fra fastvare 2.5.0. Eldre fastvare (2.3.0–2.4.11) med «HEX dump» kan virke, men er ikke testet.

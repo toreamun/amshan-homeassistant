@@ -9,7 +9,7 @@
 [![Marketplace: Default](https://img.shields.io/badge/Marketplace-Default-5142DB?style=flat&labelColor=1A1557)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=toreamun&repository=amshan-homeassistant&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
-A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds. Everything stays on your own network, without a cloud service. The integration came out in 2020. It builds on the [amshan](https://github.com/toreamun/amshan) library from 2019, the year Norwegian grid companies had to let customers read their meters locally.
+A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds, also from meters that encrypt their data. Everything stays on your own network, without a cloud service. The integration came out in 2020. It builds on the [amshan](https://github.com/toreamun/amshan) library from 2019, the year Norwegian grid companies had to let customers read their meters locally.
 
 With the integration you can:
 
@@ -34,7 +34,7 @@ With the integration you can:
    You can also make your own reader: anything that passes on the raw messages of the meter, over a serial port, TCP or MQTT, works. Readers that only send processed data, such as values in JSON, cannot be used.
 3. **Home Assistant 2026.11 or newer.** If your reader uses MQTT, you need an MQTT server, such as the Mosquitto broker app, and the MQTT integration set up first: see [Setting up a broker](https://www.home-assistant.io/integrations/mqtt/#setting-up-a-broker) in the Home Assistant documentation.
 
-Encrypted data and a few other meters cannot be read yet: see Known limitations further down. **Have a DSMR P1 meter** (the Netherlands, Belgium, Luxembourg, Sweden)? You can also use the built-in [DSMR](https://www.home-assistant.io/integrations/dsmr/) integration.
+A few meters cannot be read yet: see Known limitations further down. **Have a DSMR P1 meter** (the Netherlands, Belgium, Luxembourg, Sweden)? You can also use the built-in [DSMR](https://www.home-assistant.io/integrations/dsmr/) integration.
 
 ## What you get
 
@@ -76,9 +76,9 @@ Setup opens when the integration is installed. Later, add a meter under Settings
 - **"Network (TCP)"**: the host and port of a device that shares the HAN port, such as ser2net or ESPHome.
 - **"MQTT"**: the topic the reader publishes to. Enter one topic in each field.
 
-Setup waits for a message from the meter to find its manufacturer, type and meter ID. This usually takes a few seconds, and can take a couple of minutes. Kamstrup meters with the Norwegian data format are then asked how many decimals the display shows. **No data?** See Troubleshooting further down.
+Setup waits for a message from the meter to find its manufacturer, type and meter ID. This usually takes a few seconds, and can take a couple of minutes. If the meter encrypts its data, you are then asked for its keys, which you get from your grid company. Kamstrup meters with the Norwegian data format are asked how many decimals the display shows. **No data?** See Troubleshooting further down.
 
-Got a new port, address or reader for the same meter? Select "Reconfigure" in the menu (⋮) of the entry for the meter; sensors and history are kept. For a second meter, add the integration once more.
+Got a new port, address or reader for the same meter, or new keys from the grid company? Select "Reconfigure" in the menu (⋮) of the entry for the meter; sensors and history are kept. A meter with keys is then read again, and setup asks for new keys if the stored ones no longer work. For a second meter, add the integration once more.
 
 <details>
 <summary>All fields of the setup</summary>
@@ -92,6 +92,8 @@ Got a new port, address or reader for the same meter? Select "Reconfigure" in th
 | Serial port, "Advanced" | Flow control (XON/XOFF, RTS/CTS, DSR/DTR) | Off by default |
 | Network (TCP) | Host, port | The host name or IP address of the network device, and the TCP port set up in it, such as in ser2net |
 | MQTT | MQTT topics | The topics the reader publishes to |
+| All, a meter that encrypts its data | Encryption key (GUEK) | 32 hex digits, from the grid company. Stored in Home Assistant, and not shown in the log or the diagnostics |
+| All, a meter that also authenticates its data | Authentication key (GAK) | 32 hex digits, if the grid company gave it. With it every message is checked by its tag; without it the messages are read without that check, and a wrong encryption key can only be suspected |
 | All, Kamstrup with the Norwegian data format | Decimals of the energy on the display | What the display of the meter shows: two decimals (the standard) or three. Can be changed later under Options |
 
 With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not used: the network device sets them.
@@ -182,6 +184,9 @@ If you change the scale factor or the decimals later, the energy statistics get 
 
 - **"No readable data came from the meter"**: check that the reader sits in the port and that the port is open. For MQTT, check the topic and that the reader sends raw data, not JSON.
 - **"Data came, but could not be read"**: for a serial port, usually the wrong baud rate or parity: choose them under "Advanced". For network, set them in the network device, such as ser2net. For MQTT, check that the reader sends raw data.
+- **"The messages could not be decrypted with these keys"**: check the keys against what the grid company sent: GUEK is the encryption key, GAK the authentication key. If you got only the encryption key (GUEK), leave the authentication key empty.
+- **"The messages were decrypted, but could not be read"**: the encryption key is probably wrong. Check it, and enter the authentication key too if the grid company gave one: the messages are then checked, and setup tells you if they do not match the keys.
+- **"…the list they hold is not one the integration knows"**: the keys are right, but the meter sends a list the integration does not read yet. [Open an issue](https://github.com/toreamun/amshan-homeassistant/issues/new) with the type of meter and the country.
 - **"Serial port not found", or Home Assistant has no access to it**: see [The USB adapter in Linux](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#the-usb-adapter-in-linux), also for Docker and virtual machines.
 - **Energy 10 times too high, or values far too low**: see the decimals and the current transformer ratio under Options above.
 - **Sensors unavailable**: no data has come for a while. The integration connects again by itself; if the sensors do not come back, check the reader, and see [Troubleshooting in the wiki](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshooting#sensors-become-unavailable).
@@ -195,7 +200,8 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 ## Known limitations
 
 - **Reads only.** The integration cannot change anything in the meter.
-- **Not all meters.** Encrypted data, DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Not all meters.** DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Encryption.** Encrypted data is read when it is sent as DLMS general-glo-ciphering with AES-GCM-128 (security suites 0 and 1), as Kamstrup meters in Denmark send it. Other protection, such as AES-GCM-256 or compressed messages, is not read yet: setup tells you so.
 - **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
 - **Kaifa MA304H3E and MA304T3** always send 0 for the voltage of phase L2 (MA304T3 also for the current), as they are made for the IT earthing system (230 V without neutral). These sensors are disabled when the meter is added. If you have them from an older version, you are asked once under Settings → System → Repairs.
 - **AmsToMqttBridge and amsleser.no** do not pass on the meter messages over MQTT from firmware 2.5.0. Older firmware (2.3.0–2.4.11) with "HEX dump" may work, but is not tested.

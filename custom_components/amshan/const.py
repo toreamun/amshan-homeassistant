@@ -37,6 +37,13 @@ CONF_TCP_PORT = ha_const.CONF_PORT
 
 CONF_MQTT_TOPICS = "mqtt_topics"
 
+# The keys of an encrypted meter, as hex digits, beside the connection in the data of
+# the entry: {CONF_ENCRYPTION_KEY: hex, CONF_AUTHENTICATION_KEY: hex}, without the
+# authentication key when there is none
+CONF_SECURITY_KEYS = "security_keys"
+CONF_ENCRYPTION_KEY = "encryption_key"
+CONF_AUTHENTICATION_KEY = "authentication_key"
+
 CONF_OPTIONS_SCALE_FACTOR = "scale_factor"
 
 # The resolution of the energy registers of a Kamstrup meter, in Wh: 10 as Kamstrup's
