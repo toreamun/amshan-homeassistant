@@ -183,9 +183,22 @@ def test_a_p1_telegram_after_text_as_hex_is_read_as_p1() -> None:
     assert message.as_bytes == P1_TELEGRAM
 
 
-def test_a_p1_telegram_with_a_lowercase_letter_in_the_flag_id_is_read() -> None:
-    """The third letter of the manufacturer id may be lowercase, as in ISk."""
-    telegram = frames.p1_readout("ISk5\\2MT382-1000", ["1-0:1.8.0(000001.000*kWh)"])
+@pytest.mark.parametrize(
+    "ident",
+    [
+        pytest.param("ISk5\\2MT382-1000", id="third-letter"),
+        pytest.param("Ene5\\XS210 ESMR 5.0", id="second-and-third-letter"),
+        pytest.param("ene5T211", id="all-letters"),
+    ],
+)
+def test_a_p1_telegram_with_lowercase_letters_in_the_flag_id_is_read(
+    ident: str,
+) -> None:
+    """Letters of the manufacturer id may be lowercase, as in ISk and Ene.
+
+    Meters of a Dutch grid operator send Ene as their manufacturer id.
+    """
+    telegram = frames.p1_readout(ident, ["1-0:1.8.0(000001.000*kWh)"])
 
     [message] = get_meter_messages(_message(b"B4C\r\n" + telegram))
 
