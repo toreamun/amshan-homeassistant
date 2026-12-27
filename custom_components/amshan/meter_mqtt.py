@@ -27,8 +27,9 @@ if TYPE_CHECKING:
 _LOGGER: logging.Logger = logging.getLogger(__name__)
 
 # The start of what may be the identification line of a P1 telegram, such as
-# /ISK5\2M550T-1012 (the same start as in han.dlde).
-_P1_IDENT_START = re.compile(rb"/[A-Z]{2}[A-Za-z]\d")
+# /ISK5\2M550T-1012 or /Ene5\XS210 ESMR 5.0 (the same start as in han.dlde: three
+# letters in any case and a digit).
+_P1_IDENT_START = re.compile(rb"/[A-Za-z]{3}\d")
 # An octet that is not ASCII text, which a P1 telegram and text before it never have.
 _NOT_ASCII_TEXT = re.compile(rb"[^\t\n\r\x20-\x7e]")
 
