@@ -146,6 +146,33 @@ def test_a_p1_telegram_with_a_bad_checksum_gives_no_message(
     assert get_meter_messages(_message(before + damaged)) == []
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("1-0:0.2.0((XY01))", id="nested-parentheses"),
+        pytest.param("1-1:31.4.0(100.0*A,-100.0*A)", id="two-unit-separators"),
+    ],
+)
+def test_a_p1_telegram_with_a_line_that_cannot_be_split_gives_the_other_values(
+    line: str,
+) -> None:
+    """A line that cannot be split into address and values leaves out only itself.
+
+    A Swedish meter type sends nested parentheses in every telegram, and a Belgian
+    meter a line with two values in one pair of parentheses.
+    """
+    telegram = frames.p1_readout(
+        "ABC5XYZ", ["1-0:32.7.0(230.1*V)", line, "1-0:1.8.0(000001.000*kWh)"]
+    )
+
+    [message] = get_meter_messages(_message(telegram))
+
+    assert message.is_valid
+    [decoded] = _decode_all([message])
+    assert decoded["voltage_l1"] == 230.1
+    assert decoded["active_power_import_total"] == 1000
+
+
 def test_a_p1_telegram_after_text_as_hex_is_read_as_p1() -> None:
     """A P1 telegram after text is read as P1 also when the payload is hex text."""
     payload = (b"B4C\r\n" + P1_TELEGRAM).hex().encode()
