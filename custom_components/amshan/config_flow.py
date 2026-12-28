@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import dataclasses
 from enum import StrEnum
 from ipaddress import ip_address
 import logging
@@ -14,6 +15,7 @@ from urllib.parse import SplitResult, urlsplit
 from han import (
     autodecoder,
     common as han_type,
+    dlde,
     meter_connection,
     obis_map,
     protection as han_protection,
@@ -1849,7 +1851,7 @@ class MeterReader:
 
             measure_data = decoder.decode_message(message)
             if not measure_data:
-                self._note_protection(message.payload)
+                self._note_protection(message)
                 continue
 
             if (
@@ -1870,15 +1872,28 @@ class MeterReader:
 
         return without_meter_id
 
-    def _note_protection(self, payload: bytes | None) -> None:
+    def _note_protection(self, message: han_type.MeterMessageBase) -> None:
         """Note why the first protected message that was not decoded was not.
 
-        A message that is not protected, or not well-formed, is passed over.
+        A message that is not protected, or not well-formed, is passed over. An
+        encrypted P1 telegram has a system title of no octets: its manufacturer is
+        in the identification line.
         """
+        payload = message.payload
         try:
             described = han_protection.describe_protection(payload or b"")
         except han_protection.MalformedProtectionError:
             return
+        if (
+            described is not None
+            and described.manufacturer_id is None
+            and isinstance(message, dlde.DataReadout)
+        ):
+            with contextlib.suppress(ValueError):
+                described = dataclasses.replace(
+                    described,
+                    manufacturer_id=message.identification_line.manufacturer_id,
+                )
         if described is not None and self._protection_error is None:
             self._protection = described
             self._protection_error = self._why_not_decoded(payload or b"", described)
