@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from han import autodecoder, dlde
+from han.fastframecheck import crc16_x25
 from han.protection import SecurityKeys
 import pytest
 
@@ -126,3 +127,25 @@ def test_encrypted_p1_over_mqtt_is_one_valid_message() -> None:
     decoded = autodecoder.AutoDecoder(security_keys=keys).decode_message(message)
     assert decoded is not None
     assert decoded["active_power_import"] == 1193
+
+
+@pytest.mark.usefixtures("mock_meter_connection")
+async def test_p1_telegram_whose_data_only_looks_encrypted_asks_for_no_keys(
+    hass: HomeAssistant,
+) -> None:
+    """Data lines that begin as an APDU, without the form of encrypted content.
+
+    han.protection would describe them as protected, but the telegram is not
+    encrypted, so the keys are not asked for. It is not even valid, as a telegram
+    that is not encrypted must be ASCII, so it is dropped as broken before that.
+    """
+    body = b"/EGM5G35\r\n\xdb\x08SYSTITLE\x07\x20\0\0\0\x01\r\n!"
+    crc = crc16_x25(body)
+    telegram = dlde.DataReadout(body + f"{crc & 0xFF:02X}{crc >> 8:02X}\r\n".encode())
+    assert not telegram.is_protected
+    assert not telegram.is_valid
+
+    with patch_frame_wait(0.05):
+        result = await async_network_flow(hass, [telegram] * 3)
+
+    assert result.get("step_id") != "security_keys"
