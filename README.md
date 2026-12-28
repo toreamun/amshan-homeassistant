@@ -56,9 +56,12 @@ Which sensors you get, and how often they update, depend on the meter and the co
 | Reactive power and energy | var, kvarh | From meters that send it. Norwegian meters: power every 10 seconds, energy once an hour |
 | Power factor, total and per phase | | From meters that send it, such as Danish Kamstrup meters and some P1 meters. Per phase disabled by default |
 | Energy import and export per phase | kWh | From meters that send it, such as Danish Kamstrup meters, with every message. Disabled by default |
+| Energy import and export per tariff | kWh | From P1 meters that send it, with every message. Enabled by default only when the meter sends no total, as in the Netherlands, Belgium and Switzerland |
+| Average power import of the current period | W | From P1 meters that send it, such as in Belgium and Switzerland |
 | Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
+| Frequency, active tariff, power failures, voltage sags and swells | | From P1 meters that send them. Diagnostic, disabled by default |
 
-How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase is disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
+How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase, reactive energy per tariff and quadrant, and apparent power are disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
 
 The sensors become unavailable when no data has come for a while (six times the usual interval, at least 30 seconds), and available again with the next message. When a choice is needed, such as the decimals of some Kamstrup meters, the integration asks under Settings → System → Repairs.
 
@@ -206,7 +209,7 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 - **Reads only.** The integration cannot change anything in the meter.
 - **Not all meters.** DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
 - **Danish Kamstrup meters through a current transformer.** The Danish list does not tell the type of meter, so the current of such meters is shown ten times too high.
-- **Encryption.** Encrypted data is read when it is sent as DLMS general-glo-ciphering with AES-GCM-128 (security suites 0 and 1), as Kamstrup meters in Denmark send it. Other protection, such as AES-GCM-256 or compressed messages, is not read yet: setup tells you so.
+- **Encryption.** Encrypted data is read when it is sent as DLMS general-glo-ciphering with AES-GCM-128 (security suites 0 and 1), as Kamstrup meters in Denmark send it, and as encrypted P1 telegrams from Stoen meters in Poland. Other protection, such as AES-GCM-256 or compressed messages, is not read yet: setup tells you so.
 - **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
 - **Kaifa MA304H3E and MA304T3** always send 0 for the voltage of phase L2 (MA304T3 also for the current), as they are made for the IT earthing system (230 V without neutral). These sensors are disabled when the meter is added. If you have them from an older version, you are asked once under Settings → System → Repairs.
 - **AmsToMqttBridge and amsleser.no** do not pass on the meter messages over MQTT from firmware 2.5.0. Older firmware (2.3.0–2.4.11) with "HEX dump" may work, but is not tested.
