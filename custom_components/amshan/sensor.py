@@ -30,9 +30,11 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     EntityCategory,
+    UnitOfApparentPower,
     UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfEnergy,
+    UnitOfFrequency,
     UnitOfPower,
     UnitOfReactiveEnergy,
     UnitOfReactivePower,
@@ -102,6 +104,55 @@ SIGNAL_AVAILABILITY: SignalTypeFormat[bool] = SignalTypeFormat(
 )
 
 
+# The P1 fields of each tariff and quadrant, in their order, and the counts
+ACTIVE_IMPORT_TARIFFS = (
+    obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_TARIFF_1,
+    obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_TARIFF_2,
+    obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_TARIFF_3,
+    obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL_TARIFF_4,
+)
+ACTIVE_EXPORT_TARIFFS = (
+    obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_TARIFF_1,
+    obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_TARIFF_2,
+    obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_TARIFF_3,
+    obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL_TARIFF_4,
+)
+REACTIVE_IMPORT_TARIFFS = (
+    obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL_TARIFF_1,
+    obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL_TARIFF_2,
+    obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL_TARIFF_3,
+    obis_map.FIELD_REACTIVE_POWER_IMPORT_TOTAL_TARIFF_4,
+)
+REACTIVE_EXPORT_TARIFFS = (
+    obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_1,
+    obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_2,
+    obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_3,
+    obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_4,
+)
+REACTIVE_QUADRANTS = (
+    obis_map.FIELD_REACTIVE_POWER_Q1,
+    obis_map.FIELD_REACTIVE_POWER_Q2,
+    obis_map.FIELD_REACTIVE_POWER_Q3,
+    obis_map.FIELD_REACTIVE_POWER_Q4,
+)
+REACTIVE_QUADRANT_TOTALS = (
+    obis_map.FIELD_REACTIVE_POWER_Q1_TOTAL,
+    obis_map.FIELD_REACTIVE_POWER_Q2_TOTAL,
+    obis_map.FIELD_REACTIVE_POWER_Q3_TOTAL,
+    obis_map.FIELD_REACTIVE_POWER_Q4_TOTAL,
+)
+P1_COUNTS = (
+    obis_map.FIELD_POWER_FAILURES,
+    obis_map.FIELD_LONG_POWER_FAILURES,
+    obis_map.FIELD_VOLTAGE_SAGS_L1,
+    obis_map.FIELD_VOLTAGE_SAGS_L2,
+    obis_map.FIELD_VOLTAGE_SAGS_L3,
+    obis_map.FIELD_VOLTAGE_SWELLS_L1,
+    obis_map.FIELD_VOLTAGE_SWELLS_L2,
+    obis_map.FIELD_VOLTAGE_SWELLS_L3,
+)
+
+
 @dataclass(frozen=True)
 class AmsHanSensorEntityDescription(SensorEntityDescription):
     """A class that describes sensor entities."""
@@ -121,6 +172,10 @@ class AmsHanSensorEntityDescription(SensorEntityDescription):
     numbers_only: bool = False
     """Show only a number. han keeps a value with a unit it does not know as text,
     which would be read in another scale."""
+
+    enabled_without: str | None = None
+    """Enabled by default only when the list the sensor is made from has no measure
+    of this key, such as the energy of a tariff beside the total."""
 
 
 SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
@@ -519,6 +574,130 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             use_configured_scaling=True,
             entity_registry_enabled_default=False,
         ),
+        # The fields below are sent in P1 telegrams of other countries. Meters
+        # that send the energy of each tariff and no total get the tariffs enabled
+        *(
+            AmsHanSensorEntityDescription(
+                key=key,
+                translation_key=key,
+                device_class=SensorDeviceClass.ENERGY,
+                native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+                state_class=SensorStateClass.TOTAL_INCREASING,
+                scale=0.001,
+                decimals=3,
+                suggested_display_precision=2,
+                use_configured_scaling=True,
+                enabled_without=total,
+            )
+            for total, keys in (
+                (
+                    obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
+                    ACTIVE_IMPORT_TARIFFS,
+                ),
+                (
+                    obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
+                    ACTIVE_EXPORT_TARIFFS,
+                ),
+            )
+            for key in keys
+        ),
+        *(
+            AmsHanSensorEntityDescription(
+                key=key,
+                translation_key=key,
+                entity_registry_enabled_default=False,
+                device_class=SensorDeviceClass.REACTIVE_ENERGY,
+                native_unit_of_measurement=UnitOfReactiveEnergy.KILO_VOLT_AMPERE_REACTIVE_HOUR,
+                state_class=SensorStateClass.TOTAL_INCREASING,
+                scale=0.001,
+                decimals=3,
+                suggested_display_precision=2,
+                use_configured_scaling=True,
+            )
+            for key in (
+                *REACTIVE_IMPORT_TARIFFS,
+                *REACTIVE_EXPORT_TARIFFS,
+                *REACTIVE_QUADRANT_TOTALS,
+            )
+        ),
+        *(
+            AmsHanSensorEntityDescription(
+                key=key,
+                translation_key=key,
+                entity_registry_enabled_default=False,
+                device_class=SensorDeviceClass.REACTIVE_POWER,
+                native_unit_of_measurement=UnitOfReactivePower.VOLT_AMPERE_REACTIVE,
+                state_class=SensorStateClass.MEASUREMENT,
+                decimals=0,
+                use_configured_scaling=True,
+            )
+            for key in REACTIVE_QUADRANTS
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_ABSOLUTE_TOTAL,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_ABSOLUTE_TOTAL,
+            entity_registry_enabled_default=False,
+            device_class=SensorDeviceClass.ENERGY,
+            native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            scale=0.001,
+            decimals=3,
+            suggested_display_precision=2,
+            use_configured_scaling=True,
+        ),
+        *(
+            AmsHanSensorEntityDescription(
+                key=key,
+                translation_key=key,
+                entity_registry_enabled_default=False,
+                device_class=SensorDeviceClass.APPARENT_POWER,
+                native_unit_of_measurement=UnitOfApparentPower.VOLT_AMPERE,
+                state_class=SensorStateClass.MEASUREMENT,
+                decimals=0,
+                use_configured_scaling=True,
+            )
+            for key in (
+                obis_map.FIELD_APPARENT_POWER_IMPORT,
+                obis_map.FIELD_APPARENT_POWER_EXPORT,
+            )
+        ),
+        # The current average demand, as Belgian and Swiss meters send it
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_POWER_IMPORT_CURRENT_AVERAGE,
+            translation_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_CURRENT_AVERAGE,
+            device_class=SensorDeviceClass.POWER,
+            native_unit_of_measurement=UnitOfPower.WATT,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=0,
+            use_configured_scaling=True,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_FREQUENCY,
+            translation_key=obis_map.FIELD_FREQUENCY,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+            device_class=SensorDeviceClass.FREQUENCY,
+            native_unit_of_measurement=UnitOfFrequency.HERTZ,
+            state_class=SensorStateClass.MEASUREMENT,
+            decimals=2,
+            numbers_only=True,
+        ),
+        AmsHanSensorEntityDescription(
+            key=obis_map.FIELD_ACTIVE_TARIFF,
+            translation_key=obis_map.FIELD_ACTIVE_TARIFF,
+            entity_category=EntityCategory.DIAGNOSTIC,
+            entity_registry_enabled_default=False,
+        ),
+        *(
+            AmsHanSensorEntityDescription(
+                key=key,
+                translation_key=key,
+                entity_category=EntityCategory.DIAGNOSTIC,
+                entity_registry_enabled_default=False,
+                state_class=SensorStateClass.TOTAL_INCREASING,
+            )
+            for key in P1_COUNTS
+        ),
     ]
 }
 
@@ -637,6 +816,10 @@ class AmsHanEntity(SensorEntity):
             entity_description.key, config_entry.entry_id
         )
 
+        if entity_description.enabled_without is not None:
+            self._attr_entity_registry_enabled_default = (
+                entity_description.enabled_without not in measure_data
+            )
         if entity_description.key in always_zero_measures(meter_info):
             self._attr_entity_registry_enabled_default = False
 

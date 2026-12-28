@@ -343,6 +343,120 @@
             "name": "Tidspunkt for seneste aflæsning"
           }
         }
+      },
+      "active_power_import_total_tariff_1": {
+        "name": "Akkumuleret aktiv importenergi (A+) tarif 1"
+      },
+      "active_power_import_total_tariff_2": {
+        "name": "Akkumuleret aktiv importenergi (A+) tarif 2"
+      },
+      "active_power_import_total_tariff_3": {
+        "name": "Akkumuleret aktiv importenergi (A+) tarif 3"
+      },
+      "active_power_import_total_tariff_4": {
+        "name": "Akkumuleret aktiv importenergi (A+) tarif 4"
+      },
+      "active_power_export_total_tariff_1": {
+        "name": "Akkumuleret aktiv eksportenergi (A-) tarif 1"
+      },
+      "active_power_export_total_tariff_2": {
+        "name": "Akkumuleret aktiv eksportenergi (A-) tarif 2"
+      },
+      "active_power_export_total_tariff_3": {
+        "name": "Akkumuleret aktiv eksportenergi (A-) tarif 3"
+      },
+      "active_power_export_total_tariff_4": {
+        "name": "Akkumuleret aktiv eksportenergi (A-) tarif 4"
+      },
+      "reactive_power_import_total_tariff_1": {
+        "name": "Akkumuleret reaktiv importenergi (R+) tarif 1"
+      },
+      "reactive_power_import_total_tariff_2": {
+        "name": "Akkumuleret reaktiv importenergi (R+) tarif 2"
+      },
+      "reactive_power_import_total_tariff_3": {
+        "name": "Akkumuleret reaktiv importenergi (R+) tarif 3"
+      },
+      "reactive_power_import_total_tariff_4": {
+        "name": "Akkumuleret reaktiv importenergi (R+) tarif 4"
+      },
+      "reactive_power_export_total_tariff_1": {
+        "name": "Akkumuleret reaktiv eksportenergi (R-) tarif 1"
+      },
+      "reactive_power_export_total_tariff_2": {
+        "name": "Akkumuleret reaktiv eksportenergi (R-) tarif 2"
+      },
+      "reactive_power_export_total_tariff_3": {
+        "name": "Akkumuleret reaktiv eksportenergi (R-) tarif 3"
+      },
+      "reactive_power_export_total_tariff_4": {
+        "name": "Akkumuleret reaktiv eksportenergi (R-) tarif 4"
+      },
+      "reactive_power_q1_total": {
+        "name": "Akkumuleret reaktiv energi Q1"
+      },
+      "reactive_power_q2_total": {
+        "name": "Akkumuleret reaktiv energi Q2"
+      },
+      "reactive_power_q3_total": {
+        "name": "Akkumuleret reaktiv energi Q3"
+      },
+      "reactive_power_q4_total": {
+        "name": "Akkumuleret reaktiv energi Q4"
+      },
+      "reactive_power_q1": {
+        "name": "Reaktiv effekt Q1"
+      },
+      "reactive_power_q2": {
+        "name": "Reaktiv effekt Q2"
+      },
+      "reactive_power_q3": {
+        "name": "Reaktiv effekt Q3"
+      },
+      "reactive_power_q4": {
+        "name": "Reaktiv effekt Q4"
+      },
+      "active_power_absolute_total": {
+        "name": "Akkumuleret aktiv energi, import plus eksport (|A|)"
+      },
+      "apparent_power_import": {
+        "name": "Tilsyneladende effekt import"
+      },
+      "apparent_power_export": {
+        "name": "Tilsyneladende effekt eksport"
+      },
+      "active_power_import_current_average": {
+        "name": "Aktiv effekt import, gennemsnit i den aktuelle periode"
+      },
+      "frequency": {
+        "name": "Frekvens"
+      },
+      "active_tariff": {
+        "name": "Aktuel tarif"
+      },
+      "power_failures": {
+        "name": "Strømafbrydelser"
+      },
+      "long_power_failures": {
+        "name": "Lange strømafbrydelser"
+      },
+      "voltage_sags_l1": {
+        "name": "Spændingsfald fase L1"
+      },
+      "voltage_sags_l2": {
+        "name": "Spændingsfald fase L2"
+      },
+      "voltage_sags_l3": {
+        "name": "Spændingsfald fase L3"
+      },
+      "voltage_swells_l1": {
+        "name": "Spændingsstigninger fase L1"
+      },
+      "voltage_swells_l2": {
+        "name": "Spændingsstigninger fase L2"
+      },
+      "voltage_swells_l3": {
+        "name": "Spændingsstigninger fase L3"
       }
     }
   },

@@ -343,6 +343,120 @@
                         "name": "Tidpunkt för senaste avläsning"
                     }
                 }
+            },
+            "active_power_import_total_tariff_1": {
+                "name": "Mätarställning aktiv energi uttag (A+) tariff 1"
+            },
+            "active_power_import_total_tariff_2": {
+                "name": "Mätarställning aktiv energi uttag (A+) tariff 2"
+            },
+            "active_power_import_total_tariff_3": {
+                "name": "Mätarställning aktiv energi uttag (A+) tariff 3"
+            },
+            "active_power_import_total_tariff_4": {
+                "name": "Mätarställning aktiv energi uttag (A+) tariff 4"
+            },
+            "active_power_export_total_tariff_1": {
+                "name": "Mätarställning aktiv energi inmatning (A-) tariff 1"
+            },
+            "active_power_export_total_tariff_2": {
+                "name": "Mätarställning aktiv energi inmatning (A-) tariff 2"
+            },
+            "active_power_export_total_tariff_3": {
+                "name": "Mätarställning aktiv energi inmatning (A-) tariff 3"
+            },
+            "active_power_export_total_tariff_4": {
+                "name": "Mätarställning aktiv energi inmatning (A-) tariff 4"
+            },
+            "reactive_power_import_total_tariff_1": {
+                "name": "Mätarställning reaktiv energi uttag (R+) tariff 1"
+            },
+            "reactive_power_import_total_tariff_2": {
+                "name": "Mätarställning reaktiv energi uttag (R+) tariff 2"
+            },
+            "reactive_power_import_total_tariff_3": {
+                "name": "Mätarställning reaktiv energi uttag (R+) tariff 3"
+            },
+            "reactive_power_import_total_tariff_4": {
+                "name": "Mätarställning reaktiv energi uttag (R+) tariff 4"
+            },
+            "reactive_power_export_total_tariff_1": {
+                "name": "Mätarställning reaktiv energi inmatning (R-) tariff 1"
+            },
+            "reactive_power_export_total_tariff_2": {
+                "name": "Mätarställning reaktiv energi inmatning (R-) tariff 2"
+            },
+            "reactive_power_export_total_tariff_3": {
+                "name": "Mätarställning reaktiv energi inmatning (R-) tariff 3"
+            },
+            "reactive_power_export_total_tariff_4": {
+                "name": "Mätarställning reaktiv energi inmatning (R-) tariff 4"
+            },
+            "reactive_power_q1_total": {
+                "name": "Mätarställning reaktiv energi Q1"
+            },
+            "reactive_power_q2_total": {
+                "name": "Mätarställning reaktiv energi Q2"
+            },
+            "reactive_power_q3_total": {
+                "name": "Mätarställning reaktiv energi Q3"
+            },
+            "reactive_power_q4_total": {
+                "name": "Mätarställning reaktiv energi Q4"
+            },
+            "reactive_power_q1": {
+                "name": "Reaktiv effekt Q1"
+            },
+            "reactive_power_q2": {
+                "name": "Reaktiv effekt Q2"
+            },
+            "reactive_power_q3": {
+                "name": "Reaktiv effekt Q3"
+            },
+            "reactive_power_q4": {
+                "name": "Reaktiv effekt Q4"
+            },
+            "active_power_absolute_total": {
+                "name": "Mätarställning aktiv energi, uttag plus inmatning (|A|)"
+            },
+            "apparent_power_import": {
+                "name": "Skenbar effekt uttag"
+            },
+            "apparent_power_export": {
+                "name": "Skenbar effekt inmatning"
+            },
+            "active_power_import_current_average": {
+                "name": "Aktiv effekt uttag, medelvärde för innevarande period"
+            },
+            "frequency": {
+                "name": "Frekvens"
+            },
+            "active_tariff": {
+                "name": "Aktuell tariff"
+            },
+            "power_failures": {
+                "name": "Strömavbrott"
+            },
+            "long_power_failures": {
+                "name": "Långa strömavbrott"
+            },
+            "voltage_sags_l1": {
+                "name": "Spänningssänkningar fas L1"
+            },
+            "voltage_sags_l2": {
+                "name": "Spänningssänkningar fas L2"
+            },
+            "voltage_sags_l3": {
+                "name": "Spänningssänkningar fas L3"
+            },
+            "voltage_swells_l1": {
+                "name": "Spänningshöjningar fas L1"
+            },
+            "voltage_swells_l2": {
+                "name": "Spänningshöjningar fas L2"
+            },
+            "voltage_swells_l3": {
+                "name": "Spänningshöjningar fas L3"
             }
         }
     },

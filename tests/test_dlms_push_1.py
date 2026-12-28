@@ -11,7 +11,15 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.amshan.energy_resolution import ENERGY_REGISTERS
-from custom_components.amshan.sensor import SENSOR_TYPES
+from custom_components.amshan.sensor import (
+    ACTIVE_EXPORT_TARIFFS,
+    ACTIVE_IMPORT_TARIFFS,
+    P1_COUNTS,
+    REACTIVE_EXPORT_TARIFFS,
+    REACTIVE_IMPORT_TARIFFS,
+    REACTIVE_QUADRANT_TOTALS,
+    SENSOR_TYPES,
+)
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
@@ -99,8 +107,20 @@ def test_energy_of_the_phases_is_described_as_the_total() -> None:
         assert not description.is_hour_sensor
 
 
+# Sent only in P1 telegrams, which give the unit and its decimals
+P1_REGISTERS = {
+    *ACTIVE_IMPORT_TARIFFS,
+    *ACTIVE_EXPORT_TARIFFS,
+    *REACTIVE_IMPORT_TARIFFS,
+    *REACTIVE_EXPORT_TARIFFS,
+    *REACTIVE_QUADRANT_TOTALS,
+    obis_map.FIELD_ACTIVE_POWER_ABSOLUTE_TOTAL,
+    *P1_COUNTS,
+}
+
+
 def test_every_register_follows_the_resolution_of_the_registers() -> None:
-    """Each register is scaled with the resolution chosen for the others.
+    """Each register of the lists is scaled with the resolution chosen for the others.
 
     One that is not would be ten times too high for a meter set up to send Wh.
     """
@@ -108,7 +128,7 @@ def test_every_register_follows_the_resolution_of_the_registers() -> None:
         key
         for key, description in SENSOR_TYPES.items()
         if description.state_class is SensorStateClass.TOTAL_INCREASING
-    }
+    } - P1_REGISTERS
 
     assert registers == ENERGY_REGISTERS
     assert registers >= ENERGY_OF_PHASES
