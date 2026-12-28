@@ -1889,11 +1889,10 @@ class MeterReader:
         if described is None:
             return
         if described.manufacturer_id is None and isinstance(message, dlde.DataReadout):
+            manufacturer_id = None
             with contextlib.suppress(ValueError):
-                described = dataclasses.replace(
-                    described,
-                    manufacturer_id=message.identification_line.manufacturer_id,
-                )
+                manufacturer_id = message.identification_line.manufacturer_id
+            described = dataclasses.replace(described, manufacturer_id=manufacturer_id)
         self._protection = described
         self._protection_error = self._why_not_decoded(payload, described)
 

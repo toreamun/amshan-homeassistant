@@ -326,3 +326,17 @@ def test_sensors_of_the_new_fields_have_the_unit_of_the_values(
             description.scale,
         ) == (device_class, unit, state_class, scale), key
         assert description.numbers_only is (unit is not None), key
+
+
+async def test_a_total_that_is_not_a_number_does_not_disable_the_tariffs(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """A total without a unit is kept as text and shows nothing, as the tariffs would.
+
+    The tariffs that can be shown are then the counter of the meter.
+    """
+    entities = await _async_entities(
+        hass, tcp_entry, [*COMMON, "1-0:1.8.0(002000.000)", "1-0:1.8.1(001234.567*kWh)"]
+    )
+
+    assert entities["active_power_import_total_tariff_1"].disabled_by is None

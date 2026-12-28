@@ -173,8 +173,15 @@ class AmsHanSensorEntityDescription(SensorEntityDescription):
     and the register or the tariffs beside the live energy."""
 
     def is_needless_with(self, measure_data: MeasureData) -> bool:
-        """Return whether the list has a measure that makes the sensor needless."""
-        return any(key in measure_data for key in self.enabled_without)
+        """Return whether the list has a measure that makes the sensor needless.
+
+        Only a number does: han keeps a value without a unit as text, which shows
+        nothing.
+        """
+        return any(
+            isinstance(value, int | float) and not isinstance(value, bool)
+            for value in map(measure_data.get, self.enabled_without)
+        )
 
 
 SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
