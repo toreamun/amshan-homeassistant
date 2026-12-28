@@ -129,12 +129,6 @@ REACTIVE_EXPORT_TARIFFS = (
     obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_3,
     obis_map.FIELD_REACTIVE_POWER_EXPORT_TOTAL_TARIFF_4,
 )
-REACTIVE_QUADRANTS = (
-    obis_map.FIELD_REACTIVE_POWER_Q1,
-    obis_map.FIELD_REACTIVE_POWER_Q2,
-    obis_map.FIELD_REACTIVE_POWER_Q3,
-    obis_map.FIELD_REACTIVE_POWER_Q4,
-)
 REACTIVE_QUADRANT_TOTALS = (
     obis_map.FIELD_REACTIVE_POWER_Q1_TOTAL,
     obis_map.FIELD_REACTIVE_POWER_Q2_TOTAL,
@@ -173,9 +167,14 @@ class AmsHanSensorEntityDescription(SensorEntityDescription):
     """Show only a number. han keeps a value with a unit it does not know as text,
     which would be read in another scale."""
 
-    enabled_without: str | None = None
-    """Enabled by default only when the list the sensor is made from has no measure
-    of this key, such as the energy of a tariff beside the total."""
+    enabled_without: tuple[str, ...] = ()
+    """Enabled by default only when the list the sensor is made from has none of
+    these measures, which make it needless: the total beside the energy of a tariff,
+    and the register or the tariffs beside the live energy."""
+
+    def is_needless_with(self, measure_data: MeasureData) -> bool:
+        """Return whether the list has a measure that makes the sensor needless."""
+        return any(key in measure_data for key in self.enabled_without)
 
 
 SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
@@ -587,7 +586,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 decimals=3,
                 suggested_display_precision=2,
                 use_configured_scaling=True,
-                enabled_without=total,
+                enabled_without=(total,),
             )
             for total, keys in (
                 (
@@ -631,7 +630,12 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 decimals=0,
                 use_configured_scaling=True,
             )
-            for key in REACTIVE_QUADRANTS
+            for key in (
+                obis_map.FIELD_REACTIVE_POWER_Q1,
+                obis_map.FIELD_REACTIVE_POWER_Q2,
+                obis_map.FIELD_REACTIVE_POWER_Q3,
+                obis_map.FIELD_REACTIVE_POWER_Q4,
+            )
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_ACTIVE_POWER_ABSOLUTE_TOTAL,
@@ -721,19 +725,6 @@ class AmsHanLiveEnergyDescription(AmsHanSensorEntityDescription):
     register_key: str = ""
     """The hourly register that corrects the integrated power."""
 
-    tariff_keys: tuple[str, ...] = ()
-    """The registers of each tariff, which some P1 meters send in place of it."""
-
-    def has_register(self, measure_data: MeasureData) -> bool:
-        """Return whether the list has the register, or that of a tariff.
-
-        A meter that sends the tariffs has its own counter in them, and the live
-        sensor, which waits for the register, would show nothing.
-        """
-        return self.register_key in measure_data or any(
-            key in measure_data for key in self.tariff_keys
-        )
-
 
 # Long lists that all have the register before the live sensors are made disabled
 LISTS_WITH_REGISTER = 3
@@ -746,14 +737,20 @@ LIVE_ENERGY_TYPES: dict[str, AmsHanLiveEnergyDescription] = {
             translation_key="active_energy_import_estimated",
             power_key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
             register_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
-            tariff_keys=ACTIVE_IMPORT_TARIFFS,
+            enabled_without=(
+                obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
+                *ACTIVE_IMPORT_TARIFFS,
+            ),
         ),
         AmsHanLiveEnergyDescription(
             key="active_energy_export_estimated",
             translation_key="active_energy_export_estimated",
             power_key=obis_map.FIELD_ACTIVE_POWER_EXPORT,
             register_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
-            tariff_keys=ACTIVE_EXPORT_TARIFFS,
+            enabled_without=(
+                obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
+                *ACTIVE_EXPORT_TARIFFS,
+            ),
         ),
     ]
 }
@@ -831,10 +828,8 @@ class AmsHanEntity(SensorEntity):
             entity_description.key, config_entry.entry_id
         )
 
-        if entity_description.enabled_without is not None:
-            self._attr_entity_registry_enabled_default = (
-                entity_description.enabled_without not in measure_data
-            )
+        if entity_description.is_needless_with(measure_data):
+            self._attr_entity_registry_enabled_default = False
         if entity_description.key in always_zero_measures(meter_info):
             self._attr_entity_registry_enabled_default = False
 
@@ -1243,15 +1238,12 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
         """Initialize AmsHanLiveEnergyEntity class.
 
         Enabled by default only when the list it is made from has no register, nor
-        that of a tariff.
-        With the register in each list, the register sensor is already in the hour
-        it was used.
+        the tariffs. With the register in each list, the register sensor is already
+        in the hour it was used. With the tariffs, they are the counter of the meter,
+        and the live sensor, which waits for the register, would show nothing.
         """
         super().__init__(
             entity_description, measure_data, scale_factor, meter_info, config_entry
-        )
-        self._attr_entity_registry_enabled_default = (
-            not entity_description.has_register(measure_data)
         )
         # How often the value is written while the power comes. The statistics only
         # need the writes before each five minutes and at each register.
@@ -1826,7 +1818,7 @@ class MeterSensors:
             known = entity.unique_id is not None and registry.async_get_entity_id(
                 SENSOR_DOMAIN, DOMAIN, entity.unique_id
             )
-            if not known and description.has_register(measure_data):
+            if not known and description.is_needless_with(measure_data):
                 lists = self._lists_with_register.get(description.key, 0) + 1
                 self._lists_with_register[description.key] = lists
                 if lists < LISTS_WITH_REGISTER:

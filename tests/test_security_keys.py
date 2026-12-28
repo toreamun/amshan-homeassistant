@@ -34,17 +34,20 @@ from .flow import (
     patch_connection,
     patch_frame_wait,
 )
-from .frames import AUTHENTICATION_KEY, ENCRYPTION_KEY, LLC, ciphered, hdlc_frame
+from .frames import (
+    AUTHENTICATION_KEY,
+    ENCRYPTION_KEY,
+    KEYS_INPUT,
+    LLC,
+    WRONG_KEY,
+    ciphered,
+    hdlc_frame,
+)
 
 pytest.importorskip("cryptography")
 
 # Written out, as the stored keys must not change
 STORED_KEYS = "security_keys"
-KEYS_INPUT = {
-    "encryption_key": ENCRYPTION_KEY.hex(),
-    "authentication_key": AUTHENTICATION_KEY.hex(),
-}
-WRONG_KEY = "ff" * 16
 IMPORT_TOTAL = "sensor.kamstrup_active_power_import_total"
 NEW_ADDRESS = {"host": "192.0.2.20", "port": 3002}
 

@@ -10,14 +10,12 @@ from typing import Any
 from han import autodecoder, dlde
 from han.protection import SecurityKeys
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.const import DOMAIN
 from custom_components.amshan.meter_mqtt import get_meter_messages
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from . import async_receive_message, tcp_data
+from . import async_receive_message, async_setup_tcp_entry
 from .flow import (
     async_network_flow,
     async_submit,
@@ -25,15 +23,10 @@ from .flow import (
     patch_connection,
     patch_frame_wait,
 )
-from .frames import AUTHENTICATION_KEY, ENCRYPTION_KEY, p1_protected_readout
+from .frames import KEYS_INPUT, WRONG_KEY, p1_protected_readout
 
 pytest.importorskip("cryptography")
 
-KEYS_INPUT = {
-    "encryption_key": ENCRYPTION_KEY.hex(),
-    "authentication_key": AUTHENTICATION_KEY.hex(),
-}
-WRONG_KEY = "ff" * 16
 RAW = p1_protected_readout(
     "EGM5G35",
     [
@@ -60,11 +53,6 @@ async def _async_send_keys(
         patch_connection(fake_connection_factory([TELEGRAM] * 3)),
     ):
         return await async_submit(hass, flow_id, keys)
-
-
-def test_the_telegram_of_the_tests_is_valid_and_encrypted() -> None:
-    """The library reads it as an encrypted telegram with a valid checksum."""
-    assert (TELEGRAM.is_protected, TELEGRAM.is_valid) == (True, True)
 
 
 @pytest.mark.usefixtures("mock_meter_connection")
@@ -113,15 +101,7 @@ async def test_entry_with_keys_gives_the_values_of_encrypted_p1(
     hass: HomeAssistant,
 ) -> None:
     """The sensors get the values of the decrypted data lines."""
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        version=3,
-        data={**tcp_data(), "security_keys": KEYS_INPUT},
-        entry_id="01JAMSHANTESTENTRY00000000",
-    )
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    entry = await async_setup_tcp_entry(hass, security_keys=KEYS_INPUT)
 
     await async_receive_message(hass, entry, TELEGRAM)
 

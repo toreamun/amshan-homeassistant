@@ -1879,24 +1879,23 @@ class MeterReader:
         encrypted P1 telegram has a system title of no octets: its manufacturer is
         in the identification line.
         """
-        payload = message.payload
+        if self._protection_error is not None:
+            return
+        payload = message.payload or b""
         try:
-            described = han_protection.describe_protection(payload or b"")
+            described = han_protection.describe_protection(payload)
         except han_protection.MalformedProtectionError:
             return
-        if (
-            described is not None
-            and described.manufacturer_id is None
-            and isinstance(message, dlde.DataReadout)
-        ):
+        if described is None:
+            return
+        if described.manufacturer_id is None and isinstance(message, dlde.DataReadout):
             with contextlib.suppress(ValueError):
                 described = dataclasses.replace(
                     described,
                     manufacturer_id=message.identification_line.manufacturer_id,
                 )
-        if described is not None and self._protection_error is None:
-            self._protection = described
-            self._protection_error = self._why_not_decoded(payload or b"", described)
+        self._protection = described
+        self._protection_error = self._why_not_decoded(payload, described)
 
     def _why_not_decoded(
         self, payload: bytes, described: han_protection.ProtectionInfo
