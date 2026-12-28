@@ -340,3 +340,33 @@ async def test_a_total_that_is_not_a_number_does_not_disable_the_tariffs(
     )
 
     assert entities["active_power_import_total_tariff_1"].disabled_by is None
+
+
+async def test_hourly_sensors_are_made_only_for_the_registers_a_p1_meter_sends(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """Each P1 telegram has every register the meter sends, so no hourly list comes.
+
+    A meter that sends only the tariffs would get hourly sensors that show nothing.
+    """
+    entities = await _async_entities(hass, tcp_entry, DUTCH)
+
+    assert (
+        not {
+            "active_power_import_total",
+            "active_power_export_total",
+            "reactive_power_import_total",
+            "reactive_power_export_total",
+        }
+        & entities.keys()
+    )
+
+
+async def test_hourly_sensor_of_a_register_a_p1_meter_sends_is_made(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The total of a Lithuanian meter is made, and registers it does not send not."""
+    entities = await _async_entities(hass, tcp_entry, LITHUANIAN)
+
+    assert entities["active_power_import_total"].disabled_by is None
+    assert "reactive_power_import_total" not in entities
