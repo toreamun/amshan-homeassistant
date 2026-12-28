@@ -1752,8 +1752,9 @@ class MeterSensors:
 
     def update(self, measure_data: MeasureData, *, is_p1: bool) -> None:
         """Add the sensors of new measures in a list, and send it to all sensors."""
-        # A short list has too little to make unique ids from, and no voltage
-        if obis_map.FIELD_VOLTAGE_L1 in measure_data:
+        # A short list has too little to make unique ids from, and no voltage. A P1
+        # telegram is the whole list each time, also from meters without voltage
+        if is_p1 or obis_map.FIELD_VOLTAGE_L1 in measure_data:
             self._add_sensors_of_long_list(measure_data, is_p1=is_p1)
 
         if self._known_measures:

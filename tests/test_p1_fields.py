@@ -370,3 +370,28 @@ async def test_hourly_sensor_of_a_register_a_p1_meter_sends_is_made(
 
     assert entities["active_power_import_total"].disabled_by is None
     assert "reactive_power_import_total" not in entities
+
+
+async def test_p1_telegram_without_voltage_makes_sensors(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """Older Dutch meters (DSMR 4.0) send no voltage.
+
+    A P1 telegram is the whole list each time, unlike the short DLMS lists, so the
+    sensors are made from it.
+    """
+    entities = await _async_entities(
+        hass,
+        tcp_entry,
+        [
+            "0-0:96.1.1(4530303533303037353137303531353139)",
+            "1-0:1.8.1(001234.567*kWh)",
+            "1-0:1.8.2(000765.432*kWh)",
+            "1-0:1.7.0(01.193*kW)",
+        ],
+    )
+
+    assert entities["active_power_import_total_tariff_1"].disabled_by is None
+    state = hass.states.get(entities["active_power_import"].entity_id)
+    assert state is not None
+    assert state.state == "1193"
