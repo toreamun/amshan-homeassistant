@@ -126,6 +126,11 @@ def test_the_encrypted_telegram_of_the_tests_is_valid() -> None:
             "no checksum",
             id="encrypted-without-checksum",
         ),
+        pytest.param(
+            PROTECTED[:-6] + b"XYZ1\r\n",
+            "unreadable first or last line",
+            id="encrypted-end-line",
+        ),
     ],
 )
 def test_p1(telegram: bytes, problem: str) -> None:

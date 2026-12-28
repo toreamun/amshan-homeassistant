@@ -2,14 +2,16 @@
 
 The telegrams follow the examples of the dsmr_parser tests: Dutch meters send the
 energy of tariffs 1 and 2 and no total, Lithuanian meters the total and four
-tariffs, with frequency and counts.
+tariffs, with frequency and counts, Hungarian meters the quadrants and the sum of
+import and export, and Belgian meters the current average demand.
 """
 
 from han import dlde
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.amshan.sensor import LISTS_WITH_REGISTER
+from custom_components.amshan.sensor import LISTS_WITH_REGISTER, SENSOR_TYPES
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -50,6 +52,13 @@ HUNGARIAN = [
     "1-0:15.8.0(003000.000*kWh)",
 ]
 BELGIAN = [*COMMON, "1-0:1.4.0(02.351*kW)"]
+# The total of import, and the tariffs of export only
+EXPORT_TARIFFS = [
+    *COMMON,
+    "1-0:1.8.0(002000.000*kWh)",
+    "1-0:2.8.1(000012.345*kWh)",
+    "1-0:2.8.2(000001.234*kWh)",
+]
 TARIFFS = [
     f"active_power_{direction}_total_tariff_{n}"
     for direction in ("import", "export")
@@ -85,12 +94,13 @@ async def test_energy_of_each_tariff_is_enabled_without_a_total(
         "kWh",
     )
     assert state.attributes["state_class"] == "total_increasing"
+    assert state.attributes["device_class"] == "energy"
 
 
 async def test_energy_of_each_tariff_is_disabled_beside_a_total(
     hass: HomeAssistant, tcp_entry: MockConfigEntry
 ) -> None:
-    """Meters that send the total keep it, and the tariffs can be enabled."""
+    """Meters that send the total keep it, and the tariffs are disabled."""
     entities = await _async_entities(hass, tcp_entry, LITHUANIAN)
 
     assert entities["active_power_import_total"].disabled_by is None
@@ -119,7 +129,8 @@ async def test_energy_of_each_tariff_is_disabled_beside_a_total(
         pytest.param(
             LITHUANIAN, ["frequency"], EntityCategory.DIAGNOSTIC, id="frequency"
         ),
-        # Reactive energy of each tariff, quadrants and apparent power are values
+        # Reactive energy of each tariff, quadrants and apparent power are measurements,
+        # not diagnostics
         pytest.param(
             LITHUANIAN,
             [
@@ -143,14 +154,14 @@ async def test_energy_of_each_tariff_is_disabled_beside_a_total(
         ),
     ],
 )
-async def test_fields_few_need_are_disabled(
+async def test_rarely_needed_fields_are_disabled(
     hass: HomeAssistant,
     tcp_entry: MockConfigEntry,
     lines: list[str],
     keys: list[str],
     category: EntityCategory | None,
 ) -> None:
-    """These sensors are disabled by default, and can be enabled."""
+    """These sensors are disabled by the integration, so the user can enable them."""
     entities = await _async_entities(hass, tcp_entry, lines)
 
     for key in keys:
@@ -161,7 +172,7 @@ async def test_fields_few_need_are_disabled(
 async def test_current_average_demand_is_enabled(
     hass: HomeAssistant, tcp_entry: MockConfigEntry
 ) -> None:
-    """Belgian and Swiss meters send the current average demand."""
+    """The current average demand, as Belgian and Swiss meters send it, is in W."""
     entities = await _async_entities(hass, tcp_entry, BELGIAN)
 
     entity = entities["active_power_import_current_average"]
@@ -186,3 +197,132 @@ async def test_live_energy_is_disabled_when_the_meter_sends_each_tariff(
         for key in ("active_energy_import_estimated", "active_energy_export_estimated")
     )
     assert entities["active_power_import_total_tariff_1"].disabled_by is None
+
+
+async def test_each_direction_is_decided_by_its_own_total(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The total of import does not disable the tariffs of export, nor the reverse.
+
+    The live energy of export is disabled by its tariffs, and that of import by the
+    total.
+    """
+    for _ in range(LISTS_WITH_REGISTER):
+        entities = await _async_entities(hass, tcp_entry, EXPORT_TARIFFS)
+
+    assert entities["active_power_export_total_tariff_1"].disabled_by is None
+    assert all(
+        entities[key].disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        for key in ("active_energy_import_estimated", "active_energy_export_estimated")
+    )
+
+
+async def test_live_energy_is_enabled_by_a_list_without_the_tariffs(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """A list with the tariffs does not decide it, as with the register.
+
+    The live sensors are made from the next list without them.
+    """
+    await _async_entities(hass, tcp_entry, DUTCH)
+    entities = await _async_entities(hass, tcp_entry, [*COMMON, "1-0:1.7.0(01.234*kW)"])
+
+    assert entities["active_energy_import_estimated"].disabled_by is None
+
+
+async def test_energy_of_a_tariff_without_a_unit_shows_no_value(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The library keeps a value without a unit as text, in a scale not known."""
+    entities = await _async_entities(
+        hass, tcp_entry, [*COMMON, "1-0:1.8.1(001234.567)", "1-0:1.8.2(000765.432*kWh)"]
+    )
+
+    state = hass.states.get(entities["active_power_import_total_tariff_1"].entity_id)
+    assert state is not None
+    assert state.state == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("keys", "device_class", "unit", "state_class", "scale"),
+    [
+        (
+            [
+                "active_power_import_total_tariff_4",
+                "active_power_export_total_tariff_4",
+                "active_power_absolute_total",
+            ],
+            SensorDeviceClass.ENERGY,
+            "kWh",
+            SensorStateClass.TOTAL_INCREASING,
+            0.001,
+        ),
+        (
+            [
+                "reactive_power_import_total_tariff_4",
+                "reactive_power_export_total_tariff_4",
+                "reactive_power_q4_total",
+            ],
+            SensorDeviceClass.REACTIVE_ENERGY,
+            "kvarh",
+            SensorStateClass.TOTAL_INCREASING,
+            0.001,
+        ),
+        (
+            ["reactive_power_q4"],
+            SensorDeviceClass.REACTIVE_POWER,
+            "var",
+            SensorStateClass.MEASUREMENT,
+            None,
+        ),
+        (
+            ["apparent_power_import", "apparent_power_export"],
+            SensorDeviceClass.APPARENT_POWER,
+            "VA",
+            SensorStateClass.MEASUREMENT,
+            None,
+        ),
+        (
+            ["active_power_import_current_average"],
+            SensorDeviceClass.POWER,
+            "W",
+            SensorStateClass.MEASUREMENT,
+            None,
+        ),
+        (
+            ["frequency"],
+            SensorDeviceClass.FREQUENCY,
+            "Hz",
+            SensorStateClass.MEASUREMENT,
+            None,
+        ),
+        (
+            ["power_failures", "voltage_swells_l3"],
+            None,
+            None,
+            SensorStateClass.TOTAL_INCREASING,
+            None,
+        ),
+        (["active_tariff"], None, None, None, None),
+    ],
+)
+def test_sensors_of_the_new_fields_have_the_unit_of_the_values(
+    keys: list[str],
+    device_class: SensorDeviceClass | None,
+    unit: str | None,
+    state_class: SensorStateClass | None,
+    scale: float | None,
+) -> None:
+    """The library gives Wh, varh, var, VA, W, Hz and counts; energy is in kWh.
+
+    The numbers are shown only as numbers: a value han keeps as text is left out.
+    """
+    for key in keys:
+        description = SENSOR_TYPES[key]
+        assert (
+            description.device_class,
+            description.native_unit_of_measurement,
+            description.state_class,
+            description.scale,
+        ) == (device_class, unit, state_class, scale), key
+        assert description.numbers_only is (unit is not None), key

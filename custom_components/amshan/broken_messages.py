@@ -80,7 +80,7 @@ def _problem(message: han_type.MeterMessageBase) -> str:
         return "broken header"
 
     if isinstance(message, dlde.DataReadout):
-        # Encrypted content is not text: the lines around it are
+        # Encrypted content is not text, so an encrypted readout is not checked here
         if not message.is_protected and not message.as_bytes.isascii():
             return "not ASCII"
         try:
@@ -88,7 +88,7 @@ def _problem(message: han_type.MeterMessageBase) -> str:
             checksum = message.expected_checksum
         except ValueError:
             return "unreadable first or last line"
-        # Only an encrypted readout is not valid without one
+        # Without a checksum, only an encrypted readout is not valid
         if checksum is None:
             return "no checksum"
 
