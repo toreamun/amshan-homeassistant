@@ -10,11 +10,12 @@ from custom_components.amshan.broken_messages import BrokenMessages
 from custom_components.amshan.counting_reader import CountingReader
 
 from . import KAIFA_LONG, read_fixture_bytes
-from .frames import p1_readout
+from .frames import p1_protected_readout, p1_readout
 
 KAIFA_LONG_FRAME = read_fixture_bytes(KAIFA_LONG)
 METER_ID = b"7359992890941742"
 TELEGRAM = p1_readout("KFM5KAIFA-METER", ["1-0:1.7.0(01.193*kW)"])
+PROTECTED = p1_protected_readout("EGM5G35", ["1-0:1.7.0(01.193*kW)"])
 
 
 def _descriptions(*chunks: bytes) -> list[dict]:
@@ -95,6 +96,13 @@ def test_broken_before_any_valid_message() -> None:
     assert "differs_at" not in description
 
 
+def test_the_encrypted_telegram_of_the_tests_is_valid() -> None:
+    """The telegram the cases change is valid and read as encrypted."""
+    readout = dlde.DataReadout(PROTECTED)
+
+    assert (readout.is_protected, readout.is_valid) == (True, True)
+
+
 @pytest.mark.parametrize(
     ("telegram", "problem"),
     [
@@ -108,6 +116,15 @@ def test_broken_before_any_valid_message() -> None:
             TELEGRAM[: TELEGRAM.index(b"!") + 1] + b"XYZ1\r\n",
             "unreadable first or last line",
             id="end-line",
+        ),
+        # The encrypted content is not text, and is not what is wrong
+        pytest.param(
+            PROTECTED[:-6] + b"0000\r\n", "wrong checksum", id="encrypted-checksum"
+        ),
+        pytest.param(
+            p1_protected_readout("EGM5G35", ["1-0:1.7.0(01.193*kW)"], with_crc=False),
+            "no checksum",
+            id="encrypted-without-checksum",
         ),
     ],
 )

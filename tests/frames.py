@@ -6,7 +6,7 @@ captured consumption data.
 
 import zlib
 
-from han.fastframecheck import FastFrameCheckSequence16
+from han.fastframecheck import FastFrameCheckSequence16, crc16_x25
 
 FLAG = b"\x7e"
 LLC = bytes.fromhex("e6e700")
@@ -178,6 +178,7 @@ def ciphered(
     encryption_key: bytes = ENCRYPTION_KEY,
     authentication_key: bytes = AUTHENTICATION_KEY,
     invocation_counter: int = 1,
+    system_title: bytes = SYSTEM_TITLE,
 ) -> bytes:
     """Protect an APDU as a general-glo-ciphering APDU (tag 0xDB), without LLC.
 
@@ -187,13 +188,14 @@ def ciphered(
     over the security control octet and the authentication key; only encrypted is
     GCM without tag, which is AES-CTR from counter 2. Other security control octets
     are kept, with the APDU encrypted and authenticated, so that a test can give one
-    that is not read.
+    that is not read. A system title of no octets, as Stoen P1 meters send, gives an
+    initialization vector of 8 zero octets and the invocation counter.
     """
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes  # noqa: PLC0415
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: PLC0415
 
     counter = invocation_counter.to_bytes(4, "big")
-    iv = SYSTEM_TITLE + counter
+    iv = (system_title or bytes(8)) + counter
     sc = bytes([security_control])
     if security_control & 0x30 == 0x20:
         cipher = Cipher(algorithms.AES(encryption_key), modes.CTR(iv + b"\0\0\0\2"))
@@ -208,5 +210,23 @@ def ciphered(
         bytes([length]) if length < 0x80 else bytes([0x82]) + length.to_bytes(2, "big")
     )
     return (
-        b"\xdb" + bytes([len(SYSTEM_TITLE)]) + SYSTEM_TITLE + encoded_length + content
+        b"\xdb" + bytes([len(system_title)]) + system_title + encoded_length + content
     )
+
+
+def p1_protected_readout(
+    ident: str, lines: list[str], *, with_crc: bool = True
+) -> bytes:
+    """Build an encrypted P1 readout, as Stoen meters send it.
+
+    The identification line, an empty line, the general-glo-ciphering APDU of the
+    data lines without its tag octet and with a system title of no octets, then
+    the end line with CRC-16/X-25 over the readout from "/" to "!", low byte first.
+    """
+    plaintext = "".join(f"{line}\r\n" for line in lines).encode("ascii")
+    apdu = ciphered(plaintext, system_title=b"")
+    body = f"/{ident}\r\n\r\n".encode("ascii") + apdu[1:] + b"!"
+    if not with_crc:
+        return body + b"\r\n"
+    crc = crc16_x25(body)
+    return body + f"{crc & 0xFF:02X}{crc >> 8:02X}\r\n".encode("ascii")
