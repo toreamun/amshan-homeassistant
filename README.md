@@ -61,7 +61,7 @@ Which sensors you get, and how often they update, depend on the meter and the co
 | Meter ID, manufacturer, type and list version | | Diagnostic, disabled by default |
 | Frequency, active tariff, power failures, voltage sags and swells | | From P1 meters that send them. Diagnostic, disabled by default |
 
-How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase, reactive energy per tariff and quadrant, and apparent power are disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
+How often depends on the meter: the integration gets the data when the meter sends it, and does not ask for it. Reactive power per phase and per quadrant, reactive energy per tariff and quadrant, apparent power and the sum of import and export (|A|) are disabled by default. "(Q1+Q4)" and the like in the sensor names are the meter's own labels; you can ignore them.
 
 The sensors become unavailable when no data has come for a while (six times the usual interval, at least 30 seconds), and available again with the next message. When a choice is needed, such as the decimals of some Kamstrup meters, the integration asks under Settings → System → Repairs.
 
@@ -109,12 +109,12 @@ With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not us
 
 ## Energy dashboard
 
-**Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish meters, Danish Kamstrup meters and P1 meters do, the integration disables the live sensors, and the hourly one is just as good.
+**Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish meters, Danish Kamstrup meters and P1 meters that send the total do, the integration disables the live sensors, and the hourly one is just as good.
 
-**Meters that send the energy of each tariff and no total**, as Dutch, Belgian and Swiss P1 meters do, get a sensor for each tariff instead, and no live sensors. Add each of them, such as "Cumulative active import energy (A+) tariff 1" and "… tariff 2", as "Grid consumption", and the export tariffs as "Return to grid": together they are the counter of the meter.
+**Meters that send the energy of each tariff and no total**, as Dutch, Belgian and Swiss P1 meters do, get a sensor for each tariff instead, and the live sensors are disabled. Add each tariff, such as "Cumulative active import energy (A+) tariff 1" and "… tariff 2", as "Grid consumption", and the export tariffs as "Return to grid": together they are the counter of the meter. If you set up the meter with an older version, the live sensors are still enabled and show nothing: disable them, and remove them from the energy dashboard.
 
 1. Go to Settings → Energy. Home Assistant lists the energy sensors of the meter that are not in the dashboard yet.
-2. On "Cumulative active import energy (live, estimated)", choose "Grid consumption" and select "Add". Without live sensors, add "Cumulative hourly active import energy" instead.
+2. On "Cumulative active import energy (live, estimated)", choose "Grid consumption" and select "Add". Without live sensors, add "Cumulative hourly active import energy" instead, or the tariff sensors above for a meter that sends no total.
 3. If you produce power, add the export sensor of the same kind as "Return to grid".
 4. Select "Dismiss" on the others. **Never add both the live and the hourly sensor for the same direction**, or your use is counted twice.
 

@@ -107,7 +107,8 @@ def test_energy_of_the_phases_is_described_as_the_total() -> None:
         assert not description.is_hour_sensor
 
 
-# Sent only in P1 telegrams, which give the unit and its decimals
+# Registers and counts sent only in P1 telegrams, which give the decimals: the
+# resolution chosen for the Kamstrup list does not apply
 P1_REGISTERS = {
     *ACTIVE_IMPORT_TARIFFS,
     *ACTIVE_EXPORT_TARIFFS,
@@ -131,6 +132,7 @@ def test_every_register_follows_the_resolution_of_the_registers() -> None:
     } - P1_REGISTERS
 
     assert registers == ENERGY_REGISTERS
+    assert P1_REGISTERS.isdisjoint(ENERGY_REGISTERS)
     assert registers >= ENERGY_OF_PHASES
 
 

@@ -573,8 +573,9 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             use_configured_scaling=True,
             entity_registry_enabled_default=False,
         ),
-        # The fields below are sent in P1 telegrams of other countries. Meters
-        # that send the energy of each tariff and no total get the tariffs enabled
+        # The fields below are sent in P1 telegrams of countries outside the Nordics.
+        # Meters that send the energy of each tariff and no total get the tariffs
+        # enabled
         *(
             AmsHanSensorEntityDescription(
                 key=key,
@@ -586,6 +587,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 decimals=3,
                 suggested_display_precision=2,
                 use_configured_scaling=True,
+                numbers_only=True,
                 enabled_without=(total,),
             )
             for total, keys in (
@@ -612,6 +614,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 decimals=3,
                 suggested_display_precision=2,
                 use_configured_scaling=True,
+                numbers_only=True,
             )
             for key in (
                 *REACTIVE_IMPORT_TARIFFS,
@@ -629,6 +632,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 state_class=SensorStateClass.MEASUREMENT,
                 decimals=0,
                 use_configured_scaling=True,
+                numbers_only=True,
             )
             for key in (
                 obis_map.FIELD_REACTIVE_POWER_Q1,
@@ -648,6 +652,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             decimals=3,
             suggested_display_precision=2,
             use_configured_scaling=True,
+            numbers_only=True,
         ),
         *(
             AmsHanSensorEntityDescription(
@@ -659,6 +664,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
                 state_class=SensorStateClass.MEASUREMENT,
                 decimals=0,
                 use_configured_scaling=True,
+                numbers_only=True,
             )
             for key in (
                 obis_map.FIELD_APPARENT_POWER_IMPORT,
@@ -674,6 +680,7 @@ SENSOR_TYPES: dict[str, AmsHanSensorEntityDescription] = {
             state_class=SensorStateClass.MEASUREMENT,
             decimals=0,
             use_configured_scaling=True,
+            numbers_only=True,
         ),
         AmsHanSensorEntityDescription(
             key=obis_map.FIELD_FREQUENCY,
@@ -726,7 +733,8 @@ class AmsHanLiveEnergyDescription(AmsHanSensorEntityDescription):
     """The hourly register that corrects the integrated power."""
 
 
-# Long lists that all have the register before the live sensors are made disabled
+# Long lists that all have the register or the tariffs before the live sensors are
+# made disabled
 LISTS_WITH_REGISTER = 3
 
 LIVE_ENERGY_TYPES: dict[str, AmsHanLiveEnergyDescription] = {
@@ -1792,14 +1800,14 @@ class MeterSensors:
         return new_measures & SENSOR_TYPES.keys()
 
     def _ensure_live_entities_are_created(self, measure_data: MeasureData) -> None:
-        """Make the live sensors, enabled unless the register is in each list.
+        """Make the live sensors, enabled unless each list has the register or tariffs.
 
         A list with the register may be the hourly list of a meter that sends other
         lists without it, which is the meter the live sensors are for. New sensors
-        are made from the next list without the register, or disabled after a few
-        lists that all had it, as from P1 and Swedish meters. Enabled or not is kept
-        by Home Assistant from when an entity is first made, so one list must not
-        decide it. Sensors Home Assistant already has are made at once.
+        are made from the next list without the register or the tariffs, or disabled
+        after a few lists that all had them, as from P1 and Swedish meters. Enabled
+        or not is kept by Home Assistant from when an entity is first made, so one
+        list must not decide it. Sensors Home Assistant already has are made at once.
         """
         if self._meter_info is None:
             return
