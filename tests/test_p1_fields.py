@@ -9,6 +9,7 @@ from han import dlde
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.amshan.sensor import LISTS_WITH_REGISTER
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -100,8 +101,9 @@ async def test_energy_of_each_tariff_is_disabled_beside_a_total(
 
 
 @pytest.mark.parametrize(
-    ("lines", "keys"),
+    ("lines", "keys", "category"),
     [
+        # Frequency, tariff and counts are diagnostics
         pytest.param(
             DUTCH,
             [
@@ -111,25 +113,13 @@ async def test_energy_of_each_tariff_is_disabled_beside_a_total(
                 "voltage_sags_l1",
                 "voltage_swells_l1",
             ],
-            id="dutch",
+            EntityCategory.DIAGNOSTIC,
+            id="dutch-diagnostics",
         ),
-        pytest.param(LITHUANIAN, ["frequency"], id="lithuanian"),
-    ],
-)
-async def test_diagnostic_fields_are_disabled(
-    hass: HomeAssistant, tcp_entry: MockConfigEntry, lines: list[str], keys: list[str]
-) -> None:
-    """Frequency, tariff and counts are diagnostics, disabled by default."""
-    entities = await _async_entities(hass, tcp_entry, lines)
-
-    for key in keys:
-        assert entities[key].entity_category is EntityCategory.DIAGNOSTIC
-        assert entities[key].disabled_by is er.RegistryEntryDisabler.INTEGRATION
-
-
-@pytest.mark.parametrize(
-    ("lines", "keys"),
-    [
+        pytest.param(
+            LITHUANIAN, ["frequency"], EntityCategory.DIAGNOSTIC, id="frequency"
+        ),
+        # Reactive energy of each tariff, quadrants and apparent power are values
         pytest.param(
             LITHUANIAN,
             [
@@ -138,7 +128,8 @@ async def test_diagnostic_fields_are_disabled(
                 "apparent_power_import",
                 "apparent_power_export",
             ],
-            id="lithuanian",
+            None,
+            id="lithuanian-values",
         ),
         pytest.param(
             HUNGARIAN,
@@ -147,18 +138,23 @@ async def test_diagnostic_fields_are_disabled(
                 "reactive_power_q1_total",
                 "active_power_absolute_total",
             ],
-            id="hungarian",
+            None,
+            id="hungarian-values",
         ),
     ],
 )
-async def test_other_new_fields_are_disabled(
-    hass: HomeAssistant, tcp_entry: MockConfigEntry, lines: list[str], keys: list[str]
+async def test_fields_few_need_are_disabled(
+    hass: HomeAssistant,
+    tcp_entry: MockConfigEntry,
+    lines: list[str],
+    keys: list[str],
+    category: EntityCategory | None,
 ) -> None:
-    """Reactive energy of each tariff, quadrants and apparent power can be enabled."""
+    """These sensors are disabled by default, and can be enabled."""
     entities = await _async_entities(hass, tcp_entry, lines)
 
     for key in keys:
-        assert entities[key].entity_category is None
+        assert entities[key].entity_category is category
         assert entities[key].disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
 
@@ -182,14 +178,11 @@ async def test_live_energy_is_disabled_when_the_meter_sends_each_tariff(
 
     Without the total, the live sensors would wait for it, and show nothing.
     """
-    for _ in range(3):
+    for _ in range(LISTS_WITH_REGISTER):
         entities = await _async_entities(hass, tcp_entry, DUTCH)
 
-    assert {
-        key: entities[key].disabled_by
+    assert all(
+        entities[key].disabled_by is er.RegistryEntryDisabler.INTEGRATION
         for key in ("active_energy_import_estimated", "active_energy_export_estimated")
-    } == dict.fromkeys(
-        ("active_energy_import_estimated", "active_energy_export_estimated"),
-        er.RegistryEntryDisabler.INTEGRATION,
     )
     assert entities["active_power_import_total_tariff_1"].disabled_by is None

@@ -169,6 +169,12 @@ def p1_envelope(*telegrams: bytes) -> bytes:
 ENCRYPTION_KEY = bytes.fromhex("000102030405060708090a0b0c0d0e0f")
 AUTHENTICATION_KEY = bytes.fromhex("d0d1d2d3d4d5d6d7d8d9dadbdcdddedf")
 SYSTEM_TITLE = b"KAM\x00\x00\x00\x00\x01"
+# The keys as entered in the setup and stored, written out, as they must not change
+KEYS_INPUT = {
+    "encryption_key": ENCRYPTION_KEY.hex(),
+    "authentication_key": AUTHENTICATION_KEY.hex(),
+}
+WRONG_KEY = "ff" * 16
 
 
 def ciphered(

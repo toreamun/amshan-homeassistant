@@ -167,13 +167,15 @@ async def async_setup_tcp_entry(
     hass: HomeAssistant,
     options: dict[str, Any] | None = None,
     entry_id: str = "01JAMSHANTESTENTRY00000000",
+    security_keys: dict[str, str] | None = None,
 ) -> MockConfigEntry:
-    """Set up a TCP config entry. The connection must be mocked."""
+    """Set up a TCP config entry, with keys if given. The connection must be mocked."""
+    keys = {} if security_keys is None else {"security_keys": security_keys}
     # Fixed id, since it is part of unique ids for meters without meter id
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=3,
-        data=tcp_data(),
+        data={**tcp_data(), **keys},
         options=options or {},
         entry_id=entry_id,
     )
