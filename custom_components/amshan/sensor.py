@@ -1775,7 +1775,7 @@ class MeterSensors:
         self, measure_data: MeasureData, *, is_p1: bool
     ) -> None:
         """Add the sensors of the new measures, the hourly sensors and the live ones."""
-        if new_measures := self._new_measures(measure_data):
+        if new_measures := self._new_measures(measure_data, is_p1=is_p1):
             if self._meter_info is None:
                 self._meter_info = self._meter_info_of(measure_data, is_p1=is_p1)
                 # Before the sensors are made, which name the device from the entry
@@ -1794,13 +1794,15 @@ class MeterSensors:
 
         self._ensure_live_entities_are_created(measure_data)
 
-    def _new_measures(self, measure_data: MeasureData) -> set[str]:
+    def _new_measures(self, measure_data: MeasureData, *, is_p1: bool) -> set[str]:
         """Return the measures of a long list that have a sensor not yet made.
 
         The hourly sensors are made with the first long list, so that they are there
-        before the hourly list comes.
+        before the hourly list comes. A P1 telegram has every register the meter
+        sends, and no hourly list comes, so only those are made.
         """
-        new_measures = (measure_data.keys() | _HOUR_SENSORS) - self._known_measures
+        hourly = frozenset() if is_p1 else _HOUR_SENSORS
+        new_measures = (measure_data.keys() | hourly) - self._known_measures
         for measure in new_measures - SENSOR_TYPES.keys() - self._ignored_measures:
             _LOGGER.debug("Ignore unhandled measure_id %s", measure)
             self._ignored_measures.add(measure)
