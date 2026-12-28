@@ -111,6 +111,8 @@ With `socket://`, `tcp://` and "Network (TCP)", the "Advanced" fields are not us
 
 **Use the live energy sensor when it is enabled, else the hourly one.** The live sensors are for meters that send the counter only once an hour, as Norwegian meters do. For meters that send it with every message, as Swedish meters, Danish Kamstrup meters and P1 meters do, the integration disables the live sensors, and the hourly one is just as good.
 
+**Meters that send the energy of each tariff and no total**, as Dutch, Belgian and Swiss P1 meters do, get a sensor for each tariff instead, and no live sensors. Add each of them, such as "Cumulative active import energy (A+) tariff 1" and "… tariff 2", as "Grid consumption", and the export tariffs as "Return to grid": together they are the counter of the meter.
+
 1. Go to Settings → Energy. Home Assistant lists the energy sensors of the meter that are not in the dashboard yet.
 2. On "Cumulative active import energy (live, estimated)", choose "Grid consumption" and select "Add". Without live sensors, add "Cumulative hourly active import energy" instead.
 3. If you produce power, add the export sensor of the same kind as "Return to grid".
