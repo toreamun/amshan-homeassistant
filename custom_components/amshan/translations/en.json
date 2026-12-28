@@ -343,6 +343,120 @@
             "name": "Time of last reading"
           }
         }
+      },
+      "active_power_import_total_tariff_1": {
+        "name": "Cumulative active import energy (A+) tariff 1"
+      },
+      "active_power_import_total_tariff_2": {
+        "name": "Cumulative active import energy (A+) tariff 2"
+      },
+      "active_power_import_total_tariff_3": {
+        "name": "Cumulative active import energy (A+) tariff 3"
+      },
+      "active_power_import_total_tariff_4": {
+        "name": "Cumulative active import energy (A+) tariff 4"
+      },
+      "active_power_export_total_tariff_1": {
+        "name": "Cumulative active export energy (A-) tariff 1"
+      },
+      "active_power_export_total_tariff_2": {
+        "name": "Cumulative active export energy (A-) tariff 2"
+      },
+      "active_power_export_total_tariff_3": {
+        "name": "Cumulative active export energy (A-) tariff 3"
+      },
+      "active_power_export_total_tariff_4": {
+        "name": "Cumulative active export energy (A-) tariff 4"
+      },
+      "reactive_power_import_total_tariff_1": {
+        "name": "Cumulative reactive import energy (R+) tariff 1"
+      },
+      "reactive_power_import_total_tariff_2": {
+        "name": "Cumulative reactive import energy (R+) tariff 2"
+      },
+      "reactive_power_import_total_tariff_3": {
+        "name": "Cumulative reactive import energy (R+) tariff 3"
+      },
+      "reactive_power_import_total_tariff_4": {
+        "name": "Cumulative reactive import energy (R+) tariff 4"
+      },
+      "reactive_power_export_total_tariff_1": {
+        "name": "Cumulative reactive export energy (R-) tariff 1"
+      },
+      "reactive_power_export_total_tariff_2": {
+        "name": "Cumulative reactive export energy (R-) tariff 2"
+      },
+      "reactive_power_export_total_tariff_3": {
+        "name": "Cumulative reactive export energy (R-) tariff 3"
+      },
+      "reactive_power_export_total_tariff_4": {
+        "name": "Cumulative reactive export energy (R-) tariff 4"
+      },
+      "reactive_power_q1_total": {
+        "name": "Cumulative reactive energy Q1"
+      },
+      "reactive_power_q2_total": {
+        "name": "Cumulative reactive energy Q2"
+      },
+      "reactive_power_q3_total": {
+        "name": "Cumulative reactive energy Q3"
+      },
+      "reactive_power_q4_total": {
+        "name": "Cumulative reactive energy Q4"
+      },
+      "reactive_power_q1": {
+        "name": "Reactive power Q1"
+      },
+      "reactive_power_q2": {
+        "name": "Reactive power Q2"
+      },
+      "reactive_power_q3": {
+        "name": "Reactive power Q3"
+      },
+      "reactive_power_q4": {
+        "name": "Reactive power Q4"
+      },
+      "active_power_absolute_total": {
+        "name": "Cumulative active energy, import plus export (|A|)"
+      },
+      "apparent_power_import": {
+        "name": "Apparent power import"
+      },
+      "apparent_power_export": {
+        "name": "Apparent power export"
+      },
+      "active_power_import_current_average": {
+        "name": "Active power import, average of the current period"
+      },
+      "frequency": {
+        "name": "Frequency"
+      },
+      "active_tariff": {
+        "name": "Active tariff"
+      },
+      "power_failures": {
+        "name": "Power failures"
+      },
+      "long_power_failures": {
+        "name": "Long power failures"
+      },
+      "voltage_sags_l1": {
+        "name": "Voltage sags phase L1"
+      },
+      "voltage_sags_l2": {
+        "name": "Voltage sags phase L2"
+      },
+      "voltage_sags_l3": {
+        "name": "Voltage sags phase L3"
+      },
+      "voltage_swells_l1": {
+        "name": "Voltage swells phase L1"
+      },
+      "voltage_swells_l2": {
+        "name": "Voltage swells phase L2"
+      },
+      "voltage_swells_l3": {
+        "name": "Voltage swells phase L3"
       }
     }
   },
