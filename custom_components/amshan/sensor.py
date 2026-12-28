@@ -721,6 +721,19 @@ class AmsHanLiveEnergyDescription(AmsHanSensorEntityDescription):
     register_key: str = ""
     """The hourly register that corrects the integrated power."""
 
+    tariff_keys: tuple[str, ...] = ()
+    """The registers of each tariff, which some P1 meters send in place of it."""
+
+    def has_register(self, measure_data: MeasureData) -> bool:
+        """Return whether the list has the register, or that of a tariff.
+
+        A meter that sends the tariffs has its own counter in them, and the live
+        sensor, which waits for the register, would show nothing.
+        """
+        return self.register_key in measure_data or any(
+            key in measure_data for key in self.tariff_keys
+        )
+
 
 # Long lists that all have the register before the live sensors are made disabled
 LISTS_WITH_REGISTER = 3
@@ -733,12 +746,14 @@ LIVE_ENERGY_TYPES: dict[str, AmsHanLiveEnergyDescription] = {
             translation_key="active_energy_import_estimated",
             power_key=obis_map.FIELD_ACTIVE_POWER_IMPORT,
             register_key=obis_map.FIELD_ACTIVE_POWER_IMPORT_TOTAL,
+            tariff_keys=ACTIVE_IMPORT_TARIFFS,
         ),
         AmsHanLiveEnergyDescription(
             key="active_energy_export_estimated",
             translation_key="active_energy_export_estimated",
             power_key=obis_map.FIELD_ACTIVE_POWER_EXPORT,
             register_key=obis_map.FIELD_ACTIVE_POWER_EXPORT_TOTAL,
+            tariff_keys=ACTIVE_EXPORT_TARIFFS,
         ),
     ]
 }
@@ -1227,7 +1242,8 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
     ) -> None:
         """Initialize AmsHanLiveEnergyEntity class.
 
-        Enabled by default only when the list it is made from has no register.
+        Enabled by default only when the list it is made from has no register, nor
+        that of a tariff.
         With the register in each list, the register sensor is already in the hour
         it was used.
         """
@@ -1235,7 +1251,7 @@ class AmsHanLiveEnergyEntity(AmsHanEntity, restore_state.RestoreEntity):
             entity_description, measure_data, scale_factor, meter_info, config_entry
         )
         self._attr_entity_registry_enabled_default = (
-            entity_description.register_key not in measure_data
+            not entity_description.has_register(measure_data)
         )
         # How often the value is written while the power comes. The statistics only
         # need the writes before each five minutes and at each register.
@@ -1810,7 +1826,7 @@ class MeterSensors:
             known = entity.unique_id is not None and registry.async_get_entity_id(
                 SENSOR_DOMAIN, DOMAIN, entity.unique_id
             )
-            if not known and description.register_key in measure_data:
+            if not known and description.has_register(measure_data):
                 lists = self._lists_with_register.get(description.key, 0) + 1
                 self._lists_with_register[description.key] = lists
                 if lists < LISTS_WITH_REGISTER:

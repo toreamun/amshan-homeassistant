@@ -173,3 +173,23 @@ async def test_current_average_demand_is_enabled(
     state = hass.states.get(entity.entity_id)
     assert state is not None
     assert (state.state, state.attributes["unit_of_measurement"]) == ("2351", "W")
+
+
+async def test_live_energy_is_disabled_when_the_meter_sends_each_tariff(
+    hass: HomeAssistant, tcp_entry: MockConfigEntry
+) -> None:
+    """The energy of the tariffs is the counter of the meter, so no estimate is used.
+
+    Without the total, the live sensors would wait for it, and show nothing.
+    """
+    for _ in range(3):
+        entities = await _async_entities(hass, tcp_entry, DUTCH)
+
+    assert {
+        key: entities[key].disabled_by
+        for key in ("active_energy_import_estimated", "active_energy_export_estimated")
+    } == dict.fromkeys(
+        ("active_energy_import_estimated", "active_energy_export_estimated"),
+        er.RegistryEntryDisabler.INTEGRATION,
+    )
+    assert entities["active_power_import_total_tariff_1"].disabled_by is None
