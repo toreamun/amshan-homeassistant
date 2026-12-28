@@ -11,7 +11,7 @@ import asyncio
 from enum import StrEnum
 import errno
 import logging
-from typing import TYPE_CHECKING, Any, override
+from typing import TYPE_CHECKING, Any
 
 from han import meter_connection
 import serialx
@@ -332,42 +332,6 @@ def _setup_error(
     )
 
 
-class _ConnectionManager(meter_connection.ConnectionManager):
-    """A connection manager that begins with the connection the setup opened.
-
-    close() hands a first connection that is not read to the library as its
-    own, which is not in the API of amshan 2.5.0: the tests that the connection
-    not yet read is closed, and waited for, tell if another version does not.
-    """
-
-    def __init__(
-        self,
-        first: meter_connection.MeterTransportProtocol,
-        connect: meter_connection.AsyncConnectionFactory,
-    ) -> None:
-        self._unused_first: meter_connection.MeterTransportProtocol | None = first
-        self._connect = connect
-        super().__init__(self._first_or_new)
-
-    async def _first_or_new(self) -> meter_connection.MeterTransportProtocol:
-        if (first := self._unused_first) is not None:
-            self._unused_first = None
-            return first
-        return await self._connect()
-
-    @override
-    def close(self) -> None:
-        """Close as the library does, also the first connection if it is not read.
-
-        The library then closes it as its own, so that wait_closed() waits until
-        the port is let go.
-        """
-        if (first := self._unused_first) is not None:
-            self._unused_first = None
-            self._connection = first
-        super().close()
-
-
 async def async_setup_meter_connection(
     config: Mapping[str, Any],
     measure_queue: asyncio.Queue[han_type.MeterMessageBase],
@@ -422,7 +386,7 @@ async def async_setup_meter_connection(
     _last_logged.pop(connection_name(config), None)
 
     # Not among the errors of the connection: an error here is not of the port
-    return _ConnectionManager(take(opened), connect)
+    return meter_connection.ConnectionManager(connect, connection=take(opened))
 
 
 @callback
