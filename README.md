@@ -13,11 +13,11 @@ A reader in the customer port of your smart meter passes the data of the meter o
 
 > **Recently added**, on top of the meters listed under What you need below. These are tested, but we have no reports yet from users with their own meters:
 >
-> - 🇳🇱 🇧🇪 🇨🇭 **P1 meters that send the energy of each tariff** and no total, as in the Netherlands, Belgium and Switzerland: a sensor for each tariff (see Energy dashboard), and the average power of the current period from Belgian and Swiss meters. 2026.12.10.
-> - 🇳🇱 **Older Dutch P1 meters (DSMR 4.0)** that send no voltage now get sensors. 2026.12.10.
-> - 🇵🇱 **Encrypted P1 telegrams from Stoen meters in Poland**, with the keys from the grid company. 2026.12.10.
-> - 🇩🇰 **Danish Kamstrup meters** that send the list DLMS push 1, with power factor and energy per phase, and setup, options and sensor names in Danish. 2026.12.8.
-> - 🇩🇰 **Encrypted DLMS** (general-glo-ciphering with AES-GCM-128), as Danish Kamstrup meters send it, with the keys from the grid company. 2026.12.8.
+> - **P1 meters that send the energy of each tariff** and no total, as in the Netherlands, Belgium and Switzerland: a sensor for each tariff (see Energy dashboard), and the average power of the current period from Belgian and Swiss meters. 2026.12.10.
+> - **Older Dutch P1 meters (DSMR 4.0)** that send no voltage now get sensors. 2026.12.10.
+> - **Encrypted P1 telegrams from Stoen meters in Poland**, with the keys from the grid company. 2026.12.10.
+> - **Danish Kamstrup meters** that send the list DLMS push 1, with power factor and energy per phase, and setup, options and sensor names in Danish. 2026.12.8.
+> - **Encrypted DLMS** (general-glo-ciphering with AES-GCM-128), as Danish Kamstrup meters send it, with the keys from the grid company. 2026.12.8.
 >
 > **Tell us how it works for you**, also when it works, and also if your meter is from a country not named here: [open an issue](https://github.com/toreamun/amshan-homeassistant/issues/new) with the meter model, the grid company, the reader and how it is connected, and whether the data is encrypted. Never post your keys or the meter ID, and check logs before you share them.
 
@@ -33,7 +33,7 @@ With the integration you can:
 
 1. **A smart meter with the port open.** These work:
    - **HAN port:** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard, Swedish meters from the same makers, Kamstrup meters with the Norwegian list in other countries, and Danish Kamstrup meters that send the list DLMS push 1.
-   - **P1 port, in any country:** meters that send P1 telegrams (DSMR and the like). Tested with telegrams from 🇳🇱 the Netherlands, 🇧🇪 Belgium, 🇱🇺 Luxembourg, 🇸🇪 Sweden, 🇩🇰 Denmark, 🇫🇮 Finland and 🇨🇭 Switzerland, and encrypted ones from Stoen meters in 🇵🇱 Poland.
+   - **P1 port, in any country:** meters that send P1 telegrams (DSMR and the like). Tested with telegrams from the Netherlands, Belgium, Luxembourg, Sweden, Denmark, Finland and Switzerland, and encrypted ones from Stoen meters in Poland.
    - **Languages:** setup, options and sensor names are in English, Norwegian (Bokmål and Nynorsk), Swedish and Danish.
 
    The meters tested are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
