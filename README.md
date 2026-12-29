@@ -40,7 +40,7 @@ With the integration you can:
 2. **A reader in the port** that passes on the raw data of the meter, unchanged. **The simplest is a cable on USB** to the machine with Home Assistant. No setup on the reader, and nothing that can stop working with new firmware:
 
    - **HAN port (Norwegian meters):** an [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), with a network cable whose other end is cut off: pins 1 and 2 to the adapter. The HAN port is M-Bus, so the adapter is needed.
-   - **P1 port, also the Swedish HAN port:** a P1 cable on USB, with an RJ12 plug, the inverted signal and the Data Request line. P1 is a plain serial line at 115200 baud, not M-Bus. This should work, but we have not tested a particular cable.
+   - **P1 port, also the Swedish HAN port:** a P1 cable on USB, such as those listed in the [DSMR documentation of Home Assistant](https://www.home-assistant.io/integrations/dsmr/). Landis+Gyr E360 needs a cable made for it. P1 is a plain serial line at 115200 baud, not M-Bus. This should work, but we have not tested a particular cable.
 
    Other readers, if you want it wireless, or Home Assistant runs far from the meter:
 
