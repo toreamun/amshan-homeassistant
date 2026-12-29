@@ -42,7 +42,7 @@ Med integrasjonen kan du:
 2. **En leser i porten** som sender rådataene fra måleren videre, uendret. **Det enkleste er en kabel på USB** til maskinen med Home Assistant. Ingenting å sette opp på leseren, og ingenting som kan slutte å virke med ny fastvare:
 
    - **HAN-porten (norske målere):** en [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), med en nettverkskabel der den andre enden er klippet av: pinne 1 og 2 til adapteren. HAN-porten er M-Bus, så adapteren trengs.
-   - **P1-porten, også den svenske HAN-porten:** en P1-kabel på USB, med RJ12-plugg, invertert signal og Data Request-linja. P1 er en vanlig seriell linje på 115200 baud, ikke M-Bus. Dette skal virke, men vi har ikke testet en bestemt kabel.
+   - **P1-porten, også den svenske HAN-porten:** en P1-kabel på USB, for eksempel de som står i [DSMR-dokumentasjonen til Home Assistant](https://www.home-assistant.io/integrations/dsmr/) (engelsk). Landis+Gyr E360 trenger en kabel laget for den. P1 er en vanlig seriell linje på 115200 baud, ikke M-Bus. Dette skal virke, men vi har ikke testet en bestemt kabel.
 
    Andre lesere, hvis du vil ha det trådløst, eller Home Assistant står langt fra måleren:
 
