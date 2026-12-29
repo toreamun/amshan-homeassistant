@@ -13,6 +13,16 @@
 
 En leser i kundeporten på strømmåleren sender dataene fra måleren videre til Home Assistant: [HAN-porten](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) på norske målere, og HAN- eller P1-porten i andre land. Home Assistant får effekt, strøm, spenning og energi med noen sekunders mellomrom, også fra målere som krypterer dataene. Alt skjer lokalt hos deg, uten skytjeneste. Integrasjonen kom i 2020. Den bygger på biblioteket [amshan](https://github.com/toreamun/amshan) fra 2019, året nettselskapene i Norge måtte la kundene lese av måleren lokalt.
 
+> **Nylig lagt til**, i tillegg til målerne under Dette trenger du nedenfor. Dette er testet, men vi har ennå ingen rapporter fra brukere med egne målere:
+>
+> - 🇳🇱 🇧🇪 🇨🇭 **P1-målere som sender energien per tariff** og ingen total, slik som i Nederland, Belgia og Sveits: en sensor for hver tariff (se Energipanelet), og snitteffekten i inneværende periode fra belgiske og sveitsiske målere. 2026.12.10.
+> - 🇳🇱 **Eldre nederlandske P1-målere (DSMR 4.0)** som ikke sender spenning, får nå sensorer. 2026.12.10.
+> - 🇵🇱 **Krypterte P1-telegrammer fra Stoen-målere i Polen**, med nøklene fra nettselskapet. 2026.12.10.
+> - 🇩🇰 **Danske Kamstrup-målere** som sender lista DLMS push 1, med effektfaktor og energi per fase, og oppsett, alternativer og sensornavn på dansk. 2026.12.8.
+> - 🇩🇰 **Kryptert DLMS** (general-glo-ciphering med AES-GCM-128), slik danske Kamstrup-målere sender det, med nøklene fra nettselskapet. 2026.12.8.
+>
+> **Fortell oss hvordan det virker for deg**, også når det virker, og også om måleren din er fra et land som ikke er nevnt her: [opprett en issue](https://github.com/toreamun/amshan-homeassistant/issues/new) med målermodell, nettselskap, leser og hvordan den er koblet til, og om dataene er krypterte. Legg aldri ut nøklene eller måler-ID-en, og sjekk logger før du deler dem.
+
 Med integrasjonen kan du:
 
 - følge forbruket time for time, med kostnad, i energipanelet;
@@ -21,18 +31,25 @@ Med integrasjonen kan du:
 
 ![En historikkgraf i Home Assistant med effekten i et hjem gjennom et døgn.](docs/images/power-nb.png)
 
-> 🇩🇰 **Nytt: danske Kamstrup-målere og krypterte data.** Integrasjonen leser nå Kamstrup-målere som sender den danske lista (DLMS push 1), med effektfaktor og energi per fase, og målere som krypterer dataene som DLMS general-glo-ciphering, med nøklene fra nettselskapet. Oppsett, alternativer og sensornavn finnes også på dansk. Dette er testet med data fra slike målere, men vi har ennå ingen rapporter fra brukere med egne målere. **Fortell oss hvordan det virker for deg**, også når det virker: [opprett en issue](https://github.com/toreamun/amshan-homeassistant/issues/new) med målermodell, nettselskap, leser og hvordan den er koblet til, og om dataene er krypterte. Legg aldri ut nøklene eller måler-ID-en, og sjekk logger før du deler dem. Rettelser til den danske oversettelsen er også velkomne.
-
 ## Dette trenger du
 
-1. **En strømmåler med åpen port.** Norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, virker, og det gjør også danske Kamstrup-målere som sender lista DLMS push 1. Målere som er testet i Sverige, Danmark, Finland og Sveits, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble utstyr til måleren for å lese den av lokalt ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev av 29. september 2016, side 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
-2. **En leser i porten** som sender rådataene fra måleren videre, uendret:
+1. **En strømmåler med åpen port.** Disse virker:
+   - **HAN-porten:** norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, svenske målere fra de samme produsentene, Kamstrup-målere med den norske lista i andre land, og danske Kamstrup-målere som sender lista DLMS push 1.
+   - **P1-porten, i alle land:** målere som sender P1-telegrammer (DSMR og lignende). Testet med telegrammer fra 🇳🇱 Nederland, 🇧🇪 Belgia, 🇱🇺 Luxembourg, 🇸🇪 Sverige, 🇩🇰 Danmark, 🇫🇮 Finland og 🇨🇭 Sveits, og krypterte fra Stoen-målere i 🇵🇱 Polen.
+   - **Språk:** oppsett, alternativer og sensornavn finnes på engelsk, norsk (bokmål og nynorsk), svensk og dansk.
+
+   Målerne som er testet, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble utstyr til måleren for å lese den av lokalt ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev av 29. september 2016, side 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
+2. **En leser i porten** som sender rådataene fra måleren videre, uendret. **Det enkleste er en kabel på USB** til maskinen med Home Assistant. Ingenting å sette opp på leseren, og ingenting som kan slutte å virke med ny fastvare:
+
+   - **HAN-porten (norske målere):** en [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), med en nettverkskabel der den andre enden er klippet av: pinne 1 og 2 til adapteren. HAN-porten er M-Bus, så adapteren trengs.
+   - **P1-porten, også den svenske HAN-porten:** en P1-kabel på USB, med RJ12-plugg, invertert signal og Data Request-linja. P1 er en vanlig seriell linje på 115200 baud, ikke M-Bus. Dette skal virke, men vi har ikke testet en bestemt kabel.
+
+   Andre lesere, hvis du vil ha det trådløst, eller Home Assistant står langt fra måleren:
 
    | Leser | Tilkobling | Innsats |
    |---|---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN og P1) | MQTT | Lav: ferdig leser, men sett den først opp for din egen MQTT-server: nullstill den, koble til dens eget Wi-Fi og fyll ut et skjema (stegene står i wikien). Tibber-appen får da ikke lenger dataene |
    | P1-lesere fra [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) | MQTT | Lav: ferdig leser, også som byggesett |
-   | [M-Bus-adapter på USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serieport | Lav: en nettverkskabel med den ene enden klippet av, pinne 1 og 2 til adapteren på maskinen med Home Assistant |
    | M-Bus-adapter på en annen maskin, via [ser2net eller ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Nettverk | Middels: en liten datamaskin med adapteren, eller i stedet en ESP32 med et M-Bus-til-TTL-kort, ved måleren, som du setter opp selv |
 
    Du kan også lage leseren selv: alt som sender råmeldingene fra måleren videre, over serieport, TCP eller MQTT, virker. Lesere som bare sender bearbeidede data, som verdier i JSON, kan ikke brukes.
@@ -58,9 +75,12 @@ Hvilke sensorer du får, og hvor ofte de oppdateres, avhenger av måleren og lan
 | Reaktiv effekt og energi | var, kvarh | Fra målere som sender det. Norske målere: effekt hvert 10. sekund, energi én gang i timen |
 | Effektfaktor, totalt og per fase | | Fra målere som sender det, som danske Kamstrup-målere og noen P1-målere. Per fase deaktivert som standard |
 | Energi import og eksport per fase | kWh | Fra målere som sender det, som danske Kamstrup-målere, i hver melding. Deaktivert som standard |
+| Energi import og eksport per tariff | kWh | Fra P1-målere som sender det, i hver melding. Aktivert som standard bare når måleren ikke sender totalen, som i Nederland, Belgia og Sveits |
+| Snitteffekt import i inneværende periode | W | Fra P1-målere som sender det, som i Belgia og Sveits |
 | Måler-ID, produsent, type og listeversjon | | Diagnostikk, deaktivert som standard |
+| Frekvens, aktiv tariff, strømbrudd, spenningsfall og spenningstopper | | Fra P1-målere som sender dem. Diagnostikk, deaktivert som standard |
 
-Hvor ofte avhenger av måleren: integrasjonen får dataene når måleren sender dem, og spør ikke etter dem. Reaktiv effekt per fase er også deaktivert som standard. «(Q1+Q4)» og lignende i sensornavnene er målerens egne betegnelser. Du trenger ikke bry deg om dem.
+Hvor ofte avhenger av måleren: integrasjonen får dataene når måleren sender dem, og spør ikke etter dem. Reaktiv effekt per fase og per kvadrant, reaktiv energi per tariff og kvadrant, tilsynelatende effekt og summen av import og eksport (|A|) er også deaktivert som standard. «(Q1+Q4)» og lignende i sensornavnene er målerens egne betegnelser. Du trenger ikke bry deg om dem.
 
 Sensorene blir utilgjengelige når det ikke har kommet data på en stund (seks ganger det vanlige intervallet, minst 30 sekunder), og tilgjengelige igjen med neste melding. Når du må velge noe, for eksempel desimalene på noen Kamstrup-målere, spør integrasjonen under Innstillinger → System → Reparasjoner.
 
@@ -108,10 +128,12 @@ Med `socket://`, `tcp://` og «Nettverk (TCP)» brukes ikke feltene under «Avan
 
 ## Energipanelet
 
-**Bruk den løpende energisensoren når den er aktivert, ellers timesavlesningen.** De løpende sensorene er for målere som sender telleren bare én gang i timen, slik norske målere gjør. For målere som sender den i hver melding, slik svenske målere, danske Kamstrup-målere og P1-målere gjør, deaktiverer integrasjonen de løpende sensorene, og timesavlesningen er like god.
+**Bruk den løpende energisensoren når den er aktivert, ellers timesavlesningen.** De løpende sensorene er for målere som sender telleren bare én gang i timen, slik norske målere gjør. For målere som sender den i hver melding, slik svenske målere, danske Kamstrup-målere og P1-målere med totalen gjør, deaktiverer integrasjonen de løpende sensorene, og timesavlesningen er like god.
+
+**Målere som sender energien per tariff og ingen total**, slik nederlandske, belgiske og sveitsiske P1-målere gjør, får i stedet en sensor for hver tariff, og de løpende sensorene er deaktivert. Legg til hver tariff, for eksempel «Akkumulert aktiv importenergi (A+) tariff 1» og «… tariff 2», som «Grid consumption», og eksporttariffene som «Return to grid»: til sammen er de telleren i måleren. Satte du opp måleren med en eldre versjon, er de løpende sensorene fortsatt aktivert og viser ingenting: deaktiver dem, og ta dem ut av energipanelet.
 
 1. Gå til Innstillinger → Energi. Home Assistant lister opp energisensorene til måleren som ikke er i panelet ennå (boksen er på engelsk i Home Assistant 2026.12).
-2. På «Akkumulert aktiv importenergi (løpende, estimert)» velger du «Grid consumption» og så «Add». Uten løpende sensorer legger du til «Akkumulert aktiv importenergi (timesavlesning)» i stedet.
+2. På «Akkumulert aktiv importenergi (løpende, estimert)» velger du «Grid consumption» og så «Add». Uten løpende sensorer legger du til «Akkumulert aktiv importenergi (timesavlesning)» i stedet, eller tariffsensorene over for en måler som ikke sender totalen.
 3. Produserer du strøm selv, legger du til eksportsensoren av samme slag som «Return to grid».
 4. Velg «Dismiss» på de andre. **Legg aldri inn både den løpende sensoren og timesavlesningen for samme retning.** Da telles forbruket to ganger.
 
@@ -206,9 +228,9 @@ En [feilsøkingslogg](https://github.com/toreamun/amshan-homeassistant/wiki/Trou
 ## Kjente begrensninger
 
 - **Bare lesing.** Integrasjonen kan ikke endre noe i måleren.
-- **Ikke alle målere.** DLMS over HAN fra Iskraemeco, Landis+Gyr og Elgama, og noen Kamstrup-lister, for eksempel gamle nederlandske P1-målere (DSMR 2.2), kan ikke leses ennå. Noen OSS-brikker endrer dataene underveis, så de ikke kan leses ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Ikke alle målere.** DLMS over HAN fra Iskraemeco, Landis+Gyr og Elgama, noen Kamstrup-lister og gamle nederlandske P1-målere (DSMR 2.2) kan ikke leses ennå. Noen OSS-brikker endrer dataene underveis, så de ikke kan leses ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
 - **Danske Kamstrup-målere gjennom strømtransformator.** Den danske lista sier ikke målertypen, så strømmen fra slike målere vises ti ganger for høy.
-- **Kryptering.** Krypterte data leses når de sendes som DLMS general-glo-ciphering med AES-GCM-128 (sikkerhetssuite 0 og 1), slik Kamstrup-målere i Danmark sender dem. Annen beskyttelse, for eksempel AES-GCM-256 eller komprimerte meldinger, kan ikke leses ennå: oppsettet sier fra om det.
+- **Kryptering.** Krypterte data leses når de sendes som DLMS general-glo-ciphering med AES-GCM-128 (sikkerhetssuite 0 og 1), slik Kamstrup-målere i Danmark sender dem, og som krypterte P1-telegrammer fra Stoen-målere i Polen. Annen beskyttelse, for eksempel AES-GCM-256 eller komprimerte meldinger, kan ikke leses ennå: oppsettet sier fra om det.
 - **Den løpende energien er et estimat** mellom timesavlesningene. I våre målinger på to norske målere havnet 0,2–1 % av energien i feil time.
 - **Kaifa MA304H3E og MA304T3** sender alltid 0 for spenningen på fase L2 (MA304T3 også for strømmen), siden de er laget for IT-nett (230 V uten nulleder). Sensorene er deaktivert når måleren legges til. Har du dem fra en eldre versjon, får du ett spørsmål under Innstillinger → System → Reparasjoner.
 - **AmsToMqttBridge og amsleser.no** sender ikke målermeldingene videre over MQTT fra fastvare 2.5.0. Eldre fastvare (2.3.0–2.4.11) med «HEX dump» kan virke, men er ikke testet.
