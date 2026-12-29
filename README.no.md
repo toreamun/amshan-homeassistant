@@ -15,11 +15,11 @@ En leser i kundeporten på strømmåleren sender dataene fra måleren videre til
 
 > **Nylig lagt til**, i tillegg til målerne under Dette trenger du nedenfor. Dette er testet, men vi har ennå ingen rapporter fra brukere med egne målere:
 >
-> - 🇳🇱 🇧🇪 🇨🇭 **P1-målere som sender energien per tariff** og ingen total, slik som i Nederland, Belgia og Sveits: en sensor for hver tariff (se Energipanelet), og snitteffekten i inneværende periode fra belgiske og sveitsiske målere. 2026.12.10.
-> - 🇳🇱 **Eldre nederlandske P1-målere (DSMR 4.0)** som ikke sender spenning, får nå sensorer. 2026.12.10.
-> - 🇵🇱 **Krypterte P1-telegrammer fra Stoen-målere i Polen**, med nøklene fra nettselskapet. 2026.12.10.
-> - 🇩🇰 **Danske Kamstrup-målere** som sender lista DLMS push 1, med effektfaktor og energi per fase, og oppsett, alternativer og sensornavn på dansk. 2026.12.8.
-> - 🇩🇰 **Kryptert DLMS** (general-glo-ciphering med AES-GCM-128), slik danske Kamstrup-målere sender det, med nøklene fra nettselskapet. 2026.12.8.
+> - **P1-målere som sender energien per tariff** og ingen total, slik som i Nederland, Belgia og Sveits: en sensor for hver tariff (se Energipanelet), og snitteffekten i inneværende periode fra belgiske og sveitsiske målere. 2026.12.10.
+> - **Eldre nederlandske P1-målere (DSMR 4.0)** som ikke sender spenning, får nå sensorer. 2026.12.10.
+> - **Krypterte P1-telegrammer fra Stoen-målere i Polen**, med nøklene fra nettselskapet. 2026.12.10.
+> - **Danske Kamstrup-målere** som sender lista DLMS push 1, med effektfaktor og energi per fase, og oppsett, alternativer og sensornavn på dansk. 2026.12.8.
+> - **Kryptert DLMS** (general-glo-ciphering med AES-GCM-128), slik danske Kamstrup-målere sender det, med nøklene fra nettselskapet. 2026.12.8.
 >
 > **Fortell oss hvordan det virker for deg**, også når det virker, og også om måleren din er fra et land som ikke er nevnt her: [opprett en issue](https://github.com/toreamun/amshan-homeassistant/issues/new) med målermodell, nettselskap, leser og hvordan den er koblet til, og om dataene er krypterte. Legg aldri ut nøklene eller måler-ID-en, og sjekk logger før du deler dem.
 
@@ -35,7 +35,7 @@ Med integrasjonen kan du:
 
 1. **En strømmåler med åpen port.** Disse virker:
    - **HAN-porten:** norske AMS-målere fra Aidon, Kaifa og Kamstrup som følger HAN-standarden, svenske målere fra de samme produsentene, Kamstrup-målere med den norske lista i andre land, og danske Kamstrup-målere som sender lista DLMS push 1.
-   - **P1-porten, i alle land:** målere som sender P1-telegrammer (DSMR og lignende). Testet med telegrammer fra 🇳🇱 Nederland, 🇧🇪 Belgia, 🇱🇺 Luxembourg, 🇸🇪 Sverige, 🇩🇰 Danmark, 🇫🇮 Finland og 🇨🇭 Sveits, og krypterte fra Stoen-målere i 🇵🇱 Polen.
+   - **P1-porten, i alle land:** målere som sender P1-telegrammer (DSMR og lignende). Testet med telegrammer fra Nederland, Belgia, Luxembourg, Sverige, Danmark, Finland og Sveits, og krypterte fra Stoen-målere i Polen.
    - **Språk:** oppsett, alternativer og sensornavn finnes på engelsk, norsk (bokmål og nynorsk), svensk og dansk.
 
    Målerne som er testet, står i [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters) (engelsk). I Norge er porten stengt til du ber nettselskapet åpne den. Nettselskapet skal legge til rette for at du kan koble utstyr til måleren for å lese den av lokalt ([avregningsforskriften § 4-4](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4)), og mange lar deg åpne porten selv på nettsidene sine. NVE har sagt at nettselskapet dekker eventuelle kostnader ved å åpne den ([brev av 29. september 2016, side 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf)).
