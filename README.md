@@ -11,6 +11,16 @@
 
 A reader in the customer port of your smart meter passes the data of the meter on to Home Assistant: the [HAN port](https://blogg.sintef.no/energi/han-porten-smarte-strommalere-ams) (Norwegian) on Norwegian meters, and the HAN or P1 port in other countries. Home Assistant gets power, current, voltage and energy every few seconds, also from meters that encrypt their data. Everything stays on your own network, without a cloud service. The integration came out in 2020. It builds on the [amshan](https://github.com/toreamun/amshan) library from 2019, the year Norwegian grid companies had to let customers read their meters locally.
 
+> **Recently added**, on top of the meters listed under What you need below. These are tested, but we have no reports yet from users with their own meters:
+>
+> - 🇳🇱 🇧🇪 🇨🇭 **P1 meters that send the energy of each tariff** and no total, as in the Netherlands, Belgium and Switzerland: a sensor for each tariff (see Energy dashboard), and the average power of the current period from Belgian and Swiss meters. 2026.12.10.
+> - 🇳🇱 **Older Dutch P1 meters (DSMR 4.0)** that send no voltage now get sensors. 2026.12.10.
+> - 🇵🇱 **Encrypted P1 telegrams from Stoen meters in Poland**, with the keys from the grid company. 2026.12.10.
+> - 🇩🇰 **Danish Kamstrup meters** that send the list DLMS push 1, with power factor and energy per phase, and setup, options and sensor names in Danish. 2026.12.8.
+> - 🇩🇰 **Encrypted DLMS** (general-glo-ciphering with AES-GCM-128), as Danish Kamstrup meters send it, with the keys from the grid company. 2026.12.8.
+>
+> **Tell us how it works for you**, also when it works, and also if your meter is from a country not named here: [open an issue](https://github.com/toreamun/amshan-homeassistant/issues/new) with the meter model, the grid company, the reader and how it is connected, and whether the data is encrypted. Never post your keys or the meter ID, and check logs before you share them.
+
 With the integration you can:
 
 - follow your use hour by hour, with cost, in the energy dashboard;
@@ -19,18 +29,25 @@ With the integration you can:
 
 ![A history graph in Home Assistant with the power used in a home through one day.](docs/images/power-en.png)
 
-> 🇩🇰 **New: Danish Kamstrup meters and encrypted data.** The integration now reads Kamstrup meters that send the Danish list (DLMS push 1), with power factor and energy per phase, and meters that encrypt their data as DLMS general-glo-ciphering, with the keys from the grid company. Setup, options and sensor names are also in Danish. This has been tested with data from such meters, but we have no reports yet from users with their own meters. **Tell us how it works for you**, also when it works: [open an issue](https://github.com/toreamun/amshan-homeassistant/issues/new) with the meter model, the grid company, the reader and how it is connected, and whether the data is encrypted. Never post your keys or the meter ID, and check logs before you share them. Corrections to the Danish translation are welcome too.
-
 ## What you need
 
-1. **A smart meter with the port open.** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard work, and so do Danish Kamstrup meters that send the list DLMS push 1. Meters tested in Sweden, Denmark, Finland and Switzerland are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
-2. **A reader in the port** that passes on the raw data of the meter, unchanged:
+1. **A smart meter with the port open.** These work:
+   - **HAN port:** Norwegian AMS meters from Aidon, Kaifa and Kamstrup that follow the HAN standard, Swedish meters from the same makers, Kamstrup meters with the Norwegian list in other countries, and Danish Kamstrup meters that send the list DLMS push 1.
+   - **P1 port, in any country:** meters that send P1 telegrams (DSMR and the like). Tested with telegrams from 🇳🇱 the Netherlands, 🇧🇪 Belgium, 🇱🇺 Luxembourg, 🇸🇪 Sweden, 🇩🇰 Denmark, 🇫🇮 Finland and 🇨🇭 Switzerland, and encrypted ones from Stoen meters in 🇵🇱 Poland.
+   - **Languages:** setup, options and sensor names are in English, Norwegian (Bokmål and Nynorsk), Swedish and Danish.
+
+   The meters tested are listed in [Tested meters](https://github.com/toreamun/amshan-homeassistant/wiki/Tested-meters). In Norway the port is closed until you ask your grid company to open it. The grid company must make it possible to connect equipment to the meter to read it locally ([§ 4-4 of the settlement regulation](https://lovdata.no/dokument/SF/forskrift/1999-03-11-301/KAPITTEL_4#%C2%A74-4), Norwegian), and many let you open the port yourself on their website. NVE has said that the grid company covers any cost of opening it ([letter of 29 September 2016, page 3](https://www.nve.no/Media/4748/201603500-6-om-informasjon-til-kunden-via-han-porten-p%C3%A5-str%C3%B8mm%C3%A5leren-obis-koder-1840798_2_0.pdf), Norwegian).
+2. **A reader in the port** that passes on the raw data of the meter, unchanged. **The simplest is a cable on USB** to the machine with Home Assistant. No setup on the reader, and nothing that can stop working with new firmware:
+
+   - **HAN port (Norwegian meters):** an [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device), with a network cable whose other end is cut off: pins 1 and 2 to the adapter. The HAN port is M-Bus, so the adapter is needed.
+   - **P1 port, also the Swedish HAN port:** a P1 cable on USB, with an RJ12 plug, the inverted signal and the Data Request line. P1 is a plain serial line at 115200 baud, not M-Bus. This should work, but we have not tested a particular cable.
+
+   Other readers, if you want it wireless, or Home Assistant runs far from the meter:
 
    | Reader | Connection | Effort |
    |---|---|---|
    | [Tibber Pulse](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#tibber-pulse) (HAN and P1) | MQTT | Low: ready-made, but first set it up for your own MQTT server: reset it, connect to its own Wi-Fi and fill in a form (steps in the wiki). The Tibber app then no longer gets the data |
    | [energyintelligence.se](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-MQTT#energyintelligencese-p1-meter-readers) P1 readers | MQTT | Low: ready-made, also as a kit |
-   | [M-Bus adapter on USB](https://github.com/toreamun/amshan-homeassistant/wiki/Readers-serial-port-and-network#m-bus-device) | Serial port | Low: a network cable with one end cut off, pins 1 and 2 to the adapter on the machine with Home Assistant |
    | M-Bus adapter on another machine, through [ser2net or ESPHome](https://github.com/toreamun/amshan-homeassistant/wiki/Remote-M-Bus-device) | Network | Medium: a small computer with the adapter, or instead an ESP32 with an M-Bus to TTL board, near the meter, that you set up yourself |
 
    You can also make your own reader: anything that passes on the raw messages of the meter, over a serial port, TCP or MQTT, works. Readers that only send processed data, such as values in JSON, cannot be used.
@@ -209,7 +226,7 @@ A [debug log](https://github.com/toreamun/amshan-homeassistant/wiki/Troubleshoot
 ## Known limitations
 
 - **Reads only.** The integration cannot change anything in the meter.
-- **Not all meters.** DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, and some Kamstrup lists, such as old Dutch P1 meters (DSMR 2.2), cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
+- **Not all meters.** DLMS over HAN from Iskraemeco, Landis+Gyr and Elgama, some Kamstrup lists, and old Dutch P1 meters (DSMR 2.2) cannot be read yet. Some OSS chips change the data on the way, so it cannot be read ([issue 48](https://github.com/toreamun/amshan-homeassistant/issues/48)).
 - **Danish Kamstrup meters through a current transformer.** The Danish list does not tell the type of meter, so the current of such meters is shown ten times too high.
 - **Encryption.** Encrypted data is read when it is sent as DLMS general-glo-ciphering with AES-GCM-128 (security suites 0 and 1), as Kamstrup meters in Denmark send it, and as encrypted P1 telegrams from Stoen meters in Poland. Other protection, such as AES-GCM-256 or compressed messages, is not read yet: setup tells you so.
 - **The live energy is an estimate** between the hourly readings. In our measurements on two Norwegian meters, 0.2–1 % of the energy ended up in the wrong hour.
