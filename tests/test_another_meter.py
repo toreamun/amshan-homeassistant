@@ -5,9 +5,19 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from han import dlde, hdlc
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_mqtt_message,
+    async_fire_time_changed,
+)
 
-from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
+from custom_components.amshan.const import (
+    CONF_CONNECTION_CONFIG,
+    CONF_CONNECTION_TYPE,
+    CONF_METER_INFO,
+    CONF_MQTT_TOPICS,
+    DOMAIN,
+)
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -23,7 +33,7 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import checksum
+from .frames import checksum, p1_envelope
 from .p1 import (
     GAS_METER_ID,
     NEW_GAS_METER_ID,
@@ -340,3 +350,40 @@ async def test_p1_without_the_id_of_the_electricity_meter_is_used(
     await _async_receive_frame(hass, entry, p1_with_gas_meter(GAS_METER_ID, 231.5, ""))
 
     assert _unique_ids(hass, entry)
+
+
+@pytest.mark.usefixtures("mqtt_mock")
+async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A Tibber Pulse envelope with telegrams of two meters gives the stored one.
+
+    The telegram of the other meter comes last, so that it would be the value left.
+    """
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=3,
+        data={
+            CONF_CONNECTION_TYPE: "hass_mqtt",
+            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: "han/meter"},
+            CONF_METER_INFO: P1_STORED,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    envelope = p1_envelope(
+        p1_with_gas_meter(GAS_METER_ID, 230.1).as_bytes,
+        p1_with_gas_meter(GAS_METER_ID, 240.9, OTHER_ELECTRICITY_METER_ID).as_bytes,
+    )
+
+    async_fire_mqtt_message(hass, "han/meter", envelope)
+    await hass.async_block_till_done()
+
+    [voltage] = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        if e.unique_id.endswith("-voltage_l1")
+    ]
+    assert hass.states.get(voltage).state == "230.1"
+    assert len(_warnings(caplog)) == 1
