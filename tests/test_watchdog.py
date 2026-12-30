@@ -44,19 +44,20 @@ async def test_pause_doubles_after_a_drop_a_try_and_a_drop(
     freezer.move_to("2026-12-30 12:00:00+00:00")
     tried, stop = _watchdog(hass, [True, False, True, True])
 
-    for _ in range(14):
-        await _async_advance(hass, freezer, 30)
+    try:
+        # A second at a time, so that a try at another time shows
+        for _ in range(500):
+            await _async_advance(hass, freezer, 1)
+    finally:
+        stop()
 
-    assert tried == [60, 180, 240]
-    await _async_advance(hass, freezer, 60)
     assert tried == [60, 180, 240, 480]
-    stop()
 
 
 async def test_no_drop_while_home_assistant_stops(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """The connection is closed by the stop itself, not dropped to connect again."""
+    """Nothing is dropped while Home Assistant stops."""
     freezer.move_to("2026-12-30 12:00:00+00:00")
     tried, stop = _watchdog(hass, [True])
 
@@ -65,6 +66,6 @@ async def test_no_drop_while_home_assistant_stops(
         await _async_advance(hass, freezer, 61)
     finally:
         hass.set_state(CoreState.running)
+        stop()
 
     assert tried == []
-    stop()
