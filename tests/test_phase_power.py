@@ -184,4 +184,4 @@ async def test_power_is_made_only_for_the_phases_a_meter_sends(
         e.unique_id.rsplit("-", 1)[-1]
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     }
-    assert made & set(PHASE_POWER_LINES) == {sent}
+    assert {key for key in made if "_power_" in key and key[-3:-1] == "_l"} == {sent}

@@ -33,11 +33,12 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import checksum, p1_envelope
+from .frames import checksum, p1_envelope, p1_readout
 from .p1 import (
     GAS_METER_ID,
     NEW_GAS_METER_ID,
     OTHER_ELECTRICITY_METER_ID,
+    P1_IDENT,
     P1_STORED,
     p1_with_gas_meter,
 )
@@ -358,7 +359,8 @@ async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
 ) -> None:
     """A Tibber Pulse envelope with telegrams of two meters gives the stored one.
 
-    The telegram of the other meter comes last, so that it would be the value left.
+    The telegram of the other meter comes last, so that it would be the value left,
+    and has the voltage of L2, which the stored meter does not send.
     """
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -374,16 +376,22 @@ async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
     await hass.async_block_till_done()
     envelope = p1_envelope(
         p1_with_gas_meter(GAS_METER_ID, 230.1).as_bytes,
-        p1_with_gas_meter(GAS_METER_ID, 240.9, OTHER_ELECTRICITY_METER_ID).as_bytes,
+        p1_readout(
+            P1_IDENT,
+            [
+                f"0-0:96.1.1({OTHER_ELECTRICITY_METER_ID})",
+                "1-0:32.7.0(240.9*V)",
+                "1-0:52.7.0(239.8*V)",
+                f"0-1:96.1.0({GAS_METER_ID})",
+            ],
+        ),
     )
 
     async_fire_mqtt_message(hass, "han/meter", envelope)
     await hass.async_block_till_done()
 
-    [voltage] = [
-        e.entity_id
-        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-        if e.unique_id.endswith("-voltage_l1")
-    ]
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    [voltage] = [e.entity_id for e in entities if e.unique_id.endswith("-voltage_l1")]
     assert hass.states.get(voltage).state == "230.1"
+    assert not [e for e in entities if e.unique_id.endswith("-voltage_l2")]
     assert len(_warnings(caplog)) == 1
