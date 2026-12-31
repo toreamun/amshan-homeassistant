@@ -1561,7 +1561,7 @@ class MeterMeasureProcessor:
                 # The sensors first, as list_used makes them available, and then
                 # they write the values of this list
                 self._sensors.update(measure_data, is_p1=is_p1)
-                self._counts.used()
+                self._counts.used(measure_data.get(obis_map.FIELD_METER_DATETIME))
                 self._watchdog.list_used()
             # Only to log it, as the cancel is passed on
             except asyncio.CancelledError:
