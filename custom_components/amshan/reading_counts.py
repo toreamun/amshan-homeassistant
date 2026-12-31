@@ -1,15 +1,15 @@
 """Counts of what comes from a meter while it is read, for the diagnostics."""
 
+import datetime as dt
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
 from .broken_messages import BrokenMessages
 from .counting_reader import CountingReader
+from .meter_clock import local_time
 
 if TYPE_CHECKING:
-    import datetime as dt
-
     from han import common as han_type
 
 
@@ -25,6 +25,8 @@ class ReadingCounts:
         self._since = dt_util.utcnow()
         self._last_data: dt.datetime | None = None
         self._last_used: dt.datetime | None = None
+        self._last_meter_clock: dt.datetime | None = None
+        self._meter_clock_behind: float | None = None
 
         # Of the connections before the one in use, which has its own in the reader
         self._received_bytes = 0
@@ -85,9 +87,17 @@ class ReadingCounts:
             self._broken += 1
         self._last_broken.message_received(message)
 
-    def used(self) -> None:
-        """Note the time of a message that the sensors are updated from."""
+    def used(self, meter_clock: object = None) -> None:
+        """Note the time of a message that the sensors are updated from.
+
+        With the clock of the meter, if the message has it, and how far behind it
+        the message came.
+        """
         self._last_used = dt_util.utcnow()
+        if isinstance(meter_clock, dt.datetime):
+            self._last_meter_clock = local_time(meter_clock)
+            behind = self._last_used - self._last_meter_clock
+            self._meter_clock_behind = round(behind.total_seconds(), 1)
 
     def not_decoded(self) -> None:
         """Count a valid message that could not be decoded."""
@@ -103,6 +113,8 @@ class ReadingCounts:
             "counting_since": self._since.isoformat(),
             "last_data": _as_text(self._last_data),
             "last_used": _as_text(self._last_used),
+            "last_meter_clock": _as_text(self._last_meter_clock),
+            "meter_clock_behind_seconds": self._meter_clock_behind,
             "not_decoded": self._not_decoded,
             "from_another_meter": self._from_another_meter,
             "last_broken": self._last_broken.descriptions,

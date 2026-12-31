@@ -14,6 +14,7 @@ from custom_components.amshan.diagnostics import async_get_config_entry_diagnost
 from homeassistant.core import HomeAssistant
 
 from . import (
+    AIDON_HOURLY,
     KAIFA_LONG,
     KAIFA_METER_INFO,
     SENSOR_UPDATE,
@@ -21,7 +22,7 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import frame, han_record, pulse_envelope, with_bad_fcs
+from .frames import FLAG, checksum, frame, han_record, pulse_envelope, with_bad_fcs
 
 KAIFA_LONG_FRAME = read_fixture_bytes(KAIFA_LONG)
 
@@ -98,6 +99,9 @@ async def test_counts_of_a_connection(
 
     reading = await _async_reading(hass, entry)
     assert [m["problem"] for m in reading.pop("last_broken")] == ["wrong checksum"]
+    # The clock of the meter is tested below, in the time zone of Oslo
+    assert reading.pop("last_meter_clock") is not None
+    assert reading.pop("meter_clock_behind_seconds") is not None
     assert reading == {
         "counting_since": "2026-12-16T20:00:00+00:00",
         "last_data": "2026-12-16T20:00:20+00:00",
@@ -233,6 +237,8 @@ async def test_counts_of_mqtt(
 
     reading = await _async_reading(hass, entry)
     assert [m["problem"] for m in reading.pop("last_broken")] == ["wrong checksum"] * 2
+    assert reading.pop("last_meter_clock") is not None
+    assert reading.pop("meter_clock_behind_seconds") is not None
     assert reading == {
         "counting_since": "2026-12-16T20:00:00+00:00",
         "last_data": "2026-12-16T20:00:00+00:00",
@@ -270,3 +276,70 @@ async def test_counts_start_again_when_the_entry_is_loaded(
 
     reading = await _async_reading(hass, entry)
     assert (reading["connections"], reading["received_bytes"]) == (1, 0)
+
+
+# The long Kaifa list was sent 2022-12-26 09:40:00, and the hourly Aidon list
+# 2022-09-01 19:58:50, with the deviation not specified. A Norwegian Aidon tells 0.
+AIDON_TIME_NOT_SPECIFIED = bytes.fromhex("07e6090104133a32ff8000ff")
+AIDON_TIME_AS_NORWEGIAN_AIDON = bytes.fromhex("07e6090104133a32ff000000")
+
+
+def _aidon_as_norwegian_aidon() -> bytes:
+    """Return the hourly Aidon list with the deviation a Norwegian Aidon tells."""
+    raw = read_fixture_bytes(AIDON_HOURLY)
+    assert raw.count(AIDON_TIME_NOT_SPECIFIED) == 1
+    body = raw[1:-3].replace(AIDON_TIME_NOT_SPECIFIED, AIDON_TIME_AS_NORWEGIAN_AIDON)
+    return FLAG + body + checksum(body) + FLAG
+
+
+@pytest.mark.parametrize(
+    ("data", "received", "clock", "behind"),
+    [
+        (
+            KAIFA_LONG_FRAME,
+            "2022-12-26T08:40:02.5+00:00",
+            "2022-12-26T09:40:00+01:00",
+            2.5,
+        ),
+        (
+            None,
+            "2022-09-01T17:59:01+00:00",
+            "2022-09-01T19:58:50+02:00",
+            11.0,
+        ),
+    ],
+    ids=["kaifa", "norwegian-aidon"],
+)
+async def test_clock_of_the_meter(
+    hass: HomeAssistant,
+    server: FakeServer,
+    freezer: FrozenDateTimeFactory,
+    data: bytes | None,
+    received: str,
+    clock: str,
+    behind: float,
+) -> None:
+    """The clock of the meter in local time, and how far behind it the list came."""
+    await hass.config.async_set_time_zone("Europe/Oslo")
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+    freezer.move_to(received)
+
+    await server.async_send(hass, data or _aidon_as_norwegian_aidon())
+
+    reading = await _async_reading(hass, entry)
+    assert reading["last_meter_clock"] == clock
+    assert reading["meter_clock_behind_seconds"] == behind
+
+
+async def test_no_clock_before_a_list_with_it(
+    hass: HomeAssistant, server: FakeServer
+) -> None:
+    """A list without the clock leaves the last one, or none."""
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+
+    reading = await _async_reading(hass, entry)
+
+    assert reading["last_meter_clock"] is None
+    assert reading["meter_clock_behind_seconds"] is None
