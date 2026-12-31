@@ -74,6 +74,7 @@ def test_clock_shows_local_time(clock: dt.datetime, expected: str) -> None:
             "2026-10-25T01:30:00+00:00",
             marks=pytest.mark.xfail(
                 reason="the deviation 0 of a Norwegian Aidon cannot tell them apart",
+                raises=AssertionError,
                 strict=True,
             ),
         ),
