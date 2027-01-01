@@ -108,7 +108,7 @@ jobs:
           HOMEASSISTANT_VERSION: ${{ matrix.homeassistant }}
           PINS: ${{ matrix.pins }}
         run: |
-          sed -i "s/^pytest-homeassistant==.*/pytest-homeassistant==${HOMEASSISTANT_VERSION}/" requirements_test.txt
+          PINS="pytest-homeassistant==${HOMEASSISTANT_VERSION} $PINS"
           for pin in $PINS; do
             sed -i "s/^${pin%%==*}==.*/${pin}/" requirements_test.txt
             grep -Fqx "$pin" requirements_test.txt || {
