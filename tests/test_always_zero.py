@@ -502,6 +502,6 @@ async def test_diagnostics_have_the_question_without_the_meter(
     [exported] = diagnostics["issues"]
     assert exported["issue_id"] == issue.issue_id
     assert exported["is_persistent"] is False
-    shown = json.dumps(exported)
-    assert "Kaifa" not in shown
-    assert "voltage" not in shown
+    assert "data" not in exported
+    assert "translation_placeholders" not in exported
+    assert "Kaifa" not in json.dumps(exported)
