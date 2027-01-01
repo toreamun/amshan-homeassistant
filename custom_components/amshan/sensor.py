@@ -1559,11 +1559,12 @@ class MeterMeasureProcessor:
                     self._counts.ignored_from_another_meter()
                     continue
                 # The sensors first, as list_used makes them available, and then
-                # they write the values of this list
+                # they write the values of this list. The counts last, as they are
+                # only for the diagnostics.
                 self._sensors.update(measure_data, is_p1=is_p1)
+                self._watchdog.list_used()
                 clock = measure_data.get(obis_map.FIELD_METER_DATETIME)
                 self._counts.used(clock if isinstance(clock, dt.datetime) else None)
-                self._watchdog.list_used()
             # Only to log it, as the cancel is passed on
             except asyncio.CancelledError:
                 _LOGGER.debug("Processing loop cancelled")
