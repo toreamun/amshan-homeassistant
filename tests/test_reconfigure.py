@@ -759,6 +759,7 @@ async def test_home_assistant_refuses_to_change_a_disabled_entry(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "entry_disabled"
+    assert result["translation_domain"] == "homeassistant"
     assert entry.data == data
     assert entry.state is ConfigEntryState.NOT_LOADED
 
@@ -777,6 +778,35 @@ async def test_entry_disabled_while_the_meter_is_read_is_not_started(
         await async_wait_for_reading(hass)
 
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.parametrize(
+    ("fixture", "stored"), [(KAIFA_LONG, True), (None, False)], ids=["read", "failed"]
+)
+async def test_entry_disabled_while_the_change_is_read_stays_disabled(
+    hass: HomeAssistant, fixture: str | None, *, stored: bool
+) -> None:
+    """The change is stored if the meter was read, and the entry is not started.
+
+    Home Assistant refuses a change of a disabled entry only when the flow starts.
+    """
+    entry = await _async_set_up(hass, _entry())
+    with (
+        _meter(fixture, error=None if fixture else OSError("Failed")),
+        patch_frame_wait(0.05),
+    ):
+        flow_id = await _async_begin_on_the_same_connection(hass, entry)
+        await hass.config_entries.async_set_disabled_by(
+            entry.entry_id, ConfigEntryDisabler.USER
+        )
+        await async_wait_for_reading(hass)
+        result = await hass.config_entries.flow.async_configure(flow_id)
+    await hass.async_block_till_done()
+
+    expected = FlowResultType.ABORT if stored else FlowResultType.FORM
+    assert result["type"] is expected
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert (entry.data[CONF_CONNECTION_TYPE] == "serial") is stored
 
 
 async def test_entry_loaded_by_another_while_the_meter_is_read(
@@ -1484,6 +1514,7 @@ async def test_home_assistant_refuses_to_change_an_entry_not_migrated(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "entry_not_migrated"
+    assert result["translation_domain"] == "homeassistant"
     assert entry.data == data
     assert entry.state is ConfigEntryState.MIGRATION_ERROR
 
