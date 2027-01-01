@@ -1,10 +1,14 @@
 """Tests for sensors of values that the meter does not measure, and sends as 0."""
 
 from dataclasses import replace
+import inspect
+import json
 from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.diagnostics import get_diagnostics_for_config_entry
+from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.amshan.always_zero import (
     ALWAYS_ZERO_BY_KAIFA_TYPE,
@@ -42,6 +46,11 @@ VOLTAGE_L2_SHOWN = f"Phase L2 voltage ({VOLTAGE_L2})"
 KAIFA = MeterInfo.from_dict(KAIFA_METER_INFO)
 
 pytestmark = pytest.mark.usefixtures("mock_meter_connection")
+
+# From Home Assistant 2027.1, the diagnostics have the repair issues of the entry
+DIAGNOSTICS_HAVE_ISSUES = (
+    "include_issues" in inspect.signature(get_diagnostics_for_config_entry).parameters
+)
 
 
 async def _async_load(
@@ -471,3 +480,28 @@ def test_only_a_deleted_sensor_with_the_meter_id_is_waited_for(
     registry.async_remove(registered.entity_id)
 
     assert _is_to_be_restored(hass, entry, meter, ["voltage_l2"]) is waited_for
+
+
+@pytest.mark.skipif(
+    not DIAGNOSTICS_HAVE_ISSUES, reason="The diagnostics have no repair issues"
+)
+async def test_diagnostics_have_the_question_without_the_meter(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator
+) -> None:
+    """The question is not kept over a restart, so only its id is in the diagnostics.
+
+    What it tells of the meter and its sensors is left out.
+    """
+    entry = await _async_load_with_sensor(hass)
+    [issue] = issues(hass)
+
+    diagnostics = await get_diagnostics_for_config_entry(
+        hass, hass_client, entry, include_issues=True
+    )
+
+    [exported] = diagnostics["issues"]
+    assert exported["issue_id"] == issue.issue_id
+    assert exported["is_persistent"] is False
+    shown = json.dumps(exported)
+    assert "Kaifa" not in shown
+    assert "voltage" not in shown
