@@ -791,6 +791,7 @@ async def test_entry_disabled_while_the_change_is_read_stays_disabled(
     Home Assistant refuses a change of a disabled entry only when the flow starts.
     """
     entry = await _async_set_up(hass, _entry())
+    data = dict(entry.data)
     with (
         _meter(fixture, error=None if fixture else OSError("Failed")),
         patch_frame_wait(0.05),
@@ -806,7 +807,10 @@ async def test_entry_disabled_while_the_change_is_read_stays_disabled(
     expected = FlowResultType.ABORT if stored else FlowResultType.FORM
     assert result["type"] is expected
     assert entry.state is ConfigEntryState.NOT_LOADED
+    assert entry.disabled_by is ConfigEntryDisabler.USER
     assert (entry.data[CONF_CONNECTION_TYPE] == "serial") is stored
+    if not stored:
+        assert entry.data == data
 
 
 async def test_entry_loaded_by_another_while_the_meter_is_read(

@@ -146,7 +146,7 @@ def test_a_deprecation_told_of_amshan_is_found() -> None:
         "exec(compile(probe, path, 'exec'), module)"
     )
     told, stderr = _amshan_deprecations(code)
-    assert told, stderr
+    assert [line for line in told if "UNDEFINED" in line], stderr
 
 
 async def test_network_form_has_a_host_and_a_port(hass: HomeAssistant) -> None:
