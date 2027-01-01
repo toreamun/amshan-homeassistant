@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
     do_adhoc_statistics,
@@ -39,6 +39,7 @@ from . import (
     SERIAL_CONFIG,
     UndecodableMessage,
     assert_no_errors,
+    async_advance,
     async_receive,
     async_setup_mqtt_entry,
     async_setup_tcp_entry,
@@ -54,15 +55,6 @@ PERIOD_START = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.UTC)
 UNAVAILABLE_LOG = "sensors are unavailable"
 AVAILABLE_LOG = "sensors are available again"
 DROP_LOG = "connecting again"
-
-
-async def _async_advance(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float
-) -> None:
-    """Let time pass and run the timers that are due."""
-    freezer.tick(seconds)
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
 
 
 def _amshan_states(hass: HomeAssistant, entry: MockConfigEntry) -> set[str]:
@@ -86,10 +78,10 @@ async def test_sensors_unavailable_without_data(
     """All sensors go unavailable 60 s after data, before the interval is known."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
-    await _async_advance(hass, freezer, 58)
+    await async_advance(hass, freezer, 58)
     assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
 
-    await _async_advance(hass, freezer, 3)
+    await async_advance(hass, freezer, 3)
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
     assert_no_errors(caplog)
 
@@ -117,9 +109,9 @@ async def test_entry_without_data_leaves_other_entries_available(
         == hass.states.get("sensor.kamstrup_meter_id").state
     )
 
-    await _async_advance(hass, freezer, 58)
+    await async_advance(hass, freezer, 58)
     await async_receive(hass, kamstrup, KAMSTRUP_LONG)
-    await _async_advance(hass, freezer, 3)
+    await async_advance(hass, freezer, 3)
 
     assert _amshan_states(hass, kaifa) == {STATE_UNAVAILABLE}
     assert STATE_UNAVAILABLE not in _amshan_states(hass, kamstrup)
@@ -135,7 +127,7 @@ async def test_data_for_one_entry_leaves_another_unavailable(
     kamstrup = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAMSTRUP")
     await async_receive(hass, kaifa, KAIFA_LONG)
     await async_receive(hass, kamstrup, KAMSTRUP_LONG)
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
     assert _amshan_states(hass, kaifa) == {STATE_UNAVAILABLE}
     assert _amshan_states(hass, kamstrup) == {STATE_UNAVAILABLE}
 
@@ -153,7 +145,7 @@ async def test_all_sensors_available_again_on_data(
 ) -> None:
     """Data again makes every sensor available, also those not in the message."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
 
     # The short frame has power only
     await async_receive(hass, tcp_entry, KAIFA_SHORT)
@@ -179,7 +171,7 @@ async def test_new_value_written_once_when_data_comes_again(
     async_track_state_change_event(
         hass, POWER, lambda event: states.append(event.data["new_state"].state)
     )
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
 
     await async_receive(hass, tcp_entry, KAIFA_SHORT)
 
@@ -195,7 +187,7 @@ async def test_unavailable_logged_once_each_way(
     """Going unavailable and back is logged once each, at info level."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
     for _ in range(5):
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
     await async_receive(hass, tcp_entry, KAIFA_SHORT)
     await async_receive(hass, tcp_entry, KAIFA_SHORT)
 
@@ -226,13 +218,13 @@ async def test_timeout_learned_from_the_intervals(
     """The timeout is 6 intervals, and at least 30 seconds."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
     for _ in range(5):
-        await _async_advance(hass, freezer, interval)
+        await async_advance(hass, freezer, interval)
         await async_receive(hass, tcp_entry, KAIFA_SHORT)
 
-    await _async_advance(hass, freezer, available_after)
+    await async_advance(hass, freezer, available_after)
     assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
 
-    await _async_advance(hass, freezer, unavailable_after - available_after)
+    await async_advance(hass, freezer, unavailable_after - available_after)
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
 
 
@@ -244,12 +236,12 @@ async def test_outage_is_not_learned_as_an_interval(
     """After a long outage, the timeout is still from the normal intervals."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
     for _ in range(5):
-        await _async_advance(hass, freezer, 2)
+        await async_advance(hass, freezer, 2)
         await async_receive(hass, tcp_entry, KAIFA_SHORT)
-    await _async_advance(hass, freezer, 3600)
+    await async_advance(hass, freezer, 3600)
 
     await async_receive(hass, tcp_entry, KAIFA_SHORT)
-    await _async_advance(hass, freezer, 31)
+    await async_advance(hass, freezer, 31)
 
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
 
@@ -267,7 +259,7 @@ async def _async_receive_at_intervals(
     """
     await async_receive(hass, entry, KAIFA_LONG)
     for interval in intervals:
-        await _async_advance(hass, freezer, interval)
+        await async_advance(hass, freezer, interval)
         for _ in range(frames):
             await async_receive(hass, entry, KAIFA_SHORT)
 
@@ -279,9 +271,9 @@ async def _async_assert_timeout(
     limit: float,
 ) -> None:
     """Assert that the sensors go unavailable after limit seconds, not before."""
-    await _async_advance(hass, freezer, limit - 5)
+    await async_advance(hass, freezer, limit - 5)
     assert STATE_UNAVAILABLE not in _amshan_states(hass, entry)
-    await _async_advance(hass, freezer, 10)
+    await async_advance(hass, freezer, 10)
     assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
 
 
@@ -338,7 +330,7 @@ async def test_not_unavailable_when_home_assistant_stops(
 
     hass.set_state(CoreState.stopping)
     try:
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
     finally:
         hass.set_state(CoreState.running)
@@ -354,7 +346,7 @@ async def test_no_timer_after_unload(
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
     assert await hass.config_entries.async_unload(tcp_entry.entry_id)
-    await _async_advance(hass, freezer, 3600)
+    await async_advance(hass, freezer, 3600)
 
     assert _count(caplog, UNAVAILABLE_LOG) == 0
     assert_no_errors(caplog)
@@ -436,18 +428,18 @@ async def test_tcp_connection_dropped_with_growing_pause(
     await async_setup_tcp_entry(hass)
     await _async_wait_for_connection(hass, transports, 1)
 
-    await _async_advance(hass, freezer, 58)
+    await async_advance(hass, freezer, 58)
     assert _aborts(transports) == 0
-    await _async_advance(hass, freezer, 3)
+    await async_advance(hass, freezer, 3)
     assert _aborts(transports) == 1
     await _async_wait_for_connection(hass, transports, 2)
 
     # Each drop happens when the time is advanced past it, so the next pause is
     # counted from there
     for drops, pause in enumerate((2, 4, 8, 15, 15), start=2):
-        await _async_advance(hass, freezer, pause * 60 - 5)
+        await async_advance(hass, freezer, pause * 60 - 5)
         assert _aborts(transports) == drops - 1
-        await _async_advance(hass, freezer, 10)
+        await async_advance(hass, freezer, 10)
         assert _aborts(transports) == drops
         await _async_wait_for_connection(hass, transports, drops + 1)
     assert_no_errors(caplog)
@@ -468,7 +460,7 @@ async def test_undecodable_data_keeps_the_connection(
 
     queue = entry.runtime_data.integration.measure_queue
     for _ in range(6):
-        await _async_advance(hass, freezer, 30)
+        await async_advance(hass, freezer, 30)
         queue.put_nowait(UndecodableMessage(is_valid=is_valid))
         await hass.async_block_till_done()
 
@@ -515,7 +507,7 @@ async def test_serial_connection_dropped_only_for_a_url(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await _async_wait_for_connection(hass, transports, 1)
 
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
 
         assert _aborts(transports) == aborts
         if not aborts:
@@ -536,14 +528,14 @@ async def test_energy_statistics_unchanged_by_an_outage(
     entry = await async_setup_tcp_entry(hass)
     await async_receive(hass, entry, AIDON_HOURLY)
     energy = hass.states.get(AIDON_ENERGY).state
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
     assert hass.states.get(AIDON_ENERGY).state == STATE_UNAVAILABLE
 
     # A message without the energy value, so the sensor has its last value again.
     # The short Kaifa list serves, as only the values matter here.
     await async_receive(hass, entry, KAIFA_SHORT)
     assert hass.states.get(AIDON_ENERGY).state == energy
-    await _async_advance(hass, freezer, 60)
+    await async_advance(hass, freezer, 60)
     await async_receive(hass, entry, AIDON_HOURLY)
     await async_wait_recording_done(hass)
     freezer.move_to(PERIOD_START + dt.timedelta(minutes=5))
@@ -579,7 +571,7 @@ async def test_drops_of_a_silent_connection_logged_once(
     entry = await async_setup_tcp_entry(hass)
     await _async_wait_for_connection(hass, transports, 1)
     for drops, wait in enumerate((61, 121, 241), start=1):
-        await _async_advance(hass, freezer, wait)
+        await async_advance(hass, freezer, wait)
         await _async_wait_for_connection(hass, transports, drops + 1)
     assert _aborts(transports) == 3
 
@@ -587,7 +579,7 @@ async def test_drops_of_a_silent_connection_logged_once(
     # from this data, after the silence, and are available.
     await async_receive(hass, entry, KAIFA_LONG)
     assert STATE_UNAVAILABLE not in _amshan_states(hass, entry)
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
     assert _aborts(transports) == 4
 
     drops = [r for r in caplog.records if DROP_LOG in r.getMessage()]
@@ -618,7 +610,7 @@ async def test_no_connection_to_drop_is_not_logged_as_dropped(
         await async_setup_tcp_entry(hass)
         transports[0].close()
         await _async_let_tasks_run()
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
 
     assert "no open connection to drop" in caplog.text
     assert DROP_LOG not in caplog.text
@@ -650,15 +642,15 @@ async def test_no_connection_after_a_drop_is_tried_again_after_the_timeout(
     ):
         await async_setup_tcp_entry(hass)
         await _async_wait_for_connection(hass, transports, 1)
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert _aborts(transports) == 1
 
         # The pause after the drop is over, and there is no connection to drop
-        await _async_advance(hass, freezer, 125)
+        await async_advance(hass, freezer, 125)
         await _async_let_tasks_run()
         assert _count(caplog, "no open connection to drop") == 1
 
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert _count(caplog, "no open connection to drop") == 2
 
 
@@ -690,20 +682,20 @@ async def test_drop_after_no_connection_to_drop_is_followed_by_the_pause(
         transports[0].close()
         await _async_let_tasks_run()
         # No connection at the first timeout, then one is made
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert _count(caplog, "no open connection to drop") == 1
         await _async_wait_for_connection(hass, transports, 2)
 
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert _aborts(transports) == 1
         await _async_wait_for_connection(hass, transports, 3)
         await _async_let_tasks_run()
         assert _aborts(transports) == 1
 
         # Not a timeout after the drop, but the pause of two minutes
-        await _async_advance(hass, freezer, 61)
+        await async_advance(hass, freezer, 61)
         assert _aborts(transports) == 1
-        await _async_advance(hass, freezer, 60)
+        await async_advance(hass, freezer, 60)
         assert _aborts(transports) == 2
 
 
@@ -719,8 +711,8 @@ async def test_error_dropping_the_connection_keeps_the_watchdog(
     await _async_wait_for_connection(hass, transports, 1)
     transports[0].abort.side_effect = OSError("cannot abort")
 
-    await _async_advance(hass, freezer, 61)
-    await _async_advance(hass, freezer, 125)
+    await async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 125)
 
     assert transports[0].abort.call_count == 2
     assert "cannot abort" in caplog.text
@@ -735,7 +727,7 @@ async def test_mqtt_sensors_unavailable_without_data(
     assert entry.runtime_data.integration.drop_connection is None
     await async_receive(hass, entry, KAIFA_LONG)
 
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
 
     assert _amshan_states(hass, entry) == {STATE_UNAVAILABLE}
 
@@ -748,16 +740,16 @@ async def test_reload_starts_a_new_watchdog(
 ) -> None:
     """After a reload, only the new watchdog watches the sensors."""
     await async_receive(hass, tcp_entry, KAIFA_LONG)
-    await _async_advance(hass, freezer, 30)
+    await async_advance(hass, freezer, 30)
     assert await hass.config_entries.async_reload(tcp_entry.entry_id)
     await hass.async_block_till_done()
     await async_receive(hass, tcp_entry, KAIFA_LONG)
 
     # Past the timeout of the data before the reload
-    await _async_advance(hass, freezer, 40)
+    await async_advance(hass, freezer, 40)
     assert STATE_UNAVAILABLE not in _amshan_states(hass, tcp_entry)
 
-    await _async_advance(hass, freezer, 25)
+    await async_advance(hass, freezer, 25)
     assert _amshan_states(hass, tcp_entry) == {STATE_UNAVAILABLE}
     assert _count(caplog, UNAVAILABLE_LOG) == 1
 
@@ -774,9 +766,9 @@ async def test_try_without_a_connection_is_not_a_drop(
     drop = MagicMock(side_effect=[False, True])
     stop = NoDataWatchdog(hass, MagicMock(), drop).async_start()
 
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
     assert drop.call_count == 1
-    await _async_advance(hass, freezer, 61)
+    await async_advance(hass, freezer, 61)
     stop()
 
     assert drop.call_count == 2
