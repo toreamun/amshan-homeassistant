@@ -11,8 +11,8 @@ from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
     entity_registry as er,
+    typing as typing_helpers,
 )
-from homeassistant.helpers.typing import UNDEFINED
 
 from . import (
     AIDON_HOURLY,
@@ -22,6 +22,13 @@ from . import (
     async_receive,
     async_setup_tcp_entry,
     translations,
+)
+
+# Undefined from Home Assistant 2026.12, where the alias UNDEFINED is deprecated
+NAME_NOT_SET = (
+    typing_helpers.Undefined
+    if hasattr(typing_helpers, "Undefined")
+    else typing_helpers.UNDEFINED
 )
 
 DESCRIPTIONS = {
@@ -37,7 +44,7 @@ def test_every_sensor_has_a_translated_name(language: str) -> None:
     assert names.keys() == DESCRIPTIONS.keys()
     for key, description in DESCRIPTIONS.items():
         assert description.translation_key == key
-        assert description.name is UNDEFINED
+        assert description.name is NAME_NOT_SET
         assert names[key]["name"]
     # Two equal names could not be told apart
     assert len({name["name"] for name in names.values()}) == len(names)
