@@ -58,6 +58,15 @@ def test_summer_clock_shows_local_time(offset: int | None) -> None:
     )
 
 
+def test_clock_is_read_in_the_time_zone_of_home_assistant() -> None:
+    """In New York, 09:40 on the clock is 09:40 there, not in Oslo."""
+    dt_util.set_default_time_zone(zoneinfo.ZoneInfo("America/New_York"))
+    clock = _clock(2022, 12, 26, 9, 40, offset_minutes=60)
+    assert (
+        local_time(clock).astimezone(dt.UTC).isoformat() == "2022-12-26T14:40:00+00:00"
+    )
+
+
 @pytest.mark.parametrize(
     ("clock", "expected"),
     [
