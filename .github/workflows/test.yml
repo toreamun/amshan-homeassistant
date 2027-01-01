@@ -76,11 +76,13 @@ jobs:
             exit 1
           fi
 
-  # The next Home Assistant release, to see early what it breaks. Only a warning:
-  # the job may fail without failing the workflow, and "pytest result" does not
-  # need it. A job of its own rather than a row in the matrix above, so that it
-  # cannot make "pytest result" fail. The packages Home Assistant pins
-  # differently from the tested releases are set from its package_constraints.txt.
+  # The next Home Assistant release, to see early what it breaks. The job may fail,
+  # shown as a failed check, without failing the workflow or blocking a merge:
+  # "pytest result" does not need it. A job of its own rather than a row in the
+  # matrix above, so that it cannot make "pytest result" fail. The packages Home
+  # Assistant pins differently from the tested releases are copied by hand from
+  # its package_constraints.txt into pins. Change them with the version, and
+  # remove the job when the release is in the matrix above.
   pytest-next:
     name: "pytest (next Home Assistant ${{ matrix.homeassistant }})"
     runs-on: ubuntu-latest
@@ -99,7 +101,8 @@ jobs:
           persist-credentials: false
 
       # Before Python is set up, so that the pip cache of this job is keyed on the
-      # changed requirements, and not shared with the jobs above
+      # changed requirements, and not shared with the jobs above. Fails if
+      # requirements_test.txt has no pin of a package to change.
       - name: "Pin the next release"
         env:
           HOMEASSISTANT_VERSION: ${{ matrix.homeassistant }}
@@ -108,7 +111,10 @@ jobs:
           sed -i "s/^pytest-homeassistant==.*/pytest-homeassistant==${HOMEASSISTANT_VERSION}/" requirements_test.txt
           for pin in $PINS; do
             sed -i "s/^${pin%%==*}==.*/${pin}/" requirements_test.txt
-            grep -qx "$pin" requirements_test.txt
+            grep -Fqx "$pin" requirements_test.txt || {
+              echo "::error::No pin of ${pin%%==*} in requirements_test.txt"
+              exit 1
+            }
           done
 
       - name: Set up Python 3.14
