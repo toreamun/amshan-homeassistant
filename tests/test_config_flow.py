@@ -39,7 +39,7 @@ from homeassistant.data_entry_flow import (
     UnknownFlow,
 )
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import selector
+from homeassistant.helpers import selector, typing as typing_helpers
 
 from . import (
     COMPONENT,
@@ -97,31 +97,56 @@ def test_config_flow_imports_without(missing: list[str]) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def test_config_flow_uses_no_deprecated_constants() -> None:
-    """Importing the config flow makes Home Assistant log no deprecation of amshan.
+def _amshan_deprecations(code: str) -> tuple[list[str], str]:
+    """Run the code in a new Python; return the deprecations told of amshan, and all.
 
-    Home Assistant names the integration that used what is deprecated, as "the
-    'amshan' custom integration" when it has no issue tracker to point to, as
-    without a running Home Assistant. Warnings of other packages, such as those
-    Home Assistant itself imports, are left out, also when their path has amshan
-    in it.
+    Warnings of other packages, such as those Home Assistant itself imports, are
+    left out, also when their path has amshan in it.
     """
-    code = (
-        "import logging; logging.basicConfig(); "
-        "import custom_components.amshan.config_flow"
-    )
     result = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", code],
+        [sys.executable, "-c", f"import logging; logging.basicConfig(); {code}"],
         capture_output=True,
-        check=True,
+        check=False,
         cwd=Path(__file__).parents[1],
         text=True,
     )
-    told = "the 'amshan' custom integration"
-    lines = result.stderr.lower().splitlines()
-    assert not any("deprecated" in line and told in line for line in lines), (
+    assert result.returncode == 0, result.stderr
+    # "was used from amshan", or the module for deprecated members of a class,
+    # whichever issue tracker Home Assistant then points to
+    told = re.compile(r"\bfrom amshan\b|\bcustom_components\.amshan\b")
+    lines = result.stderr.splitlines()
+    return [line for line in lines if "deprecated" in line and told.search(line)], (
         result.stderr
     )
+
+
+def test_config_flow_uses_no_deprecated_constants() -> None:
+    """Importing the integration makes Home Assistant log no deprecation of amshan.
+
+    The platforms too, as a deprecated member of an entity is told of when its
+    class is made.
+    """
+    modules = ("config_flow", "diagnostics", "repairs", "sensor")
+    code = "; ".join(f"import custom_components.amshan.{name}" for name in modules)
+    told, stderr = _amshan_deprecations(code)
+    assert not told, stderr
+
+
+@pytest.mark.skipif(
+    not hasattr(typing_helpers, "Undefined"),
+    reason="UNDEFINED is deprecated from Home Assistant 2026.12",
+)
+def test_a_deprecation_told_of_amshan_is_found() -> None:
+    """A deprecated alias used from a module of amshan is found by the test above."""
+    code = (
+        "import pathlib, custom_components.amshan as amshan; "
+        "path = str(pathlib.Path(amshan.__file__).with_name('_probe.py')); "
+        "probe = 'import homeassistant.helpers.typing as t; t.UNDEFINED'; "
+        "module = {'__name__': 'custom_components.amshan._probe'}; "
+        "exec(compile(probe, path, 'exec'), module)"
+    )
+    told, stderr = _amshan_deprecations(code)
+    assert told, stderr
 
 
 async def test_network_form_has_a_host_and_a_port(hass: HomeAssistant) -> None:
