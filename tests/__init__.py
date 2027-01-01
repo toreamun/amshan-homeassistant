@@ -221,7 +221,10 @@ async def async_advance(
 async def async_setup_mqtt_entry(
     hass: HomeAssistant, topics: str, meter_info: dict[str, Any] | None = None
 ) -> MockConfigEntry:
-    """Set up an MQTT config entry; MQTT is set up only if the test sets it up."""
+    """Set up an MQTT config entry; MQTT is set up only if the test sets it up.
+
+    With meter_info, the entry has it stored, as after its setup.
+    """
     stored = {} if meter_info is None else {CONF_METER_INFO: meter_info}
     entry = MockConfigEntry(
         domain=DOMAIN,

@@ -355,7 +355,9 @@ async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
     """A Tibber Pulse envelope with telegrams of two meters gives the stored one.
 
     The telegram of the other meter comes last, so that it would be the value left,
-    and has the voltage of L2, which the stored meter does not send.
+    and has the voltage of L2, which the stored meter does not send. It has the same
+    gas meter, so only the id of the electricity meter tells them apart. One warning
+    is logged, and no error.
     """
     entry = await async_setup_mqtt_entry(hass, "han/meter", P1_STORED)
     envelope = p1_envelope(
@@ -379,3 +381,4 @@ async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
     assert hass.states.get(voltage).state == "230.1"
     assert not [e for e in entities if e.unique_id.endswith("-voltage_l2")]
     assert len(_warnings(caplog)) == 1
+    assert_no_errors(caplog)

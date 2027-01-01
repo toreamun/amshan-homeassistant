@@ -120,7 +120,9 @@ async def test_entry_without_data_leaves_other_entries_available(
 
 @pytest.mark.usefixtures("mock_meter_connection")
 async def test_data_for_one_entry_leaves_another_unavailable(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Data again makes the sensors of its own entry available, not of another."""
     kaifa = await async_setup_tcp_entry(hass, entry_id="01JAMSHANTESTENTRYKAIFA000")
@@ -135,6 +137,7 @@ async def test_data_for_one_entry_leaves_another_unavailable(
 
     assert STATE_UNAVAILABLE not in _amshan_states(hass, kamstrup)
     assert _amshan_states(hass, kaifa) == {STATE_UNAVAILABLE}
+    assert_no_errors(caplog)
 
 
 async def test_all_sensors_available_again_on_data(
