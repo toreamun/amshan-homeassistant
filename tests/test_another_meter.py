@@ -28,7 +28,7 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import checksum, p1_envelope, p1_readout
+from .frames import p1_envelope, p1_readout, with_replaced
 from .p1 import (
     GAS_METER_ID,
     NEW_GAS_METER_ID,
@@ -64,12 +64,12 @@ def _stored(meter_id: str | None) -> dict[str, Any]:
 
 def _kaifa_long_from(meter_id: str) -> hdlc.HdlcFrame:
     """Return the long Kaifa list as sent by a meter with another meter id."""
-    raw = read_fixture_bytes(KAIFA_LONG)
-    body = raw[1:-3].replace(KAIFA_METER_ID.encode(), meter_id.encode())
-    assert body != raw[1:-3]
+    raw = with_replaced(
+        read_fixture_bytes(KAIFA_LONG), KAIFA_METER_ID.encode(), meter_id.encode()
+    )
     [frame] = hdlc.HdlcFrameReader(
         use_octet_stuffing=False, use_abort_sequence=False
-    ).read(b"\x7e" + body + checksum(body) + b"\x7e")
+    ).read(raw)
     assert frame.is_valid
     return frame
 

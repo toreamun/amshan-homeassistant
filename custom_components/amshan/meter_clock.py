@@ -20,10 +20,6 @@ def local_time(clock: dt.datetime) -> dt.datetime:
     # Fold 1 is the second of the hour that comes twice, an hour after the first.
     # In the hour summer time skips, fold 1 comes before, and is not used.
     later = local.replace(fold=1)
-    if (
-        clock.tzinfo is not None
-        and clock.utcoffset() == later.utcoffset()
-        and later.timestamp() > local.timestamp()
-    ):
+    if clock.utcoffset() == later.utcoffset() and later.timestamp() > local.timestamp():
         return later
     return local
