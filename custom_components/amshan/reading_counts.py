@@ -1,6 +1,5 @@
 """Counts of what comes from a meter while it is read, for the diagnostics."""
 
-import datetime as dt
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
@@ -10,6 +9,8 @@ from .counting_reader import CountingReader
 from .meter_clock import local_time
 
 if TYPE_CHECKING:
+    import datetime as dt
+
     from han import common as han_type
 
 
@@ -87,14 +88,14 @@ class ReadingCounts:
             self._broken += 1
         self._last_broken.message_received(message)
 
-    def used(self, meter_clock: object = None) -> None:
+    def used(self, meter_clock: dt.datetime | None = None) -> None:
         """Note the time of a message that the sensors are updated from.
 
         With the clock of the meter, if the message has it, and how far behind it
         the message came.
         """
         self._last_used = dt_util.utcnow()
-        if isinstance(meter_clock, dt.datetime):
+        if meter_clock is not None:
             self._last_meter_clock = local_time(meter_clock)
             behind = self._last_used - self._last_meter_clock
             self._meter_clock_behind = round(behind.total_seconds(), 1)

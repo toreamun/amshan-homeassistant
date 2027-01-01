@@ -7,12 +7,14 @@ Aidon and P1 meters do. Norwegian Aidon meters tell a deviation that is wrong: 0
 or +60 in summer.
 """
 
+from collections.abc import Iterator
 import datetime as dt
+import zoneinfo
 
 import pytest
 
 from custom_components.amshan.meter_clock import local_time
-from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 
 def _clock(*time: int, offset_minutes: int | None = None) -> dt.datetime:
@@ -26,33 +28,34 @@ def _clock(*time: int, offset_minutes: int | None = None) -> dt.datetime:
 
 
 @pytest.fixture(autouse=True)
-async def oslo(hass: HomeAssistant) -> None:
-    """Let Home Assistant stand in Oslo."""
-    await hass.config.async_set_time_zone("Europe/Oslo")
+def oslo() -> Iterator[None]:
+    """Let Home Assistant stand in Oslo, without starting it."""
+    before = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(zoneinfo.ZoneInfo("Europe/Oslo"))
+    yield
+    dt_util.set_default_time_zone(before)
 
 
 @pytest.mark.parametrize(
-    ("clock", "expected"),
-    [
-        (_clock(2022, 12, 26, 9, 40), "2022-12-26T08:40:00+00:00"),
-        (_clock(2022, 7, 1, 9, 40), "2022-07-01T07:40:00+00:00"),
-        # A Norwegian Aidon tells 0; another meter may tell UTC-1 or the right one
-        (_clock(2022, 12, 26, 9, 40, offset_minutes=0), "2022-12-26T08:40:00+00:00"),
-        (_clock(2022, 7, 1, 9, 40, offset_minutes=0), "2022-07-01T07:40:00+00:00"),
-        (
-            _clock(2022, 12, 26, 9, 40, offset_minutes=-60),
-            "2022-12-26T08:40:00+00:00",
-        ),
-        (
-            _clock(2022, 12, 26, 9, 40, offset_minutes=60),
-            "2022-12-26T08:40:00+00:00",
-        ),
-    ],
-    ids=["winter", "summer", "aidon-winter", "aidon-summer", "utc-1", "utc+1"],
+    "offset", [None, 0, -60, 60], ids=["without", "aidon", "utc-1", "right"]
 )
-def test_clock_shows_local_time(clock: dt.datetime, expected: str) -> None:
+def test_winter_clock_shows_local_time(offset: int | None) -> None:
     """09:40 on the clock of the meter is 09:40 in Oslo, whatever deviation it tells."""
-    assert local_time(clock).astimezone(dt.UTC).isoformat() == expected
+    clock = _clock(2022, 12, 26, 9, 40, offset_minutes=offset)
+    assert (
+        local_time(clock).astimezone(dt.UTC).isoformat() == "2022-12-26T08:40:00+00:00"
+    )
+
+
+@pytest.mark.parametrize(
+    "offset", [None, 0, -60, 120], ids=["without", "aidon", "old-aidon", "right"]
+)
+def test_summer_clock_shows_local_time(offset: int | None) -> None:
+    """In summer, 09:40 in Oslo is 07:40 UTC, whatever deviation the meter tells."""
+    clock = _clock(2022, 7, 1, 9, 40, offset_minutes=offset)
+    assert (
+        local_time(clock).astimezone(dt.UTC).isoformat() == "2022-07-01T07:40:00+00:00"
+    )
 
 
 @pytest.mark.parametrize(

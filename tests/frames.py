@@ -27,6 +27,14 @@ def with_bad_fcs(raw: bytes) -> bytes:
     return raw[:-3] + bytes([raw[-3] ^ 0xFF]) + raw[-2:]
 
 
+def with_replaced(raw: bytes, old: bytes, new: bytes) -> bytes:
+    """Return the frame with old, found once, replaced, and its FCS made again."""
+    body = raw[1:-3]
+    assert body.count(old) == 1
+    body = body.replace(old, new)
+    return FLAG + body + checksum(body) + FLAG
+
+
 # The addresses and the control field of the frames built here
 ADDRESS_CONTROL = b"\x41\x08\x83\x13"
 

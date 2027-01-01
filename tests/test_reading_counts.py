@@ -24,7 +24,7 @@ from . import (
     read_fixture_bytes,
     tcp_data,
 )
-from .frames import FLAG, checksum, frame, han_record, pulse_envelope, with_bad_fcs
+from .frames import frame, han_record, pulse_envelope, with_bad_fcs, with_replaced
 
 KAIFA_LONG_FRAME = read_fixture_bytes(KAIFA_LONG)
 
@@ -286,14 +286,15 @@ AIDON_TIME_NOT_SPECIFIED = bytes.fromhex("07e6090104133a32ff8000ff")
 # One sent in 2019 told +60 in summer.
 AIDON_TIME_AS_NORWEGIAN_AIDON = bytes.fromhex("07e6090104133a32ff000000")
 AIDON_TIME_AS_OLD_NORWEGIAN_AIDON = bytes.fromhex("07e6090104133a32ff003c00")
+# When the Aidon list is received, its clock as local time, and the seconds behind
+AIDON_RECEIVED = ("2022-09-01T17:59:01+00:00", "2022-09-01T19:58:50+02:00", 11.0)
 
 
 def _aidon_with_time(time: bytes) -> bytes:
     """Return the hourly Aidon list with another deviation."""
-    raw = read_fixture_bytes(AIDON_HOURLY)
-    assert raw.count(AIDON_TIME_NOT_SPECIFIED) == 1
-    body = raw[1:-3].replace(AIDON_TIME_NOT_SPECIFIED, time)
-    return FLAG + body + checksum(body) + FLAG
+    return with_replaced(
+        read_fixture_bytes(AIDON_HOURLY), AIDON_TIME_NOT_SPECIFIED, time
+    )
 
 
 @pytest.mark.parametrize(
@@ -305,18 +306,8 @@ def _aidon_with_time(time: bytes) -> bytes:
             "2022-12-26T09:40:00+01:00",
             2.5,
         ),
-        (
-            _aidon_with_time(AIDON_TIME_AS_NORWEGIAN_AIDON),
-            "2022-09-01T17:59:01+00:00",
-            "2022-09-01T19:58:50+02:00",
-            11.0,
-        ),
-        (
-            _aidon_with_time(AIDON_TIME_AS_OLD_NORWEGIAN_AIDON),
-            "2022-09-01T17:59:01+00:00",
-            "2022-09-01T19:58:50+02:00",
-            11.0,
-        ),
+        (_aidon_with_time(AIDON_TIME_AS_NORWEGIAN_AIDON), *AIDON_RECEIVED),
+        (_aidon_with_time(AIDON_TIME_AS_OLD_NORWEGIAN_AIDON), *AIDON_RECEIVED),
     ],
     ids=["kaifa", "norwegian-aidon", "old-norwegian-aidon"],
 )
@@ -354,7 +345,6 @@ async def test_list_without_the_clock_leaves_the_last_one(
     counts.used(dt.datetime(2026, 12, 16, 21, 0))  # noqa: DTZ001
     freezer.tick(10)
     counts.used()
-    counts.used("not a time")
 
     reading = counts.as_dict(is_connected=True)
     assert reading["last_used"] == "2026-12-16T20:00:15+00:00"
