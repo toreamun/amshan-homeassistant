@@ -67,7 +67,7 @@ async def _async_setup_with_p1_telegram(
 async def _async_receive_p1_telegram(
     hass: HomeAssistant, entry: MockConfigEntry, keys: list[str] | None = None
 ) -> None:
-    """Receive a telegram with the lines of PHASE_POWER_LINES given, or all."""
+    """Receive a telegram with the lines of PHASE_POWER_LINES given, or all if None."""
     readout = dlde.DataReadout(
         p1_readout(
             P1_IDENT,
@@ -76,7 +76,10 @@ async def _async_receive_p1_telegram(
                 "1-0:1.7.0(01.777*kW)",
                 # Entities are made from a list with the voltage
                 "1-0:32.7.0(230.1*V)",
-                *(PHASE_POWER_LINES[key][0] for key in keys or PHASE_POWER_LINES),
+                *(
+                    PHASE_POWER_LINES[key][0]
+                    for key in (PHASE_POWER_LINES if keys is None else keys)
+                ),
             ],
         )
     )

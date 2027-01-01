@@ -47,6 +47,10 @@ async def test_pause_doubles_after_a_drop_a_try_and_a_drop(
             await async_advance(hass, freezer, 1)
             passed = at
             assert tried == expected[:count]
+
+        # And no other try soon after
+        await async_advance(hass, freezer, 20)
+        assert tried == expected
     finally:
         stop()
 
