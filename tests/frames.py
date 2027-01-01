@@ -1,7 +1,7 @@
 """Build synthetic meter frames and Tibber Pulse envelopes for tests.
 
 The frames are built from scratch with made-up values, so tests do not depend on
-captured consumption data.
+captured consumption data. with_replaced changes a part of a captured frame.
 """
 
 import zlib
@@ -28,8 +28,12 @@ def with_bad_fcs(raw: bytes) -> bytes:
 
 
 def with_replaced(raw: bytes, old: bytes, new: bytes) -> bytes:
-    """Return the frame with old, found once, replaced, and its FCS made again."""
+    """Return the frame with old, found once, replaced, and its FCS made again.
+
+    Only the FCS is made again, so new must be as long as old, after the header.
+    """
     body = raw[1:-3]
+    assert len(new) == len(old)
     assert body.count(old) == 1
     body = body.replace(old, new)
     return FLAG + body + checksum(body) + FLAG

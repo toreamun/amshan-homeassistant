@@ -1,10 +1,10 @@
 """Tests of how the clock of the meter is read, for the diagnostics.
 
 The clock of the meter shows local time, and is read in the time zone of Home
-Assistant, as the meter stands where Home Assistant does. han gives it without a
-time zone when the meter does not tell its deviation from UTC, as Kaifa, Swedish
-Aidon and P1 meters do. Norwegian Aidon meters tell a deviation that is wrong: 0,
-or +60 in summer.
+Assistant. han gives it without a time zone when the meter does not tell its
+deviation from UTC, as most do, and for P1, whose S/W it drops. Some Norwegian
+Aidon meters tell a deviation that is wrong: 0, or +60 in summer in the DLMS
+sign, which han reads as UTC-01:00.
 """
 
 from collections.abc import Iterator
@@ -61,7 +61,8 @@ def test_summer_clock_shows_local_time(offset: int | None) -> None:
 @pytest.mark.parametrize(
     ("clock", "expected"),
     [
-        # In summer time, as a meter that tells the right deviation sends it
+        # The first in summer time and the second in winter time, as a meter that
+        # tells the right deviation sends them
         (
             _clock(2026, 10, 25, 2, 30, offset_minutes=120),
             "2026-10-25T00:30:00+00:00",
@@ -90,5 +91,8 @@ def test_summer_clock_shows_local_time(offset: int | None) -> None:
     ids=["first", "second", "without", "second-aidon", "missing"],
 )
 def test_deviation_tells_the_two_0230_apart(clock: dt.datetime, expected: str) -> None:
-    """In the night summer time ends, a deviation that fits the second is used."""
+    """In the night summer time ends, a deviation that fits the second is used.
+
+    In the night summer time begins, the skipped hour is read as before it.
+    """
     assert local_time(clock).astimezone(dt.UTC).isoformat() == expected

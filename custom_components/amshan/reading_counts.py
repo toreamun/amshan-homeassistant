@@ -91,8 +91,10 @@ class ReadingCounts:
     def used(self, meter_clock: dt.datetime | None = None) -> None:
         """Note the time of a message that the sensors are updated from.
 
-        With the clock of the meter, if the message has it, and how far behind it
-        the message came.
+        If the message has the clock of the meter, also note the clock as local
+        time, and the seconds from it until now, negative if the clock is ahead.
+        They hold both the error of the clock and the delay of the message. A
+        message without the clock keeps the last clock and its seconds.
         """
         self._last_used = dt_util.utcnow()
         if meter_clock is not None:

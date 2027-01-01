@@ -11,10 +11,16 @@ if TYPE_CHECKING:
 def local_time(clock: dt.datetime) -> dt.datetime:
     """Return the time on the clock of a meter as local time of Home Assistant.
 
-    The clock shows local time, as the meter stands where Home Assistant does. The
-    deviation from UTC a meter may tell is not trusted: Norwegian Aidon meters tell
-    0, or +60 in summer, with local time. It only tells the two hours apart when
-    summer time ends, if it fits the second.
+    The clock is taken to show the local time of Home Assistant. If Home Assistant
+    stands in another time zone than the meter, the time is off by the difference,
+    also for a meter that tells a right deviation.
+
+    The deviation from UTC a meter may tell is not trusted. Some Norwegian Aidon
+    meters tell 0 with local time, and one told +60 in summer (DLMS sign, which han
+    reads as UTC-01:00). The deviation only picks the second of the hour that comes
+    twice when summer time ends, if it fits that hour. Without a deviation, or with
+    one that fits neither, the first is taken. A time in the hour summer time skips
+    is read with the offset from before.
     """
     local = clock.replace(tzinfo=dt_util.get_default_time_zone(), fold=0)
     # Fold 1 is the second of the hour that comes twice, an hour after the first.

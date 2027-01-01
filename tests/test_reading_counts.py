@@ -8,12 +8,18 @@ from unittest.mock import MagicMock, patch
 from freezegun.api import FrozenDateTimeFactory
 from han.meter_connection import SmartMeterMessageProtocol
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_mqtt_message,
+    async_fire_time_changed,
+)
 
 from custom_components.amshan.const import CONF_METER_INFO, DOMAIN, ConnectionType
 from custom_components.amshan.diagnostics import async_get_config_entry_diagnostics
 from custom_components.amshan.reading_counts import ReadingCounts
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 
 from . import (
     AIDON_HOURLY,
@@ -281,7 +287,8 @@ async def test_counts_start_again_when_the_entry_is_loaded(
 
 
 # The long Kaifa list was sent 2022-12-26 09:40:00, and the hourly Aidon list
-# 2022-09-01 19:58:50, with the deviation not specified. A Norwegian Aidon tells 0.
+# 2022-09-01 19:58:50, with the deviation not specified, as the fixture's Aidon
+# sends it. Some Norwegian Aidon meters tell 0.
 AIDON_TIME_NOT_SPECIFIED = bytes.fromhex("07e6090104133a32ff8000ff")
 # One sent in 2019 told +60 in summer.
 AIDON_TIME_AS_NORWEGIAN_AIDON = bytes.fromhex("07e6090104133a32ff000000")
@@ -336,7 +343,7 @@ async def test_clock_of_the_meter(
 async def test_list_without_the_clock_leaves_the_last_one(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    """None before a list with the clock, and the last one after a list without."""
+    """None before a list with a clock; after one without, the last and its seconds."""
     await hass.config.async_set_time_zone("Europe/Oslo")
     freezer.move_to("2026-12-16T20:00:05+00:00")
     counts = ReadingCounts()
@@ -350,3 +357,48 @@ async def test_list_without_the_clock_leaves_the_last_one(
     assert reading["last_used"] == "2026-12-16T20:00:15+00:00"
     assert reading["last_meter_clock"] == "2026-12-16T21:00:00+01:00"
     assert reading["meter_clock_behind_seconds"] == 5.0
+
+
+async def test_clock_in_the_hour_that_comes_twice(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """The second 02:30 the night summer time ends is behind from the later time."""
+    await hass.config.async_set_time_zone("Europe/Oslo")
+    freezer.move_to("2026-10-25T01:30:04+00:00")
+    counts = ReadingCounts()
+
+    counts.used(
+        dt.datetime(2026, 10, 25, 2, 30, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+    )
+
+    reading = counts.as_dict(is_connected=True)
+    assert reading["last_meter_clock"] == "2026-10-25T02:30:00+01:00"
+    assert reading["meter_clock_behind_seconds"] == 4.0
+
+
+async def test_sensors_stay_available_when_the_diagnostics_fail(
+    hass: HomeAssistant, server: FakeServer, freezer: FrozenDateTimeFactory
+) -> None:
+    """A fault in what the diagnostics note does not make the sensors unavailable.
+
+    The watchdog is told of the list before the counts are, as the counts are
+    only for the diagnostics.
+    """
+    entry = await async_setup_tcp_entry(hass)
+    await _async_let_tasks_run(hass)
+
+    with patch.object(ReadingCounts, "used", side_effect=RuntimeError):
+        for _ in range(3):
+            await server.async_send(hass, KAIFA_LONG_FRAME)
+            freezer.tick(40)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    enabled = [
+        e.entity_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if not e.disabled
+    ]
+    assert enabled
+    assert all(hass.states.get(e).state != STATE_UNAVAILABLE for e in enabled)
