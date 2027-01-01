@@ -17,8 +17,8 @@ def local_time(clock: dt.datetime) -> dt.datetime:
 
     The deviation from UTC a meter may tell is not trusted. Some Norwegian Aidon
     meters tell 0 with local time, and one told +60 in summer (DLMS sign, which han
-    reads as UTC-01:00). The deviation only picks the second of the hour that comes
-    twice when summer time ends, if it fits that hour. Without a deviation, or with
+    reads as UTC-01:00). The deviation only picks the second of an hour that comes
+    twice, as when summer time ends, if it fits that hour. Without a deviation, or with
     one that fits neither, the first is taken. A time in the hour summer time skips
     is read with the offset from before.
     """

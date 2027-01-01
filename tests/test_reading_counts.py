@@ -386,19 +386,20 @@ async def test_sensors_stay_available_when_the_diagnostics_fail(
     """
     entry = await async_setup_tcp_entry(hass)
     await _async_let_tasks_run(hass)
+    registry = er.async_get(hass)
 
-    with patch.object(ReadingCounts, "used", side_effect=RuntimeError):
-        for _ in range(3):
+    with patch.object(ReadingCounts, "used", side_effect=RuntimeError) as used:
+        for count in range(1, 4):
             await server.async_send(hass, KAIFA_LONG_FRAME)
             freezer.tick(40)
             async_fire_time_changed(hass)
             await hass.async_block_till_done()
 
-    registry = er.async_get(hass)
-    enabled = [
-        e.entity_id
-        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if not e.disabled
-    ]
-    assert enabled
-    assert all(hass.states.get(e).state != STATE_UNAVAILABLE for e in enabled)
+            assert used.call_count == count
+            enabled = [
+                e.entity_id
+                for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if not e.disabled
+            ]
+            assert enabled
+            assert all(hass.states.get(e).state != STATE_UNAVAILABLE for e in enabled)
