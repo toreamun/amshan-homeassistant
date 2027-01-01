@@ -75,3 +75,55 @@ jobs:
             echo "pytest job (pytest and mypy): $RESULT"
             exit 1
           fi
+
+  # The next Home Assistant release, to see early what it breaks. Only a warning:
+  # the job may fail without failing the workflow, and "pytest result" does not
+  # need it. The packages Home Assistant pins differently from the tested
+  # releases are set from its package_constraints.txt.
+  pytest-next:
+    name: "pytest (next Home Assistant ${{ matrix.homeassistant }})"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    strategy:
+      matrix:
+        include:
+          - homeassistant: "2027.1.0b0"
+            pins: "habluetooth==10.0.1 aiohasupervisor==0.12.0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: "pip"
+          cache-dependency-path: requirements*.txt
+
+      - name: "Install requirements"
+        id: install
+        env:
+          HOMEASSISTANT_VERSION: ${{ matrix.homeassistant }}
+          PINS: ${{ matrix.pins }}
+        run: |
+          sed -i "s/^pytest-homeassistant==.*/pytest-homeassistant==${HOMEASSISTANT_VERSION}/" requirements_test.txt
+          for pin in $PINS; do
+            sed -i "s/^${pin%%==*}==.*/${pin}/" requirements_test.txt
+            grep -qx "$pin" requirements_test.txt
+          done
+          python3 -m pip install -r requirements_typing.txt
+          installed=$(python3 -c "from homeassistant.const import __version__; print(__version__)")
+          if [ "$installed" != "$HOMEASSISTANT_VERSION" ]; then
+            echo "Home Assistant $installed is installed, not $HOMEASSISTANT_VERSION"
+            exit 1
+          fi
+
+      - name: Run pytest
+        run: python3 -m pytest
+
+      - name: Run mypy
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python3 -m mypy
