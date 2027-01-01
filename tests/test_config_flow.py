@@ -101,8 +101,10 @@ def test_config_flow_uses_no_deprecated_constants() -> None:
     """Importing the config flow makes Home Assistant log no deprecation of amshan.
 
     Home Assistant names the integration that used what is deprecated, as "the
-    'amshan' custom integration". Warnings of other packages, such as those Home
-    Assistant itself imports, are left out, also when their path has amshan in it.
+    'amshan' custom integration" when it has no issue tracker to point to, as
+    without a running Home Assistant. Warnings of other packages, such as those
+    Home Assistant itself imports, are left out, also when their path has amshan
+    in it.
     """
     code = (
         "import logging; logging.basicConfig(); "
@@ -117,7 +119,7 @@ def test_config_flow_uses_no_deprecated_constants() -> None:
     )
     told = "the 'amshan' custom integration"
     lines = result.stderr.lower().splitlines()
-    assert not [line for line in lines if "deprecated" in line and told in line], (
+    assert not any("deprecated" in line and told in line for line in lines), (
         result.stderr
     )
 
