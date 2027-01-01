@@ -33,7 +33,11 @@ from custom_components.amshan.const import (
     DOMAIN,
     ConnectionType,
 )
-from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigEntryDisabler,
+    ConfigEntryState,
+)
 from homeassistant.const import CONF_DEVICE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
@@ -96,6 +100,17 @@ def _data(connection_type: str, config: dict[str, Any]) -> dict[str, Any]:
         CONF_CONNECTION_CONFIG: config,
         CONF_METER_INFO: KAIFA_METER_INFO,
     }
+
+
+# From Home Assistant 2027.1, it refuses to change an entry that is disabled or
+# not migrated, before the flow of the integration starts
+HOME_ASSISTANT_REFUSES = hasattr(ConfigEntry, "_async_check_flow_update")
+ONLY_IF_HOME_ASSISTANT_DOES_NOT_REFUSE = pytest.mark.skipif(
+    HOME_ASSISTANT_REFUSES, reason="Home Assistant refuses it before the flow"
+)
+ONLY_IF_HOME_ASSISTANT_REFUSES = pytest.mark.skipif(
+    not HOME_ASSISTANT_REFUSES, reason="Home Assistant leaves it to the flow"
+)
 
 
 def _entry(**changes: Any) -> MockConfigEntry:
@@ -707,6 +722,7 @@ async def test_entry_waiting_to_retry_does_not_retry_while_the_meter_is_read(
     assert entry.state is ConfigEntryState.LOADED
 
 
+@ONLY_IF_HOME_ASSISTANT_DOES_NOT_REFUSE
 @pytest.mark.parametrize(
     ("fixture", "stored"), [(KAIFA_LONG, True), (None, False)], ids=["read", "failed"]
 )
@@ -728,6 +744,23 @@ async def test_disabled_entry_is_not_started(
 
     assert entry.state is ConfigEntryState.NOT_LOADED
     assert (entry.data[CONF_CONNECTION_TYPE] == "serial") is stored
+
+
+@ONLY_IF_HOME_ASSISTANT_REFUSES
+async def test_home_assistant_refuses_to_change_a_disabled_entry(
+    hass: HomeAssistant,
+) -> None:
+    """The entry is left as it is, and not started."""
+    entry = _entry(disabled_by=ConfigEntryDisabler.USER)
+    entry.add_to_hass(hass)
+    data = dict(entry.data)
+
+    result = await entry.start_reconfigure_flow(hass)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "entry_disabled"
+    assert entry.data == data
+    assert entry.state is ConfigEntryState.NOT_LOADED
 
 
 async def test_entry_disabled_while_the_meter_is_read_is_not_started(
@@ -1422,6 +1455,7 @@ async def test_meter_set_up_before_it_is_confirmed_is_refused(
     assert entry.data[CONF_CONNECTION_CONFIG] == SAME_ADDRESS
 
 
+@ONLY_IF_HOME_ASSISTANT_DOES_NOT_REFUSE
 async def test_entry_that_cannot_be_migrated_is_refused(hass: HomeAssistant) -> None:
     """Such an entry cannot be loaded, whatever connection it has."""
     entry = _entry(version=2)
@@ -1434,6 +1468,24 @@ async def test_entry_that_cannot_be_migrated_is_refused(hass: HomeAssistant) -> 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "cannot_migrate"
     assert result["description_placeholders"]["title"] == KAIFA_TITLE
+
+
+@ONLY_IF_HOME_ASSISTANT_REFUSES
+async def test_home_assistant_refuses_to_change_an_entry_not_migrated(
+    hass: HomeAssistant,
+) -> None:
+    """An entry whose migration failed is left as it is."""
+    entry = _entry(version=2)
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    data = dict(entry.data)
+
+    result = await entry.start_reconfigure_flow(hass)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "entry_not_migrated"
+    assert entry.data == data
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
 
 
 async def test_entry_that_failed_to_unload_since_the_menu_is_not_changed(
