@@ -11,13 +11,7 @@ from pytest_homeassistant.common import (
     async_fire_time_changed,
 )
 
-from custom_components.amshan.const import (
-    CONF_CONNECTION_CONFIG,
-    CONF_CONNECTION_TYPE,
-    CONF_METER_INFO,
-    CONF_MQTT_TOPICS,
-    DOMAIN,
-)
+from custom_components.amshan.const import CONF_METER_INFO, DOMAIN
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -30,6 +24,7 @@ from . import (
     assert_no_errors,
     async_receive,
     async_receive_message,
+    async_setup_mqtt_entry,
     read_fixture_bytes,
     tcp_data,
 )
@@ -362,18 +357,7 @@ async def test_pulse_envelope_from_two_meters_uses_only_the_stored_one(
     The telegram of the other meter comes last, so that it would be the value left,
     and has the voltage of L2, which the stored meter does not send.
     """
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        version=3,
-        data={
-            CONF_CONNECTION_TYPE: "hass_mqtt",
-            CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: "han/meter"},
-            CONF_METER_INFO: P1_STORED,
-        },
-    )
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    entry = await async_setup_mqtt_entry(hass, "han/meter", P1_STORED)
     envelope = p1_envelope(
         p1_with_gas_meter(GAS_METER_ID, 230.1).as_bytes,
         p1_readout(

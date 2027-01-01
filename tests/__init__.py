@@ -5,14 +5,20 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 from han import hdlc
 from han.common import MeterMessageBase, MeterMessageType
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, load_fixture
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    load_fixture,
+)
 
 from custom_components.amshan.const import (
     CONF_CONNECTION_CONFIG,
     CONF_CONNECTION_TYPE,
+    CONF_METER_INFO,
     CONF_MQTT_TOPICS,
     CONF_SERIAL_BAUDRATE,
     CONF_SERIAL_BYTESIZE,
@@ -203,14 +209,27 @@ async def async_receive_message(
     await hass.async_block_till_done()
 
 
-async def async_setup_mqtt_entry(hass: HomeAssistant, topics: str) -> MockConfigEntry:
+async def async_advance(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, seconds: float
+) -> None:
+    """Let time pass and run the timers that are due."""
+    freezer.tick(seconds)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def async_setup_mqtt_entry(
+    hass: HomeAssistant, topics: str, meter_info: dict[str, Any] | None = None
+) -> MockConfigEntry:
     """Set up an MQTT config entry; MQTT is set up only if the test sets it up."""
+    stored = {} if meter_info is None else {CONF_METER_INFO: meter_info}
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=3,
         data={
             CONF_CONNECTION_TYPE: "hass_mqtt",
             CONF_CONNECTION_CONFIG: {CONF_MQTT_TOPICS: topics},
+            **stored,
         },
     )
     entry.add_to_hass(hass)

@@ -45,7 +45,7 @@ PHASE_POWER_LINES = {
 }
 
 
-async def _async_setup_with_p1_telegram(
+async def _async_setup_p1_entry(
     hass: HomeAssistant, options: dict | None = None
 ) -> MockConfigEntry:
     data = {**tcp_data(), CONF_METER_INFO: P1_METER_INFO}
@@ -53,13 +53,21 @@ async def _async_setup_with_p1_telegram(
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    return entry
+
+
+async def _async_setup_with_p1_telegram(
+    hass: HomeAssistant, options: dict | None = None
+) -> MockConfigEntry:
+    entry = await _async_setup_p1_entry(hass, options)
     await _async_receive_p1_telegram(hass, entry)
     return entry
 
 
 async def _async_receive_p1_telegram(
-    hass: HomeAssistant, entry: MockConfigEntry
+    hass: HomeAssistant, entry: MockConfigEntry, phases: list[str] | None = None
 ) -> None:
+    """Receive a telegram with the power of the phases given, or of all."""
     readout = dlde.DataReadout(
         p1_readout(
             P1_IDENT,
@@ -68,7 +76,7 @@ async def _async_receive_p1_telegram(
                 "1-0:1.7.0(01.777*kW)",
                 # Entities are made from a list with the voltage
                 "1-0:32.7.0(230.1*V)",
-                *(line for line, _ in PHASE_POWER_LINES.values()),
+                *(PHASE_POWER_LINES[key][0] for key in phases or PHASE_POWER_LINES),
             ],
         )
     )
@@ -161,24 +169,9 @@ async def test_power_is_made_only_for_the_phases_a_meter_sends(
     hass: HomeAssistant,
 ) -> None:
     """A meter that sends the power of one phase gets no sensors for the others."""
-    data = {**tcp_data(), CONF_METER_INFO: P1_METER_INFO}
-    entry = MockConfigEntry(domain=DOMAIN, version=3, data=data)
-    entry.add_to_hass(hass)
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    entry = await _async_setup_p1_entry(hass)
     sent = "active_power_import_l1"
-    readout = dlde.DataReadout(
-        p1_readout(
-            P1_IDENT,
-            [
-                f"0-0:96.1.1({METER_ID})",
-                "1-0:1.7.0(01.777*kW)",
-                "1-0:32.7.0(230.1*V)",
-                PHASE_POWER_LINES[sent][0],
-            ],
-        )
-    )
-    await async_receive_message(hass, entry, readout)
+    await _async_receive_p1_telegram(hass, entry, [sent])
 
     made = {
         e.unique_id.rsplit("-", 1)[-1]
