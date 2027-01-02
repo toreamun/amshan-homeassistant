@@ -1,0 +1,340 @@
+{
+  "config": {
+    "abort": {
+      "already_configured": "Bu sayaç {connection} üzerinde “{title}” olarak zaten kurulmuş.",
+      "connection_in_use": "“{title}” zaten {connection} bağlantısını kullanıyor.\nBu girdi bir sayaç kimliği olmadan kurulduğundan bağlantı başka bir girdiyle paylaşılamaz.",
+      "meter_needs_own_connection": "Sayaçtan gelen verilerde sayaç kimliği bulunamadı ve “{title}” zaten {connection} bağlantısını kullanıyor.\nSayaç kimliği olmayan bir sayacın kendine ait bir bağlantısı olmalıdır.",
+      "reconfigure_successful": "Sayaç okundu ve bağlantı kaydedildi.",
+      "wrong_meter": "Bulunan sayaç {meter}, “{title}” girdisinin sayacı değil.\nBunun yerine yeni sayacı ayrı bir girdi olarak ekleyin.",
+      "restart_needed": "“{title}” durdurulamadığından bağlantı hâlâ kullanımda olabilir.\nHome Assistant'ı yeniden başlatıp tekrar deneyin.",
+      "cannot_migrate": "“{title}” entegrasyonun çok eski bir sürümüyle oluşturulmuş ve değiştirilemiyor.\nGirdiyi silip sayacı yeniden ekleyin."
+    },
+    "error": {
+      "cannot_connect": "Bağlanılamadı. Adresi, cihazın açık olduğunu ve başka bir programın bağlı olmadığını kontrol edip tekrar deneyin",
+      "timeout_connect": "10 saniye içinde bağlantı kurulamadı. Cihazın açık ve erişilebilir olduğunu kontrol edip tekrar deneyin",
+      "timeout_read_messages": "Sayaçtan okunabilir veri gelmedi. Okuyucunun HAN bağlantı noktasına bağlı olduğunu ve bağlantı noktasının açıldığını kontrol edin. Ağ: diğer uçtaki cihazı da kontrol edin. MQTT: konuları ve okuyucunun JSON değil ham veri gönderdiğini kontrol edin",
+      "unreadable_data": "Veri geldi ancak okunamadı. Genellikle eşlik (parity) veya baud hızı yanlıştır. Seri bağlantı noktası: otomatik algılama bulamadıysa Gelişmiş altından baud hızını ve eşliği seçin. Ağ: ser2net gibi cihazdaki ayarları ve ham veri gönderdiğini kontrol edin",
+      "serial_exception_general": "Seri bağlantı noktası açılamadı. Ayrıntılar için günlüğe bakın",
+      "serial_exception_errno_2": "Seri bağlantı noktası bulunamadı. Adaptörün takılı olduğunu kontrol edip listeden seçin veya girilen adı doğrulayın",
+      "serial_permission_denied": "Home Assistant'ın seri bağlantı noktasına erişimi yok. Konteyner ortamında cihaz konteynere aktarılmalıdır. Home Assistant doğrudan Linux üzerinde çalışıyorsa çalıştıran kullanıcının bağlantı noktasına erişimi (genellikle dialout grubunda olması) gerekir",
+      "serial_port_in_use": "Seri bağlantı noktası başka bir program veya bu entegrasyonun başka bir girdisi tarafından kullanılıyor. Zaten kurulu bir sayacı ekliyorsanız başka bir işlem gerekmez. Aksi hâlde diğer programı durdurun ya da diğer girdiyi silin veya devre dışı bırakın",
+      "serial_unsupported_url": "Seri bağlantı noktası ne bir cihaz adı ne de desteklenen türde bir URL. /dev/serial/by-id/… gibi bir cihaz adı veya rfc2217://HOST:PORT, socket://HOST:PORT ya da tcp://HOST:PORT kullanın. Listeden bir ESPHome seri vekil sunucusu seçin",
+      "serial_port_not_released": "Sayaç okundu ancak seri bağlantı noktası zamanında serbest bırakılmadı. Kısa bir süre sonra tekrar deneyin",
+      "unknown": "Beklenmeyen hata. Ayrıntılar için günlüğe bakın",
+      "host_check": "Ana bilgisayar bulunamadı. Adı kontrol edin veya IP adresini kullanın",
+      "voluptuous_host": "Bağlantı noktası olmadan geçerli bir ana bilgisayar adı veya IP adresi olmalıdır (bağlantı noktasının ayrı bir alanı vardır)",
+      "voluptuous_port": "1 ile 65535 arasında bir tam sayı olmalıdır",
+      "voluptuous_baudrate": "Baud hızı 50 ile 4000000 arasında bir tam sayı olmalıdır",
+      "voluptuous_serial_port": "/dev/serial/by-id/… gibi bir cihaz adı veya socket://HOST:PORT gibi bir URL olmalıdır",
+      "voluptuous_mqtt_topics": "Bir veya daha fazla MQTT konusu olmalıdır",
+      "mqtt_not_available": "MQTT entegrasyonunun kurulu ve etkin olduğunu kontrol edip formu yeniden gönderin",
+      "invalid_subscribe_topic": "Geçersiz MQTT konusu. + ve # bir konu düzeyinin tamamı olmalı ve # en sonda yer almalıdır",
+      "no_meter_id": "Sayaçtan gelen verilerde sayaç kimliği bulunamadı; bu nedenle “{title}” sayacı olduğu doğrulanamıyor. Tekrar deneyin",
+      "connection_in_use": "“{title}” zaten bu bağlantıyı kullanıyor. Bu girdi sayaç kimliği olmadan kurulduğundan bağlantı başka bir girdiyle paylaşılamaz",
+      "meter_needs_own_connection": "“{title}” zaten bu bağlantıyı kullanıyor. Sayaç kimliği olmayan bir sayacın veya kimliksiz kurulmuş bir girdinin kendi bağlantısı olmalıdır"
+    },
+    "step": {
+      "read_meter": {
+        "title": "Elektrik sayacı okunuyor"
+      },
+      "network_connection": {
+        "title": "Ağ cihazına bağlan",
+        "description": "ser2net veya ESPHome akış sunucusu gibi sayaç verilerini TCP üzerinden gönderen bir cihaz veya programın sunucu adı ve bağlantı noktası. Baud hızı ve eşlik orada ayarlanır.\nGenellikle aynı anda yalnızca tek istemci bağlanabilir. Aynı bağlantı noktasını okuyan başka bir program Home Assistant'ın veri almasını engelleyebilir.\n`rfc2217://` gibi bir URL için menüden “USB adaptörü veya seri bağlantı noktası” seçeneğini seçin.",
+        "data": {
+          "host": "Sunucu",
+          "port": "Bağlantı noktası"
+        },
+        "data_description": {
+          "host": "Cihazın adı veya IP adresi.",
+          "port": "Cihazda (ör. ser2net yapılandırmasında) ayarlanan TCP bağlantı noktası."
+        }
+      },
+      "serial_connection": {
+        "title": "Seri bağlantı noktasına bağlan",
+        "data": {
+          "port": "Seri bağlantı noktası"
+        },
+        "data_description": {
+          "port": "Listeden adaptörü seçin. Seri vekil sunuculu ESPHome cihazları da buradadır. Ayrıca /dev/ttyUSB0, socket://HOST:PORT (ser2net gibi ham TCP) veya rfc2217://HOST:PORT gibi bir bağlantı noktası da girebilirsiniz."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Gelişmiş",
+            "description": "Genellikle burada bir değişiklik gerekmez: baud hızı ve eşlik denenerek bulunur. Ayarlar USB adaptörleri, rfc2217:// ve ESPHome seri vekil sunucuları için kullanılır. socket:// ve tcp:// için bu ayarlar ser2net gibi diğer uçtaki cihazda yapılır.",
+            "data": {
+              "baudrate": "Baud hızı",
+              "parity": "Eşlik (Parity)",
+              "bytesize": "Veri bitleri",
+              "stopbits": "Durdurma bitleri",
+              "xonxoff": "Yazılım akış denetimi (XON/XOFF)",
+              "rtscts": "Donanım akış denetimi (RTS/CTS)",
+              "dsrdtr": "Donanım akış denetimi (DSR/DTR)"
+            },
+            "data_description": {
+              "baudrate": "Otomatik seçenek 2400 (HAN portunda M-Bus), 115200 (P1 ve OSS çipi gibi okuyucular) ile 9600 hızlarını dener. Başka bir değer de girilebilir.",
+              "parity": "Otomatik seçenek çift (E), yok (N) ve tek (O) değerlerini dener. Çalışan değer kaydedilir. P1 için yok (N) kullanılır."
+            }
+          }
+        }
+      },
+      "hass_mqtt_connection": {
+        "title": "MQTT konularına abone ol",
+        "description": "Tibber Pulse gibi bir okuyucunun sayaçtan JSON değil ham veri yayımladığı konular.\nAracının (broker) kullanıcı adı ve parolası MQTT entegrasyonunda ayarlanır.",
+        "data": {
+          "mqtt_topics": "MQTT konuları"
+        },
+        "data_description": {
+          "mqtt_topics": "Her alanda tek konu (ör. pulse/publish). Başka mesajları da alan # içeren konulardan kaçının. Okuyucunun abone olduğu değil yayımladığı konuyu kullanın."
+        }
+      },
+      "user": {
+        "title": "Sayacın nasıl bağlandığını seçin",
+        "menu_options": {
+          "serial_connection": "USB adaptörü veya seri bağlantı noktası",
+          "network_connection": "Ağ (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "USB üzerinde M-Bus adaptörü, seri bağlantı noktası, ESPHome seri vekil sunucusu veya rfc2217:// gibi URL olarak verilen ağ seri bağlantı noktası",
+          "network_connection": "ser2net veya ESPHome akış sunucusu gibi sayaç verilerini gönderen bir TCP sunucusu",
+          "hass_mqtt_connection": "Tibber Pulse gibi verileri bir MQTT aracısına gönderen bir okuyucu"
+        }
+      },
+      "reconfigure": {
+        "title": "Sayacın nasıl bağlandığını seçin",
+        "description": "“{title}” şu anda {connection} kullanıyor.\nBağlantı değiştirildiğinde sensörler ve geçmişleri korunur.",
+        "menu_options": {
+          "serial_connection": "USB adaptörü veya seri bağlantı noktası",
+          "network_connection": "Ağ (TCP)",
+          "hass_mqtt_connection": "MQTT"
+        },
+        "menu_option_descriptions": {
+          "serial_connection": "USB üzerinde M-Bus adaptörü, seri bağlantı noktası, ESPHome seri vekil sunucusu veya rfc2217:// gibi URL olarak verilen ağ seri bağlantı noktası",
+          "network_connection": "ser2net veya ESPHome akış sunucusu gibi sayaç verilerini gönderen bir TCP sunucusu",
+          "hass_mqtt_connection": "Tibber Pulse gibi verileri bir MQTT aracısına gönderen bir okuyucu"
+        }
+      },
+      "confirm_meter": {
+        "title": "Bu aynı sayaç mı?",
+        "description": "{connection} üzerinde {meter} elektrik sayacı bulundu.\nÜretici ve tür “{title}” için bilinenlerle uyuşuyor ancak o girdi sayaç kimliği olmadan kurulduğundan aynı türden başka bir sayaç ayırt edilemeyebilir. Yalnızca aynı sayaçsa devam edin."
+      }
+    },
+    "progress": {
+      "connect": "{connection} bağlantısı kuruluyor.",
+      "try_settings": "{connection} üzerinde {settings} deneniyor ({number} / {total}).\nBu işlem iki dakikaya kadar sürebilir.",
+      "wait_for_data": "{connection} üzerindeki elektrik sayacından veri bekleniyor.\nVeri gelmezse okuma bir dakikadan biraz uzun süre sonra sonlanır.",
+      "wait_for_meter_id": "Elektrik sayacından ({meter}) veri alındı.\nSayaç kimliği aranıyor."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Seçenekler",
+        "description": "Değiştirilen seçenekler kaydedildiğinde sayaç yeniden yüklenir. Bağlantı buradan değiştirilmez.",
+        "data": {
+          "scale_factor": "Akım trafosu oranı (ölçek faktörü)",
+          "live_energy_interval": "Canlı enerji aralığı (saniye)"
+        },
+        "data_description": {
+          "scale_factor": "Yalnızca büyük tesisatlarda yaygın olan akım trafosuyla bağlı sayaçlar içindir. Bazı sayaçlar değerleri oran uygulamadan gönderir; bu durumda trafo üzerindeki oranı girin (ör. 200/5 değil 40). Akım, güç ve enerjiye uygulanır. Değer 1 ise ve ölçümler doğruysa değiştirmeyin. Enerji istatistikleri oluştuktan sonra değiştirilirse istatistiklerde Ayarlar → Araçlar → İstatistikler altından düzeltilmesi gereken bir sıçrama oluşabilir.",
+          "live_energy_interval": "Güç alınırken canlı enerji sensörlerinin ne sıklıkla yazılacağı (10 ile 300 saniye arası). Ayrıca her beş dakikanın bitiminden hemen önce ve saatlik kayıt kullanıldığında da yazıldıklarından aralık enerji istatistiklerini çok az etkiler. Daha kısa aralık gösterilen değeri daha sık günceller ancak daha fazla durum kaydeder."
+        }
+      }
+    },
+    "error": {
+      "invalid_scale_factor": "0'dan büyük bir sayı olmalıdır",
+      "invalid_live_energy_interval": "10 ile 300 arasında bir tam sayı olmalıdır"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "meter_id": {
+        "name": "Sayaç kimliği"
+      },
+      "meter_manufacturer": {
+        "name": "Sayaç üreticisi"
+      },
+      "meter_manufacturer_id": {
+        "name": "Sayaç üretici kimliği"
+      },
+      "meter_type": {
+        "name": "Sayaç türü"
+      },
+      "list_ver_id": {
+        "name": "OBIS Liste sürüm tanımlayıcısı"
+      },
+      "active_power_import": {
+        "name": "Aktif güç çekişi (Q1+Q4)"
+      },
+      "active_power_import_l1": {
+        "name": "Aktif güç çekişi (Q1+Q4) faz L1"
+      },
+      "active_power_import_l2": {
+        "name": "Aktif güç çekişi (Q1+Q4) faz L2"
+      },
+      "active_power_import_l3": {
+        "name": "Aktif güç çekişi (Q1+Q4) faz L3"
+      },
+      "active_power_export": {
+        "name": "Aktif güç verişi (Q2+Q3)"
+      },
+      "active_power_export_l1": {
+        "name": "Aktif güç verişi (Q2+Q3) faz L1"
+      },
+      "active_power_export_l2": {
+        "name": "Aktif güç verişi (Q2+Q3) faz L2"
+      },
+      "active_power_export_l3": {
+        "name": "Aktif güç verişi (Q2+Q3) faz L3"
+      },
+      "reactive_power_import": {
+        "name": "Reaktif güç çekişi (Q1+Q2)"
+      },
+      "reactive_power_import_l1": {
+        "name": "Reaktif güç çekişi (Q1+Q2) faz L1"
+      },
+      "reactive_power_import_l2": {
+        "name": "Reaktif güç çekişi (Q1+Q2) faz L2"
+      },
+      "reactive_power_import_l3": {
+        "name": "Reaktif güç çekişi (Q1+Q2) faz L3"
+      },
+      "reactive_power_export": {
+        "name": "Reaktif güç verişi (Q3+Q4)"
+      },
+      "reactive_power_export_l1": {
+        "name": "Reaktif güç verişi (Q3+Q4) faz L1"
+      },
+      "reactive_power_export_l2": {
+        "name": "Reaktif güç verişi (Q3+Q4) faz L2"
+      },
+      "reactive_power_export_l3": {
+        "name": "Reaktif güç verişi (Q3+Q4) faz L3"
+      },
+      "current_l1": {
+        "name": "Akım faz L1"
+      },
+      "current_l2": {
+        "name": "Akım faz L2"
+      },
+      "current_l3": {
+        "name": "Akım faz L3"
+      },
+      "voltage_l1": {
+        "name": "Faz L1 gerilimi"
+      },
+      "voltage_l2": {
+        "name": "Faz L2 gerilimi"
+      },
+      "voltage_l3": {
+        "name": "Faz L3 gerilimi"
+      },
+      "active_power_import_total": {
+        "name": "Toplam saatlik aktif çekiş enerjisi (A+) (Q1+Q4)"
+      },
+      "active_power_export_total": {
+        "name": "Toplam saatlik aktif veriş enerjisi (A-) (Q2+Q3)"
+      },
+      "reactive_power_import_total": {
+        "name": "Toplam saatlik reaktif çekiş enerjisi (R+) (Q1+Q2)"
+      },
+      "reactive_power_export_total": {
+        "name": "Toplam saatlik reaktif veriş enerjisi (R-) (Q3+Q4)"
+      },
+      "active_energy_import_estimated": {
+        "name": "Toplam aktif çekiş enerjisi (canlı, tahmini)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Son okuma"
+          },
+          "last_reading_time": {
+            "name": "Son okuma zamanı"
+          }
+        }
+      },
+      "active_energy_export_estimated": {
+        "name": "Toplam aktif veriş enerjisi (canlı, tahmini)",
+        "state_attributes": {
+          "last_reading": {
+            "name": "Son okuma"
+          },
+          "last_reading_time": {
+            "name": "Son okuma zamanı"
+          }
+        }
+      }
+    }
+  },
+  "selector": {
+    "baudrate": {
+      "options": {
+        "auto": "Otomatik",
+        "2400": "2400",
+        "115200": "115200"
+      }
+    },
+    "parity": {
+      "options": {
+        "auto": "Otomatik",
+        "n": "Yok (N)",
+        "e": "Çift (E)",
+        "o": "Tek (O)"
+      }
+    }
+  },
+  "issues": {
+    "always_zero": {
+      "title": "{meter} sayacının her zaman 0 gösteren sensörleri",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{meter} sayacının her zaman 0 gösteren sensörleri",
+            "description": "{meter} bu değerleri ölçmez ve her zaman 0 olarak gönderir: {sensors}\n\nSayaç IT şebekeleri için bu şekilde üretilmiştir. Sıfırlar fazda bir arıza olduğu anlamına gelmez. Bu sensörleri devre dışı bırakmak ister misiniz? Geçmişleri korunur ancak bunları kullanan otomasyonlar ve panolar güncellenmelidir. Daha sonra tekrar etkinleştirebilirsiniz.",
+            "menu_options": {
+              "disable": "Sensörleri devre dışı bırak",
+              "keep": "Sensörleri koru"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Sayaç kaldırıldığı için değiştirilecek bir şey yok."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "{port} bağlantısı kurulamadı. Cihazın açık ve erişilebilir olduğunu, başka bir programın bağlı olmadığını kontrol edin. Home Assistant tekrar deneyecek"
+    },
+    "timeout_connect": {
+      "message": "10 saniye içinde {port} bağlantısı kurulamadı. Cihazın açık ve erişilebilir olduğunu kontrol edin. Home Assistant tekrar deneyecek"
+    },
+    "serial_exception_general": {
+      "message": "{port} seri bağlantı noktası açılamadı. Ayrıntılar için günlüğe bakın"
+    },
+    "serial_exception_errno_2": {
+      "message": "{port} seri bağlantı noktası bulunamadı. Adaptörün takılı olduğunu kontrol edin. Home Assistant tekrar deneyecek. Bağlantı noktasının yeni bir adı varsa girdiyi yeniden yapılandırın"
+    },
+    "serial_permission_denied": {
+      "message": "Home Assistant'ın {port} seri bağlantı noktasına erişimi yok. Konteyner ortamında cihaz konteynere aktarılmalıdır. Home Assistant tekrar deneyecek"
+    },
+    "serial_port_in_use": {
+      "message": "{port} seri bağlantı noktası başka bir program veya başka bir girdi tarafından kullanılıyor. Diğer programı durdurun. Home Assistant tekrar deneyecek"
+    },
+    "serial_unsupported_url": {
+      "message": "{port} seri bağlantı noktası ne bir cihaz adı ne de desteklenen türde bir URL. Girdiyi yeniden yapılandırın"
+    },
+    "unknown": {
+      "message": "{port} bağlantısı kurulurken beklenmeyen hata. Ayrıntılar için günlüğe bakın"
+    },
+    "config_version_too_old": {
+      "message": "Yapılandırma girdisi entegrasyonun 2022.2 sürümünden önce oluşturulmuş {version} sürümüne sahip ve artık taşınamıyor. Girdiyi silip sayacı yeniden ekleyin"
+    },
+    "mqtt_no_topic": {
+      "message": "Girdide MQTT konusu yok. Girdiyi silip sayacı yeniden ekleyin"
+    },
+    "mqtt_not_available": {
+      "message": "MQTT kullanılamıyor. MQTT entegrasyonunun kurulu ve etkin olduğunu kontrol edin. Home Assistant tekrar deneyecek"
+    }
+  }
+}
